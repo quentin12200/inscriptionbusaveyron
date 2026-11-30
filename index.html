@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <!-- Aperçu lors du partage sur les réseaux sociaux (Facebook, WhatsApp, X, LinkedIn…)
-         Bus de Millau annulé : s'il revient, reprendre img/partage-1er-decembre.jpg -->
+         Bus de Millau annulé, Decazeville et Villefranche en covoiturage : image de partage adaptée -->
     <meta property="og:title" content="Mobilisation du mardi 1er décembre 2026 – Inscription aux bus CGT Aveyron">
-    <meta property="og:description" content="Manifestation à Rodez, 14h30, Mail de Bourran. Inscris-toi pour réserver ta place dans les bus CGT au départ de Decazeville, Saint-Affrique et Villefranche-de-Rouergue">
-    <meta property="og:image" content="https://inscriptioncgtbusaveyron.vercel.app/img/partage-1er-decembre-sans-millau.jpg">
-    <meta property="og:image:secure_url" content="https://inscriptioncgtbusaveyron.vercel.app/img/partage-1er-decembre-sans-millau.jpg">
+    <meta property="og:description" content="Manifestation à Rodez, 14h30, Mail de Bourran. Départs collectifs : bus de Saint-Affrique (complet), covoiturage depuis Decazeville et Villefranche-de-Rouergue">
+    <meta property="og:image" content="https://inscriptioncgtbusaveyron.vercel.app/img/partage-1er-decembre-covoiturage.jpg">
+    <meta property="og:image:secure_url" content="https://inscriptioncgtbusaveyron.vercel.app/img/partage-1er-decembre-covoiturage.jpg">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
@@ -20,8 +20,8 @@
     <meta property="og:url" content="https://inscriptioncgtbusaveyron.vercel.app/?v=4">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Mobilisation du mardi 1er décembre 2026 – Inscription aux bus CGT Aveyron">
-    <meta name="twitter:description" content="Manifestation à Rodez, 14h30, Mail de Bourran. Inscris-toi pour réserver ta place dans les bus CGT au départ de Decazeville, Saint-Affrique et Villefranche-de-Rouergue">
-    <meta name="twitter:image" content="https://inscriptioncgtbusaveyron.vercel.app/img/partage-1er-decembre-sans-millau.jpg">
+    <meta name="twitter:description" content="Manifestation à Rodez, 14h30, Mail de Bourran. Départs collectifs : bus de Saint-Affrique (complet), covoiturage depuis Decazeville et Villefranche-de-Rouergue">
+    <meta name="twitter:image" content="https://inscriptioncgtbusaveyron.vercel.app/img/partage-1er-decembre-covoiturage.jpg">
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mobilisation du 1er décembre 2026 – Inscription aux bus CGT Aveyron</title>
@@ -43,7 +43,7 @@
             <img src="img/logo-cgt.png" alt="Logo CGT Aveyron" class="hero-logo">
             <div class="hero-kicker">CGT Aveyron · Bus départementaux</div>
             <h1>Tous mobilisés le <span class="surligne">mardi 1er décembre</span></h1>
-            <p>Manifestation nationale interprofessionnelle à <strong>Rodez, 14h30, Mail de Bourran</strong>. Réserve ta place dans le bus de ton Union Locale : Decazeville, Saint-Affrique ou Villefranche-de-Rouergue.</p>
+            <p>Manifestation nationale interprofessionnelle à <strong>Rodez, 14h30, Mail de Bourran</strong>. Départs collectifs&nbsp;: bus de Saint-Affrique (complet) et covoiturage depuis Decazeville et Villefranche-de-Rouergue.</p>
             <div class="compte-a-rebours" data-cible="2026-12-01T14:30:00+01:00" aria-live="off">
                 <div class="car-bloc"><span class="car-valeur" data-unite="jours">--</span><span class="car-label">jours</span></div>
                 <div class="car-bloc"><span class="car-valeur" data-unite="heures">--</span><span class="car-label">heures</span></div>
@@ -79,7 +79,7 @@
         </div>
 
         <main id="main-content">
-            <h2 class="titre-section">Je m'inscris au bus</h2>
+            <h2 class="titre-section">Les départs collectifs</h2>
             <p class="sous-titre">Choisis ton lieu de départ :</p>
             <div class="route" aria-hidden="true">
                 <svg class="bus-anime" viewBox="0 0 140 70" width="140" height="70">
@@ -159,13 +159,16 @@
     // et sa hauteur (attribut height du code <iframe> fourni par Google) dans "hauteur".
     // Mettre "complet: true" quand le bus est plein : le formulaire est remplacé par un message
     // invitant à venir au point de rendez-vous pour organiser le covoiturage.
+    // Mettre "covoiturage: true" quand le bus est annulé : le formulaire est remplacé par un message
+    // donnant rendez-vous au point de départ pour partir en covoiturage.
     // Mettre "masque: true" pour retirer un bus de la page (onglet et formulaire) ;
     // penser alors à l'enlever aussi des textes de présentation et de partage.
     const UNIONS_LOCALES = {
         decazeville: {
             form: 'https://docs.google.com/forms/d/e/1FAIpQLScYtGIw7PRC0adOP5NPpziXab3MyI3LH03o0x8QtTyjKAygYg/viewform?embedded=true',
             hauteur: 697,
-            infos: 'Départ à 13h45 – Laminoir, Decazeville.'
+            infos: 'Covoiturage : rendez-vous à 13h45 au Laminoir, Decazeville.',
+            covoiturage: true // bus annulé
         },
         millau: {
             form: 'https://docs.google.com/forms/d/e/1FAIpQLSe7lxYqbyRNwYehPfe4q5_rE-Wb3ILdEMrusdB_1JXTQ39QvA/viewform?embedded=true',
@@ -176,12 +179,14 @@
         'saint-affrique': {
             form: 'https://docs.google.com/forms/d/e/1FAIpQLSfPvT7tCc0tzYsNXKEdHLcEcpjCsByqDnhDXXxJfQYkztYxqw/viewform?embedded=true',
             hauteur: 697,
-            infos: 'Rendez-vous à 12h00 devant la piscine municipale pour un départ à midi, Saint-Affrique.'
+            infos: 'Rendez-vous à 12h00 devant la piscine municipale pour un départ à midi, Saint-Affrique.',
+            complet: true
         },
         villefranche: {
             form: 'https://docs.google.com/forms/d/e/1FAIpQLSfAWE9pNvg6cZtNwPkeukbQGMNEQ3d55797-L_bFotwo4304A/viewform?embedded=true',
             hauteur: 520,
-            infos: 'Départ à 13h00 – Parking bas de Carrefour, Villefranche-de-Rouergue.'
+            infos: 'Covoiturage : rendez-vous à 13h00 au parking bas de Carrefour, Villefranche-de-Rouergue.',
+            covoiturage: true // bus annulé
         }
     };
 
@@ -208,7 +213,9 @@
             const ul = UNIONS_LOCALES[panel.dataset.ul];
             panel.querySelector('.ul-infos span').textContent = ul.infos;
             const container = panel.querySelector('.ul-form-container');
-            if (ul.complet) {
+            if (ul.covoiturage) {
+                afficherCovoiturage(panel);
+            } else if (ul.complet) {
                 afficherComplet(panel);
             } else if (ul.form && ul.form.includes('forms.gle')) {
                 // Les liens courts forms.gle ne s'intègrent pas : on ouvre le formulaire dans un nouvel onglet
@@ -239,11 +246,26 @@
                 '</div>';
         }
 
+        function afficherCovoiturage(panel) {
+            const tab = document.querySelector('.ul-tab[data-ul="' + panel.dataset.ul + '"]');
+            tab.classList.add('ul-tab-complet');
+            tab.querySelector('small').textContent = 'Covoiturage';
+            const titre = panel.querySelector('h2');
+            titre.textContent = titre.textContent.replace(/^Bus /, 'Covoiturage ');
+            panel.querySelector('.ul-places').hidden = true;
+            panel.querySelector('.ul-form-container').innerHTML =
+                '<div class="ul-complet">' +
+                    '<p class="ul-complet-titre"><span aria-hidden="true">🚗</span> Bus annulé&nbsp;: on part en covoiturage&nbsp;!</p>' +
+                    '<p>Le bus ne partira pas, mais la mobilisation continue&nbsp;! <strong>Retrouve-nous au point de rendez-vous indiqué ci-dessus, à l\'heure prévue</strong>&nbsp;: on s\'organise sur place en covoiturage pour aller ensemble à Rodez, 14h30, Mail de Bourran.</p>' +
+                    '<p><strong>Tu as une voiture&nbsp;?</strong> Viens avec&nbsp;: chaque place compte pour que personne ne reste sur le bord de la route.</p>' +
+                '</div>';
+        }
+
         // Compteur de places restantes, lu dans le Google Sheets ; le bus passe en « complet » quand il est plein
         function afficherPlaces(bus) {
             panels.forEach(function(panel) {
                 const cle = panel.dataset.ul;
-                if (UNIONS_LOCALES[cle].complet) return;
+                if (UNIONS_LOCALES[cle].complet || UNIONS_LOCALES[cle].covoiturage) return;
                 const nom = Object.keys(bus).find(function(n) { return n.startsWith(cle) || cle.startsWith(n); });
                 if (!nom) return;
                 const restantes = Math.max(0, (bus[nom].places || PLACES_PAR_BUS) - bus[nom].inscrits);

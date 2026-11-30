@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', function() {
         else if (jours === 0) accroche = '📣 C\'est aujourd\'hui : tous mobilisés le 1er décembre !';
         else return 'Retrouve les bus CGT Aveyron pour les mobilisations :';
         return accroche + ' ✊ Manifestation à Rodez, 14h30, Mail de Bourran. ' +
-            'Inscris-toi au bus CGT au départ de Decazeville, Saint-Affrique ou Villefranche-de-Rouergue :';
+            'Départs collectifs (bus et covoiturage) depuis Decazeville, Saint-Affrique et Villefranche-de-Rouergue :';
     }
 
     document.querySelectorAll('.partage').forEach(function(bloc) {
@@ -43,7 +43,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 whatsapp: 'https://wa.me/?text=' + t + '%20' + u,
                 x: 'https://x.com/intent/post?text=' + t + '&url=' + u,
                 telegram: 'https://t.me/share/url?url=' + u + '&text=' + t,
-                email: 'mailto:?subject=' + encodeURIComponent('Mobilisation du 1er décembre : inscris-toi au bus CGT') +
+                email: 'mailto:?subject=' + encodeURIComponent('Mobilisation du 1er décembre : départs collectifs CGT Aveyron') +
                     '&body=' + t + '%0A%0A' + u,
                 texte: texte
             };

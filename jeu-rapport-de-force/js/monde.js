@@ -18,11 +18,17 @@ export const LIEUX = {
     mairie: { x: 0, z: -216, nom: 'Place de la Mairie' }
 };
 
+// Vers quoi chacun travaille (0 = vers la caméra de départ, PI = face au fond)
+export const ORIENTATIONS = {
+    samira: 0.35, bruno: Math.PI, karim: -Math.PI / 2, elodie: Math.PI, lucas: -Math.PI / 2,
+    nadia: -Math.PI / 2, jeanmarc: -0.7, ines: Math.PI
+};
+
 export const CARREFOURS = [-30, -85, -140, -182];
 
 export const POSTES = {
-    samira: [-38, 94], bruno: [-18, 96], karim: [-44, 78], elodie: [-20, 76], lucas: [-34, 72],
-    nadia: [-13, 90], jeanmarc: [-40, 86], ines: [-27, 99],
+    samira: [-20, 92.6], bruno: [-13.4, 75.2], karim: [-33.7, 96.2], elodie: [-18.4, 81.6], lucas: [-37.2, 71.4],
+    nadia: [-40.9, 84.4], jeanmarc: [-44.2, 97.4], ines: [-32.8, 88.6],
     fatou: [-14, 52], thomas: [-34, 56], aurelie: [9, 58], said: [9, 24],
     marc: [18, 74], julie: [31, 88], kevin: [44, 76],
     claire: [27, 50], olivier: [36, 52], leila: [47, 50],
@@ -142,7 +148,7 @@ const STYLES = [
 
 // ---------- Assemblage de géométries ----------
 
-class Lot {
+export class Lot {
     constructor() { this.geos = []; }
     ajouter(geo, couleur, mat) {
         const g = geo.index ? geo.toNonIndexed() : geo;
@@ -250,7 +256,6 @@ export function construireMonde(scene, graine = 7) {
     }
     sol(-240, 240, -360, 240, -0.03, tex.asphalte, 14, 0x777780);
     sol(-62, 62, 20, 116, 0, tex.beton, 9);
-    sol(-50, -8, 66, 104, 0.012, tex.beton, 5, 0xb9a892);
     sol(12, 54, 66, 104, 0.012, tex.beton, 6, 0x9aa3ac);
     // Avenue et rues transversales
     sol(-8, 8, -198, 20, 0.02, tex.asphalte, 8, 0xffffff, 0.55);
@@ -476,31 +481,11 @@ export function construireMonde(scene, graine = 7) {
     lueurs.boite(11.6, 1.7, 21.66, 2.2, 1, 0.06, new THREE.Color(1.2, 1.1, 0.8));
     solide(10.1, 13.1, 21.7, 24.3);
 
-    // Atelier (à ciel ouvert, pour voir à l'intérieur)
+    // Atelier de montage : les murs bas ici, l'intérieur est construit dans atelier.js
     mur(-50, 104, -8, 104); mur(-50, 66, -50, 104);
     mur(-50, 66, -31, 66); mur(-21, 66, -8, 66);
     mur(-8, 66, -8, 78); mur(-8, 90, -8, 104);
-    const atelier = panneau('ATELIER DE MONTAGE', { couleur: '#ffb02e', taille: 0.9 });
-    atelier.position.set(-26, 4.2, 66);
-    enseignes.add(atelier);
-    for (const x of [-31, -21]) decor.boite(x, 2.4, 66, 0.4, 4.8, 0.4, '#565b66');
-    decor.boite(-26, 4.8, 66, 10.4, 0.3, 0.4, '#565b66');
-    function machine(x, z, couleur) {
-        decor.boite(x, 0.7, z, 3.4, 1.4, 1.8, couleur);
-        decor.boite(x - 0.9, 1.8, z, 1.2, 0.9, 1.4, '#3b4048');
-        decor.cylindre(x + 0.8, 1.9, z, 0.35, 0.35, 1, '#b8bcc4');
-        decor.cylindre(x + 0.8, 2.5, z, 0.12, 0.12, 0.9, '#d98b1f');
-        lueurs.boite(x + 1.71, 1.05, z, 0.04, 0.35, 0.6, new THREE.Color(0.4, 2.2, 1.2));
-        lueurs.boite(x - 0.9, 2.32, z, 0.2, 0.14, 0.2, new THREE.Color(2.5, 1.3, 0.2));
-        solide(x - 1.7, x + 1.7, z - 0.9, z + 0.9);
-    }
-    machine(-43, 99, '#2f6690'); machine(-32, 93, '#c98a1b'); machine(-22, 89, '#2f6690');
-    machine(-44, 71, '#4d7c4a'); machine(-15, 71, '#c98a1b'); machine(-33, 79, '#4d7c4a');
-    // Tapis roulant et caisses
-    decor.boite(-14, 0.8, 100, 9, 0.18, 1.1, '#23262c');
-    for (let x = -18; x <= -10; x += 1) decor.cylindre(x, 0.45, 100, 0.08, 0.08, 0.7, '#8a8f98', 6);
-    for (let x = -17.5; x <= -10.5; x += 2.2) decor.boite(x, 1.2, 100, 0.8, 0.6, 0.8, '#a9804f', entre(-0.2, 0.2));
-    solide(-18.6, -9.4, 99.3, 100.7);
+    for (const x of [-31, -21]) decor.boite(x, 2.5, 66, 0.4, 5, 0.4, '#565b66');
 
     // Entrepôt logistique
     mur(12, 104, 54, 104, 3, '#6f7784');

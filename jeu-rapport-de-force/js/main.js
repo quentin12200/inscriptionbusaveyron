@@ -245,7 +245,7 @@ function demarrer() {
 
     function appliquerReglages() {
         son.activer(reglages.son);
-        $('b-son').textContent = reglages.son ? '🔊' : '🔇';
+        majBoutonSon();
         solMouille.visible = reglages.reflets;
         rendu.flou = reglages.flou;
         rendu.halo = reglages.halo;
@@ -312,6 +312,8 @@ function demarrer() {
         if (ui.panneau) { if (e.code === 'Escape') ui.fermerPanneau(); return; }
         if (ui.fiche) { if (ui.touche(e)) e.preventDefault(); return; }
         if (!etat.lance) return;
+        // « M » sur un clavier français comme sur un clavier anglais
+        if (e.key === 'm' || e.key === 'M') { basculerSon(); return; }
         if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); basculerPause(); return; }
         if (etat.pause) return;
         if (directions[e.code]) { e.preventDefault(); touches.add(directions[e.code]); return; }
@@ -339,18 +341,19 @@ function demarrer() {
     function majBoutonSon() {
         const b = $('b-son');
         b.textContent = reglages.son ? '🔊' : '🔇';
-        b.setAttribute('aria-label', reglages.son ? 'Couper le son' : 'Remettre le son');
+        b.setAttribute('aria-label', reglages.son ? 'Couper le son (M)' : 'Remettre le son (M)');
+        for (const t of document.querySelectorAll('.b-son-texte')) t.textContent = reglages.son ? '🔊 Couper le son' : '🔇 Remettre le son';
     }
-    majBoutonSon();
-    $('b-son').addEventListener('click', (e) => {
-        e.currentTarget.blur();
+    function basculerSon() {
         reglages.son = !reglages.son;
         for (const c of document.querySelectorAll('[data-effet="son"]')) c.checked = reglages.son;
         son.activer(reglages.son);
-        son.reveiller();
+        if (etat.lance) son.reveiller();
         memoriser();
         majBoutonSon();
-    });
+    }
+    majBoutonSon();
+    for (const b of document.querySelectorAll('#b-son, .b-son-texte')) b.addEventListener('click', () => { b.blur(); basculerSon(); });
     function sonnerPrise() {
         son.reveiller();
         // Le temps que le navigateur ouvre le son
@@ -386,6 +389,13 @@ function demarrer() {
         etat.lance = true;
     }
     $('b-commencer').addEventListener('click', () => {
+        // Une partie enregistrée ne s’efface pas sur un seul toucher
+        const b = $('b-commencer');
+        if (!$('b-continuer').hidden && !b.dataset.sur) {
+            b.dataset.sur = '1';
+            b.textContent = 'Effacer la partie enregistrée et recommencer ?';
+            return;
+        }
         effacer();
         entrer();
         $('b-commencer').blur();
@@ -393,7 +403,14 @@ function demarrer() {
     });
 
     // ---------- Sauvegarde : on reprend là où on s’était arrêté ----------
-    const sauve = new URLSearchParams(location.search).has('rejouer') ? null : lire();
+    // « rejouer » ne vaut qu’une fois : gardé dans l’adresse, il effacerait la partie à chaque rechargement
+    const rejouer = new URLSearchParams(location.search).has('rejouer');
+    if (rejouer) {
+        const url = new URL(location.href);
+        url.searchParams.delete('rejouer');
+        history.replaceState(null, '', url);
+    }
+    const sauve = rejouer ? null : lire();
     if (sauve) {
         const b = $('b-continuer');
         b.textContent = `Reprendre (niveau ${sauve.partie.niveau}, jour ${sauve.partie.jour})`;
@@ -409,6 +426,12 @@ function demarrer() {
         enregistrer({ partie: partie.exporter(), joueur: { x, z, yaw }, yaw: etat.yaw });
     }
     setInterval(sauvegarder, 3000);
+    // Et aussitôt qu’une conversation ou un choix se referme
+    let ficheOuverte = false;
+    function sauverApresChoix() {
+        if (ficheOuverte && !ui.fiche) sauvegarder();
+        ficheOuverte = !!ui.fiche;
+    }
     window.addEventListener('pagehide', sauvegarder);
     document.addEventListener('visibilitychange', () => { if (document.hidden) sauvegarder(); });
 
@@ -959,6 +982,7 @@ function demarrer() {
         majCamera(dt);
         majLumieres(t, dt);
         majAtelier(t, dt);
+        sauverApresChoix();
         fumee.maj(dt);
         tracts.maj(dt, t);
         confettis.maj(dt, t);
@@ -993,7 +1017,7 @@ function demarrer() {
             $('chargement').textContent = 'Tout est prêt.';
             $('b-commencer').disabled = false;
             $('b-continuer').disabled = false;
-            if (new URLSearchParams(location.search).has('rejouer')) $('b-commencer').click();
+            if (rejouer) $('b-commencer').click();
         }
 
         // Si l'appareil peine, on baisse la qualité plutôt que de supprimer des effets

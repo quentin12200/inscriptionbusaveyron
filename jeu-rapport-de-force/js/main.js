@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { Partie } from './jeu.js';
-import { NIVEAUX, SLOGANS, MOTS } from './donnees.js';
+import { NIVEAUX, PROLOGUE, SLOGANS, MOTS } from './donnees.js';
 import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART } from './monde.js';
 import { Foule, Banderole } from './foule.js';
 import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
@@ -350,8 +350,25 @@ function demarrer() {
         $('hud').hidden = false;
         etat.lance = true;
         $('b-commencer').blur();
-        ouvrirNiveau1();
+        raconter(0);
     });
+
+    // L’histoire de Rémi, page par page, avant le premier niveau
+    function raconter(i) {
+        const fiche = (k) => {
+            const page = PROLOGUE[k];
+            return {
+                genre: 'histoire', titre: page.titre, texte: page.texte, lignes: page.lignes, sousTexte: page.sousTexte,
+                choix: [{ id: 'suite', label: page.suivant }].concat(k === 0 ? { id: 'passer', label: 'Passer l’histoire' } : []),
+                suite: ([c]) => {
+                    if (c === 'suite' && k + 1 < PROLOGUE.length) return fiche(k + 1);
+                    setTimeout(ouvrirNiveau1, 0);
+                    return null;
+                }
+            };
+        };
+        ui.ouvrir(fiche(i));
+    }
 
     function ouvrirNiveau1() {
         const N = NIVEAUX[1];
@@ -395,16 +412,29 @@ function demarrer() {
         const liste = partie.listeActions();
         // On montre ce qui est possible maintenant, et un aperçu du niveau suivant
         const visibles = liste.filter((a) => a.niveau <= partie.niveau + 1);
+        const competences = partie.competencesEtat();
+        const acquises = competences.filter((c) => c.acquise).length;
+        const prochaine = competences.find((c) => !c.acquise);
         ui.ouvrir({
             genre: 'action',
             titre: 'Que fait-on ?',
+            sousTexte: prochaine ? `Prochaine compétence : ${prochaine.nom.toLowerCase()}, à ${prochaine.seuil} syndiqué·es (${partie.adherents}/${prochaine.seuil}).` : 'Toutes les compétences sont débloquées.',
             texte: `Niveau ${partie.niveau} · Mobilisé·es : ${partie.mobilises} · Syndiqué·es : ${partie.adherents}`,
             choix: visibles.map((a) => ({
                 id: a.id, label: a.nom, bloque: a.bloque,
                 detail: a.lieu && distance(LIEUX[a.lieu]) > 8 ? `${a.detail} → Je t’y guide.` : a.detail
-            })).concat({ id: 'non', label: 'Fermer' }),
+            })).concat({ id: 'competences', label: `🔓 Compétences (${acquises}/${competences.length})`, detail: 'Ce que la section sait faire, et ce qui s’ouvre en grandissant.' }, { id: 'non', label: 'Fermer' }),
             suite: ([id]) => {
                 if (id === 'non') return null;
+                if (id === 'competences') {
+                    return {
+                        genre: 'action',
+                        titre: 'Plus on est, plus on sait faire',
+                        texte: `Syndiqué·es : ${partie.adherents}`,
+                        lignes: competences.map((c) => ({ nom: `${c.acquise ? '✓' : '🔒'} ${c.seuil} syndiqué·es`, texte: `${c.nom}. ${c.effet}` })),
+                        choix: [{ id: 'ok', label: 'Fermer' }]
+                    };
+                }
                 setTimeout(() => lancer(id), 0);
                 return null;
             }

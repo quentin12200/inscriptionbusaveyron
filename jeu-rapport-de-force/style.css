@@ -220,6 +220,15 @@ body.tactile .aide kbd { display: inline-block; }
 .carte p { line-height: 1.5; margin-bottom: 10px; }
 .genre { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--rouge); font-weight: 800; margin-bottom: 4px !important; }
 .genre:empty, .sous:empty { display: none; }
+#f-texte { white-space: pre-line; }
+.jauge.verrou { opacity: 0.55; }
+.jauge.adherents .trait i { background: var(--jaune); }
+#f-etapes { display: flex; gap: 6px; list-style: none; margin: 0 0 10px; padding: 0; counter-reset: etape; }
+#f-etapes[hidden] { display: none; }
+#f-etapes li { flex: 1; counter-increment: etape; padding: 4px 6px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16); font-size: 0.68rem; font-weight: 700; text-align: center; color: var(--doux); }
+#f-etapes li::before { content: counter(etape) ". "; }
+#f-etapes li.actif { border-color: var(--jaune); color: var(--jaune); }
+#f-etapes li.fait::before { content: "✓ "; }
 .sous { font-size: 0.85rem; color: var(--doux); }
 .carte dl { display: grid; grid-template-columns: minmax(90px, auto) 1fr; gap: 5px 12px; font-size: 0.88rem; margin-bottom: 10px; }
 .carte dt { font-weight: 800; }

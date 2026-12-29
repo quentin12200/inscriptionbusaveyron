@@ -11,7 +11,7 @@ function el(balise, classe, texte) {
     return e;
 }
 
-const GENRES = { dialogue: 'Conversation', patron: 'La direction réagit', bien: 'Bonne nouvelle', niveau: 'Nouvelle étape', nego: 'La table', fin: 'Fin de partie', action: 'Ensemble' };
+const GENRES = { histoire: 'L’histoire de Rémi', dialogue: 'Conversation', patron: 'La direction réagit', bien: 'Bonne nouvelle', niveau: 'Nouvelle étape', nego: 'La table', fin: 'Fin de partie', action: 'Ensemble' };
 
 export class Interface {
     constructor() {
@@ -46,10 +46,17 @@ export class Interface {
             'j-mob': [partie.mobilises, String(partie.mobilises)],
             'j-adh': [partie.adherents, String(partie.adherents)],
             'j-conf': [Math.round(partie.confiance), String(Math.round(partie.confiance))],
-            'j-caisse': [partie.caisse, `${partie.caisse.toLocaleString('fr-FR')} €`],
+            'j-caisse': partie.faits.section ? [partie.caisse, `${partie.caisse.toLocaleString('fr-FR')} €`] : [-1, '🔒'],
             'j-opi': [Math.round(partie.opinion), String(Math.round(partie.opinion))],
             'j-rap': [partie.rapport, `${partie.rapport} %`]
         };
+        // La barre sous « Syndiqués » : le chemin jusqu’à la prochaine compétence
+        const prochaine = partie.competencesEtat().find((c) => !c.acquise);
+        $('t-adh').style.width = prochaine ? `${Math.min(100, (partie.adherents / prochaine.seuil) * 100)}%` : '100%';
+        $('j-adh').parentElement.title = prochaine ? `Prochaine compétence à ${prochaine.seuil} syndiqué·es : ${prochaine.nom}` : 'Toutes les compétences sont débloquées';
+        const caisse = $('j-caisse').parentElement;
+        caisse.classList.toggle('verrou', !partie.faits.section);
+        caisse.title = partie.faits.section ? 'Caisse de grève' : 'La caisse de grève se débloque avec la section syndicale';
         for (const [id, [n, texte]] of Object.entries(valeurs)) {
             const avant = this.precedent[id];
             if (avant === n) continue;
@@ -116,9 +123,16 @@ export class Interface {
         const f = this.fiche;
         const voile = $('fenetre');
         voile.hidden = false;
-        voile.classList.toggle('centre', ['niveau', 'nego', 'fin'].includes(f.genre) || !!f.multiple);
+        voile.classList.toggle('centre', ['histoire', 'niveau', 'nego', 'fin'].includes(f.genre) || !!f.multiple);
         $('f-genre').textContent = GENRES[f.genre] || '';
         $('f-titre').textContent = f.titre;
+        // Les trois temps de la conversation : écouter, renseigner, proposer
+        const etapes = $('f-etapes');
+        etapes.hidden = !f.etape;
+        [...etapes.children].forEach((li, i) => {
+            li.classList.toggle('actif', i + 1 === f.etape);
+            li.classList.toggle('fait', i + 1 < f.etape);
+        });
         $('f-texte').textContent = f.texte || '';
         $('f-sous').textContent = f.sousTexte || '';
 

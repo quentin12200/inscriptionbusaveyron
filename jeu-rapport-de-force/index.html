@@ -28,20 +28,21 @@
             </div>
             <div class="jauge adherents" title="Syndiqué·es : plus il y en a, plus le rapport de force monte">
                 <span class="etiq">Syndiqués</span><strong id="j-adh">1</strong>
+                <span class="trait"><i id="t-adh"></i></span>
             </div>
             <div class="jauge" title="Confiance">
                 <span class="etiq">Confiance</span><strong id="j-conf">0</strong>
                 <span class="trait"><i id="t-conf"></i></span>
             </div>
-            <div class="jauge" title="Caisse de grève">
-                <span class="etiq">Caisse<span class="long"> de grève</span></span><strong id="j-caisse">0 €</strong>
+            <div class="jauge verrou" title="La caisse de grève se débloque avec la section syndicale">
+                <span class="etiq">Caisse<span class="long"> de grève</span></span><strong id="j-caisse">🔒</strong>
             </div>
             <div class="jauge" title="Opinion publique">
                 <span class="etiq">Opinion<span class="long"> publique</span></span><strong id="j-opi">0</strong>
                 <span class="trait"><i id="t-opi"></i></span>
             </div>
             <div class="jauge rapport" title="Rapport de force">
-                <span class="etiq">Rapport de force</span><strong id="j-rap">0 %</strong>
+                <span class="etiq">Rapport<span class="long"> de force</span></span><strong id="j-rap">0 %</strong>
                 <span class="trait"><i id="t-rap"></i></span>
             </div>
         </div>
@@ -77,6 +78,7 @@
         <div class="carte" role="dialog" aria-modal="true" aria-labelledby="f-titre">
             <p class="genre" id="f-genre"></p>
             <h2 id="f-titre"></h2>
+            <ol id="f-etapes" hidden><li>Écouter</li><li>Renseigner</li><li>Proposer</li></ol>
             <p id="f-texte"></p>
             <div id="f-vote" hidden></div>
             <dl id="f-lignes" hidden></dl>
@@ -115,6 +117,12 @@
     <div id="reperes" class="voile" hidden>
         <div class="carte large">
             <h2>Repères</h2>
+            <h3>Convaincre : la méthode</h3>
+            <dl>
+                <dt>Écouter</dt><dd>Poser une question ouverte et partir de ce que vit la personne.</dd>
+                <dt>Renseigner</dt><dd>Dire ce que prévoit le droit sur son problème, et montrer que d’autres le vivent.</dd>
+                <dt>Proposer</dt><dd>Proposer l’adhésion, entendre le frein (temps, peur, prix, image, doute) et répondre à celui-là, sans jamais forcer.</dd>
+            </dl>
             <h3>L’organisation de la CGT</h3>
             <dl id="liste-orga"></dl>
             <h3>Quelques dates</h3>
@@ -128,7 +136,7 @@
         <div class="carte large">
             <p class="genre">Un jeu sur la lutte syndicale</p>
             <h1>Rapport <span>de force</span></h1>
-            <p>Tu es salarié·e chez <strong>Korvane Industries</strong>, à Valmerande. Seul·e, tu n’obtiendras rien. À plusieurs, tout change.</p>
+            <p>Tu es <strong>Rémi</strong>, opérateur chez <strong>Korvane Industries</strong>, à Valmerande. Au nom de la compétitivité, le droit n’y est plus respecté. Seul, tu n’obtiendras rien. À plusieurs, tout change.</p>
             <ul class="aide">
                 <li><strong>Se déplacer</strong> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches ; boutons à l’écran sur téléphone.</li>
                 <li><strong>Parler</strong> : <kbd>Espace</kbd> près d’un collègue marqué d’un «&nbsp;!&nbsp;».</li>

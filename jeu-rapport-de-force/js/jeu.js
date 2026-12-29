@@ -626,12 +626,17 @@ export class Partie {
             }, 'debrayage');
     }
 
+    // Le syndicat CGT Korvane fait rentrer un quart de plus dans la caisse
+    renfortCollecte() {
+        return this.competences.has('syndicat') ? 1.25 : 1;
+    }
+
     a_collecte() {
         this.delais.collecte = 24;
         // Une collecte répétée dans la même période rapporte de moins en moins
         const usure = Math.pow(0.8, this.collectes);
         this.collectes++;
-        const somme = Math.round((180 + this.mobilises * 3 + this.opinion * 5 + (this.faits.ul ? 350 : 0) + (this.faits.ud ? 350 : 0)) * usure);
+        const somme = Math.round((180 + this.mobilises * 3 + this.opinion * 5 + (this.faits.ul ? 350 : 0) + (this.faits.ud ? 350 : 0)) * usure * this.renfortCollecte());
         let detail = 'Elle servira d’abord à celles et ceux que la grève met en difficulté.';
         this.jour += 1;
         if (this.faits.reconductible) {
@@ -847,7 +852,7 @@ export class Partie {
         this.tours++;
         this.jour += 2;
         const depense = this.coutJour();
-        const collecte = Math.round((this.opinion * 9 + (this.faits.ul ? 220 : 0) + (this.faits.ud ? 220 : 0)) * Math.pow(0.88, this.tours));
+        const collecte = Math.round((this.opinion * 9 + (this.faits.ul ? 220 : 0) + (this.faits.ud ? 220 : 0)) * Math.pow(0.88, this.tours) * this.renfortCollecte());
         const aSec = this.caisse + collecte < depense;
         this.changer({ caisse: collecte - depense });
         let texte = `Deux jours passent. Grève et solidarité : -${depense} €, collecte : +${collecte} €.`;

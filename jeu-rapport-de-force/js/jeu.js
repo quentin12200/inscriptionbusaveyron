@@ -65,6 +65,11 @@ export class Partie {
         this.prochainSpontane = 14;
         this.evenementsVus = new Set();
         this.entendus = {};  // revendications entendues auprès des collègues
+        this.remontees = {}; // et qui les a fait remonter
+        this.dernierTract = null;
+        this.demandesSyndiques = [];
+        this.demandesVues = [];
+        this.prochaineDemande = 25;
         this.annonces = [];  // messages courts à afficher
         this.effets = [];    // effets visuels à déclencher (tracts, confettis…)
         this.fin = null;
@@ -96,6 +101,24 @@ export class Partie {
             adherent: false,
             attente: 0
         }));
+        this.varierFreins(hasard(graine * 31 + 7));
+    }
+
+    // À chaque partie, d'autres hésitations : un hasard à part, pour que la reprise les retrouve
+    varierFreins(rng) {
+        const piocher = (liste) => liste[Math.floor(rng() * liste.length)];
+        const reste = Object.keys(FREINS).filter((id) => FREINS[id].indice);
+        for (const p of this.personnes) {
+            if (p.niveau >= 4 || rng() > 0.65) continue;
+            const possibles = reste.filter((id) => {
+                const f = FREINS[id];
+                return (!f.qui || f.qui.includes(p.id)) && !f.sauf?.includes(p.id);
+            });
+            if (!possibles.length) continue;
+            const id = piocher(possibles);
+            reste.splice(reste.indexOf(id), 1);
+            Object.assign(p, { frein: id, hesite: piocher(FREINS[id].hesite), indice: piocher(FREINS[id].indice) });
+        }
     }
 
     // ---------- Sauvegarde ----------
@@ -282,7 +305,10 @@ export class Partie {
             p.lien = Math.min(1, p.lien + 0.45);
             this.changer({ confiance: 2 });
             const revendication = CONCERNE[p.probleme];
-            if (revendication) this.entendus[revendication] = (this.entendus[revendication] || 0) + 1;
+            if (revendication) {
+                this.entendus[revendication] = (this.entendus[revendication] || 0) + 1;
+                (this.remontees[revendication] ||= []).push(p.nom);
+            }
             const echo = p.echo ? `\n\nRémi : « Et d’autres le vivent aussi ? »\n${p.nom} : ${p.echo}` : '';
             return this.fichePersonne(p, p.recit + echo, `${p.infos || ''} Rémi a compris. Il peut maintenant renseigner, puis proposer.`.trim());
         }
@@ -436,7 +462,7 @@ export class Partie {
 
     listeActions() {
         const f = this.faits;
-        const en = this.promesses.filter((p) => !p.tenue).length;
+        const en = this.promesses.filter((p) => !p.tenue).length + this.demandesSyndiques.length;
         // fini : ce qui est fait une fois pour toutes disparaît du menu
         const a = (id, nom, niveau, detail, bloque = null, lieu = null, fini = false) => {
             if (niveau > this.niveau) bloque = `Débloqué au niveau ${niveau}`;
@@ -445,8 +471,8 @@ export class Partie {
         };
         const relais = this.relaisAFormer();
         return [
-            a('promesses', `Tenir mes promesses (${en})`, 1, 'S’occuper de ce qu’on a promis. La confiance se gagne là.', en ? null : 'Aucune promesse en attente'),
-            a('tract', 'Tractage', 2, 'Distribuer un tract : informer, se montrer, donner envie.'),
+            a('promesses', `Promesses et demandes (${en})`, 1, 'Ce qu’on a promis, et ce que les syndiqué·es demandent. La confiance se gagne là.', en ? null : 'Rien en attente'),
+            a('tract', 'Tractage', 2, 'Choisir le sujet que les collègues font remonter, puis distribuer.'),
             a('section', 'Créer la section syndicale', 2, 'Il faut au moins deux syndiqué·es.', f.section ? 'Déjà créée' : (this.adherents < 2 ? 'Il faut au moins 2 syndiqué·es' : null)),
             a('syndiquer', 'Campagne de syndicalisation', 2, `Proposer la carte aux mobilisé·es. Aujourd’hui : ${this.adherents} syndiqué·es.`,
                 this.adherents > this.interne ? 'Tous les mobilisés ont leur carte : mobilise d’abord' : null),
@@ -509,10 +535,12 @@ export class Partie {
     a_promesses() {
         const attente = this.promesses.filter((p) => !p.tenue);
         return {
-            titre: 'Tenir mes promesses',
-            texte: 'On ne gagne pas la confiance avec des mots. Laquelle tiens-tu maintenant ?',
-            choix: attente.map((p) => ({ id: p.id, label: p.texte })).concat({ id: 'non', label: 'Plus tard' }),
+            titre: 'Promesses et demandes',
+            texte: 'On ne gagne pas la confiance avec des mots. De quoi t’occupes-tu maintenant ?',
+            choix: this.demandesSyndiques.map((x) => ({ id: `d:${x.id}`, label: `📩 ${x.qui} a une demande`, detail: 'Demande d’un·e syndiqué·e.' }))
+                .concat(attente.map((p) => ({ id: p.id, label: p.texte, detail: 'Promesse faite.' })), { id: 'non', label: 'Plus tard' }),
             suite: ([id]) => {
+                if (id.startsWith('d:')) return this.repondreDemande(id.slice(2));
                 const p = attente.find((x) => x.id === id);
                 if (!p) return null;
                 p.tenue = true;
@@ -527,19 +555,6 @@ export class Partie {
                     this.interne > avant ? `${this.interne - avant} collègue(s) viennent d’eux-mêmes.` : 'La confiance monte.');
             }
         };
-    }
-
-    a_tract() {
-        this.delais.tract = 28;
-        let venus = this.entier(1, 3) + Math.floor(this.confiance / 22) + (this.faits.cahier ? 2 : 0) + Math.floor(this.adherents / 5);
-        if (this.competences.has('journal')) venus = Math.round(venus * 1.5) + 1;
-        venus += 2 * this.relais.length;
-        const avant = this.interne;
-        this.changer({ interne: venus, opinion: this.niveau >= 3 ? 3 : 1 });
-        this.effets.push({ type: 'tracts' });
-        this.pression = Math.max(0, this.pression - 1);
-        return this.info('Tractage', 'Les syndiqué·es distribuent dans leurs services : plus ils sont nombreux, plus on touche de monde.',
-            this.interne > avant ? `${this.interne - avant} personne(s) de plus.` : 'Tout le monde qui pouvait venir à ce stade est là.');
     }
 
     a_section() {
@@ -1184,6 +1199,11 @@ export class Partie {
         if (this.session && (this.session.reste -= dt) <= 0) this.retourDeFormation();
         this.prochainEvenement -= dt;
         this.prochainSpontane -= dt;
+        this.vieillirDemandes(dt);
+        if ((this.prochaineDemande -= dt) <= 0) {
+            this.prochaineDemande = 45;
+            this.nouvelleDemande();
+        }
         if (this.prochainSpontane <= 0) {
             this.prochainSpontane = 11;
             if (this.confiance >= 62 && this.interne >= 3) {

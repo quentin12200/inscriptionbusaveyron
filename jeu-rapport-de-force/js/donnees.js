@@ -70,6 +70,84 @@ export const FREINS = {
         nom: 'le sentiment que rien ne changera',
         devine: '« Tu penses que ça ne sert à rien ? »',
         argument: '« Dans son coin, personne ne fait rien bouger. Les droits qu’on a, des gens les ont gagnés à plusieurs. On commence par du concret, chez nous. »'
+    },
+
+    // Les freins qui suivent sont tirés au sort à chaque partie : « indice » et « hesite »
+    // sont donc écrits pour aller à plusieurs personnes. « qui » limite à celles que ça concerne
+    precaire: {
+        nom: 'le sentiment que la carte n’est pas pour les précaires',
+        qui: ['lucas', 'kevin', 'ines'],
+        devine: '« C’est à cause de ton contrat ? »',
+        argument: '« On se syndique quel que soit son contrat, et la carte te suit d’une entreprise à l’autre. C’est justement quand on est précaire qu’on a besoin de ne pas être seul. »',
+        hesite: ['« Moi, la carte… je ne suis pas sûr d’être concerné. »'],
+        indice: ['« Dans six mois je serai peut-être ailleurs. Un syndicat d’ici, pour quelqu’un de passage… »']
+    },
+    cadre: {
+        nom: 'l’idée que la CGT, c’est seulement pour les ouvriers',
+        qui: ['claire', 'olivier', 'leila', 'elodie', 'karim', 'thomas'],
+        devine: '« Tu penses que ce n’est que pour l’atelier ? »',
+        argument: '« La CGT syndique aussi les techniciens et les cadres, avec son organisation pour eux, l’Ugict. Tu défends ton métier, avec les tiens, et avec les autres. »',
+        hesite: ['« Je ne suis pas sûr d’avoir ma place là-dedans. »'],
+        indice: ['« Les drapeaux, les parkas… Dans mon poste, les problèmes ne ressemblent pas à ceux de l’atelier. »']
+    },
+    delegation: {
+        nom: 'l’idée que les élu·es suffisent',
+        devine: '« Tu comptes sur les autres ? »',
+        argument: '« Les élu·es n’ont que la force qu’on leur donne : les cartes et les voix. Sans toi derrière, à la table, ils pèsent moins. »',
+        hesite: ['« Vous faites très bien le travail sans moi. »', '« Je vote pour vous, c’est déjà ça, non ? »'],
+        indice: ['« De toute façon, s’il y a un accord, j’en profiterai comme tout le monde. »', '« Vous avez des élus, ils sont là pour ça. Qu’est-ce qu’une carte de plus changerait ? »']
+    },
+    experience: {
+        nom: 'une mauvaise expérience passée',
+        sauf: ['ines', 'lucas'],
+        devine: '« Tu as été déçu d’un syndicat ? »',
+        argument: '« Ça arrive, et tu as raison d’en parler. Ici les comptes sont ouverts et les décisions se prennent entre syndiqués : ta voix compte pour corriger ce qui ne va pas. »',
+        hesite: ['« J’ai déjà donné. »', '« Les cartes, j’ai connu. »'],
+        indice: ['« Dans ma boîte d’avant, on m’a fait signer, puis je n’ai plus jamais revu personne. »', '« Le jour où j’ai eu besoin, le délégué était aux abonnés absents. »']
+    },
+    competence: {
+        nom: 'le sentiment de ne pas être à la hauteur',
+        devine: '« Tu as peur de ne pas savoir faire ? »',
+        argument: '« Personne ne naît militant. Tu connais ton travail mieux que quiconque, et la formation syndicale est là pour le reste. »',
+        hesite: ['« Je ne suis pas la bonne personne pour ça. »'],
+        indice: ['« Vous parlez d’accords, d’articles de loi… Moi, dès qu’il faut parler devant trois personnes, je perds mes mots. »', '« Je n’ai jamais rien compris à ces histoires de négociation. Je ferais tache. »']
+    },
+    engagement: {
+        nom: 'la crainte de devoir prendre des responsabilités',
+        devine: '« Tu as peur qu’on t’en demande trop ? »',
+        argument: '« La carte ne donne aucun mandat. Chacun choisit sa place : venir aux réunions, donner un avis, ou davantage. Jamais sans ton accord. »',
+        hesite: ['« Je vois très bien comment ça finit. »'],
+        indice: ['« On commence par la carte, et six mois après on se retrouve élu, trésorier et colleur d’affiches. »', '« À l’association du quartier, j’ai dit oui une fois. Depuis, je fais tout. »']
+    },
+    entourage: {
+        nom: 'le regard des proches',
+        devine: '« Chez toi, ça passerait mal ? »',
+        argument: '« C’est ta liberté, et ta carte ne regarde que toi. Et si tu veux en parler chez toi, parle de ce qu’on défend : la paie, les horaires, la santé. »',
+        hesite: ['« C’est plus compliqué que ça pour moi. »'],
+        indice: ['« À la maison, dès qu’on dit “syndicat”, ça finit en dispute à table. »', '« Mon père répète que ceux qui se font remarquer le paient toujours. Je n’ai pas envie de l’entendre. »']
+    },
+    carriere: {
+        nom: 'la crainte pour son évolution',
+        sauf: ['lucas', 'kevin'],
+        devine: '« Tu penses à ta promotion ? »',
+        argument: '« La loi interdit à l’employeur de tenir compte de l’activité syndicale pour l’avancement ou le salaire. Et si ça arrivait, on a les moyens de le faire constater, ensemble. »',
+        hesite: ['« Ce n’est pas le bon moment pour moi. »'],
+        indice: ['« On m’a parlé d’un poste de chef d’équipe l’an prochain. Alors les étiquettes… »', '« Mon entretien annuel est dans un mois. Je préfère ne pas me faire remarquer. »']
+    },
+    concurrence: {
+        nom: 'l’hésitation entre les syndicats',
+        devine: '« Tu hésites avec un autre syndicat ? »',
+        argument: '« Tu es libre, et c’est bien de comparer. Regarde qui fait quoi ici. À la CGT, ce sont les syndiqués qui décident, et qui peuvent demander des comptes. »',
+        hesite: ['« Il n’y a pas que vous, hein. »'],
+        indice: ['« Les autres aussi m’ont donné un tract. Ils disent tous qu’ils défendent les salariés. Comment je sais ? »']
+    },
+    individuel: {
+        nom: 'l’envie de se débrouiller seul',
+        sauf: ['lucas'],
+        devine: '« Tu préfères régler ça seul ? »',
+        argument: '« Seul devant le chef, il peut te dire non et passer à autre chose. Les augmentations pour tout le monde et les droits durables, ça se gagne à plusieurs. »',
+        hesite: ['« Je préfère faire à ma façon. »'],
+        indice: ['« Jusqu’ici, quand je veux quelque chose, je vais voir le chef, on s’arrange entre nous. »', '« J’ai toujours su me défendre. Les affaires des autres, c’est les affaires des autres. »']
     }
 };
 
@@ -311,3 +389,31 @@ export const DANGERS = [
 ];
 
 export const AUTRES_SYNDICATS = ['les Transports Ribelle', 'la clinique des Tilleuls', 'l’hyper Grandval', 'le lycée du Belvédère', 'les retraité·es'];
+
+// Ce que les syndiqué·es viennent demander, en plus des promesses déjà faites
+export const DEMANDES = [
+    { id: 'planning', texte: '« Mon planning de la semaine prochaine a changé hier soir. Ils ont le droit ? »',
+      oui: 'Vérifier ensemble l’accord et le délai de prévenance, puis l’écrire à la direction', non: 'Répondre que c’est comme ça partout',
+      suite: 'Le délai de prévenance est rappelé par écrit. Le planning est revu.' },
+    { id: 'paie', texte: '« Il manque des heures sur ma fiche de paie. Tu peux regarder avec moi ? »',
+      oui: 'Comparer avec les relevés d’heures et demander la régularisation', non: 'Envoyer voir les ressources humaines, sans accompagnement',
+      suite: 'Les heures sont retrouvées. Ça se raconte à la pause.' },
+    { id: 'reunion', texte: '« On ne se voit jamais entre syndiqué·es. On pourrait se réunir ? »',
+      oui: 'Fixer une date et préparer l’ordre du jour ensemble', non: 'Remettre à après les actions',
+      suite: 'La réunion a lieu. Chacun·e repart en sachant où on en est.', infos: 90 },
+    { id: 'formation', texte: '« J’aimerais comprendre mes droits. Il y a une formation ? »',
+      oui: 'Déposer une demande pour « S’impliquer dans la CGT »', non: 'Conseiller de chercher sur internet',
+      suite: 'La demande est déposée. Un·e syndiqué·e de plus formé·e.', forme: true },
+    { id: 'collegue', texte: '« Quelqu’un de mon service est à bout. Tu peux passer ? »',
+      oui: 'Y aller à deux, écouter, et alerter les élu·es si besoin', non: 'Dire que ce n’est pas le rôle du syndicat',
+      suite: 'La personne n’est plus seule. Son service l’a vu.', gens: 2 },
+    { id: 'cotisation', texte: '« Ma cotisation, elle sert à quoi exactement ? »',
+      oui: 'Montrer comment elle se répartit et ce qu’elle finance ici', non: 'Dire que c’est compliqué',
+      suite: 'C’est clair : la cotisation, c’est l’indépendance du syndicat.' },
+    { id: 'parole', texte: '« Je voudrais dire un mot à la prochaine assemblée, mais je n’ose pas. »',
+      oui: 'Préparer son intervention avec la personne', non: 'Proposer de parler à sa place',
+      suite: 'La voix tremble un peu, puis la salle applaudit.' },
+    { id: 'tract', texte: '« Dans les tracts, on ne parle jamais de notre service. »',
+      oui: 'Proposer d’en écrire un passage ensemble', non: 'Répondre que le bureau s’en occupe',
+      suite: 'Le prochain tract parle de son service. Il est lu.' }
+];

@@ -52,6 +52,9 @@ export class Interface {
             'j-opi': [Math.round(partie.opinion), String(Math.round(partie.opinion))],
             'j-rap': [partie.rapport, `${partie.rapport} %`]
         };
+        const demandes = partie.demandesSyndiques.length;
+        $('n-demandes').hidden = !demandes;
+        $('n-demandes').textContent = demandes;
         $('j-formes').textContent = partie.formes.impliquer ? `🎓${partie.formes.impliquer}` : '';
         // La barre sous « Syndiqués » : le chemin jusqu’à la prochaine compétence
         const prochaine = partie.competencesEtat().find((c) => !c.acquise);

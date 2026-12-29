@@ -1,12 +1,98 @@
 // La vie syndicale : relais de terrain, syndicat, tournée sécurité, information,
 // liens avec les autres syndicats et nouveau cycle. Ces méthodes complètent la classe Partie.
 
-import { EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS } from './donnees.js';
+import { EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES } from './donnees.js';
 
 export const SEUIL_SYNDICAT = 20;
 const ADHERENTS_RELAIS = 10;
 
 export const VIE = {
+    // ---------- Tracter sur ce qui remonte ----------
+    a_tract() {
+        const remontes = Object.entries(this.entendus).sort((a, b) => b[1] - a[1]);
+        const nom = (id) => REVENDICATIONS.find((r) => r.id === id).nom;
+        return {
+            genre: 'action',
+            titre: 'Tractage : sur quel sujet ?',
+            texte: remontes.length ? 'Voici ce que font remonter les salarié·es que tu as écouté·es.' : 'Personne n’a encore été écouté. Va voir les collègues : le sujet du tract vient d’eux.',
+            choix: remontes.map(([id, n]) => ({
+                id, label: `${nom(id)} · remonté ${n} fois`,
+                detail: `${(this.remontees[id] || []).slice(-3).join(', ')}${id === this.dernierTract ? ' · déjà le sujet du dernier tract' : ''}`
+            })).concat(
+                { id: 'general', label: 'Un tract général sur la CGT', detail: 'Sans partir de ce que vivent les gens, il accroche moins.' },
+                { id: 'non', label: 'Plus tard' }),
+            suite: ([c]) => c === 'non' ? null : this.distribuer(c)
+        };
+    },
+
+    distribuer(sujet) {
+        this.delais.tract = 28;
+        const max = Math.max(0, ...Object.values(this.entendus));
+        const poids = sujet === 'general' ? 0.6 : (this.entendus[sujet] === max ? 1.25 : 1) * (sujet === this.dernierTract ? 0.8 : 1);
+        let venus = this.entier(1, 3) + Math.floor(this.confiance / 22) + (this.faits.cahier ? 2 : 0) + Math.floor(this.adherents / 5);
+        if (this.competences.has('journal')) venus = Math.round(venus * 1.5) + 1;
+        venus = Math.max(1, Math.round(venus * poids)) + 2 * this.relais.length;
+        const avant = this.interne;
+        this.changer({ interne: venus, opinion: this.niveau >= 3 ? 3 : 1, confiance: sujet === 'general' ? 0 : 2 });
+        this.dernierTract = sujet;
+        this.effets.push({ type: 'tracts' });
+        this.pression = Math.max(0, this.pression - 1);
+        const r = REVENDICATIONS.find((x) => x.id === sujet);
+        return this.info(r ? `Tract : ${r.nom.toLowerCase()}` : 'Tract : la CGT',
+            r ? 'Le tract parle de ce que les collègues ont dit eux-mêmes. On le lit jusqu’au bout.' : 'Le tract passe de main en main, mais beaucoup le plient sans le lire.',
+            this.interne > avant ? `${this.interne - avant} personne(s) de plus.` : 'Tout le monde qui pouvait venir à ce stade est là.');
+    },
+
+    // ---------- Les demandes des syndiqué·es ----------
+    nouvelleDemande() {
+        if (this.niveau < 2 || this.adherents < 2 || this.demandesSyndiques.length >= 3) return;
+        const libres = DEMANDES.filter((d) => !this.demandesSyndiques.some((x) => x.id === d.id) && !this.demandesVues.includes(d.id));
+        if (!libres.length) { this.demandesVues = []; return; }
+        const d = this.tirer(libres);
+        const connus = this.personnes.filter((p) => p.adherent);
+        const qui = connus.length ? this.tirer(connus).nom : 'Un·e syndiqué·e';
+        this.demandesVues.push(d.id);
+        this.demandesSyndiques.push({ id: d.id, qui, age: 0, reprochee: false });
+        this.annoncer(`📩 ${qui} a une demande (menu Actions).`, 'promesse');
+    },
+
+    vieillirDemandes(dt) {
+        for (const x of this.demandesSyndiques) {
+            x.age += dt;
+            if (x.age > 100 && !x.reprochee) {
+                x.reprochee = true;
+                this.changer({ confiance: -4 });
+                this.annoncer(`${x.qui} attend toujours une réponse.`, 'patron');
+            }
+        }
+    },
+
+    repondreDemande(id) {
+        const x = this.demandesSyndiques.find((y) => y.id === id);
+        const d = DEMANDES.find((y) => y.id === id);
+        if (!x || !d) return null;
+        return {
+            genre: 'dialogue',
+            titre: x.qui === 'Un·e syndiqué·e' ? 'La demande d’un·e syndiqué·e' : `La demande ${/^[AEÉIOUY]/.test(x.qui) ? 'd’' : 'de '}${x.qui}`,
+            texte: d.texte,
+            choix: this.melanger([{ id: 'oui', label: d.oui }, { id: 'esquive', label: d.non }]).concat({ id: 'non', label: 'Plus tard' }),
+            suite: ([c]) => {
+                if (c === 'non') return null;
+                this.demandesSyndiques = this.demandesSyndiques.filter((y) => y !== x);
+                this.delais.promesses = 6;
+                this.jour += 1;
+                if (c === 'esquive') {
+                    this.changer({ confiance: -6 });
+                    return this.info('Déception', `${x.qui} repart sans réponse. Un syndicat, c’est d’abord répondre à ses syndiqué·es.`);
+                }
+                this.changer({ confiance: 5, interne: d.gens || 0 });
+                if (d.infos) this.infos = Math.max(this.infos, d.infos);
+                if (d.forme && this.aFormer('impliquer') > 0) this.formes.impliquer++;
+                return this.info('Réponse apportée', d.suite);
+            }
+        };
+    },
+
     // ---------- Les relais de terrain : ces métiers qui voient tout le monde ----------
     relaisAFormer() {
         return this.personnes.filter((p) => p.relais && p.rejoint && !this.relais.includes(p.id));
@@ -264,6 +350,7 @@ export const VIE = {
             caisse: Math.round(this.caisse * 0.5),
             pression: Math.min(12, 2 + 2 * this.annee),
             infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false,
+            demandesSyndiques: [], demandesVues: [], dernierTract: null,
             prochainEvenement: 80, prochainSpontane: 14, prioriteNego: null
         });
         Object.assign(this.faits, {

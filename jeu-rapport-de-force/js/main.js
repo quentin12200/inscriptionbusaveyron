@@ -114,9 +114,13 @@ function demarrer() {
     scene.add(gyrophares);
 
     const uHalos = creerHalos(scene, monde.halos);
-    const tailleReflet = () => new THREE.Vector2(
-        Math.max(64, Math.round(window.innerWidth * (modeste ? 0.35 : 0.55))),
-        Math.max(64, Math.round(window.innerHeight * (modeste ? 0.35 : 0.55))));
+    let refletsAlleges = false; // dernier palier de qualité, quand l'appareil peine
+    const tailleReflet = () => {
+        const echelle = refletsAlleges ? 0.25 : modeste ? 0.35 : 0.55;
+        return new THREE.Vector2(
+            Math.max(64, Math.round(window.innerWidth * echelle)),
+            Math.max(64, Math.round(window.innerHeight * echelle)));
+    };
     const solMouille = creerSolMouille(scene, tailleReflet());
     solMouille.getReflectionCamera(camera).layers.set(0);
     const pluie = creerPluie(scene, modeste ? 1400 : 3800);
@@ -848,7 +852,7 @@ function demarrer() {
         }
 
         // Si l'appareil peine, on baisse la qualité plutôt que de supprimer des effets
-        if (etat.lance && brut < 0.5) {
+        if (etat.lance && brut < 3) {
             mesure.n++; mesure.somme += brut;
             if (mesure.somme > 4) {
                 const ips = mesure.n / mesure.somme;
@@ -858,20 +862,13 @@ function demarrer() {
                     mesure.lent = 0;
                     if (reglages.fine) { reglages.fine = false; ui.message('Image allégée pour rester fluide (voir Réglages).'); }
                     else if (reglages.ombres) { reglages.ombres = false; ui.message('Ombres coupées pour rester fluide (voir Réglages).'); }
-                    else continue_();
+                    else refletsAlleges = true;
                     for (const c of document.querySelectorAll('[data-effet]')) c.checked = reglages[c.dataset.effet];
                     appliquerReglages();
                 }
             }
         }
     }
-    let allege = false;
-    function continue_() {
-        if (allege) return;
-        allege = true;
-        solMouille.getRenderTarget().setSize(Math.round(largeur * 0.25), Math.round(hauteur * 0.25));
-    }
-
     renderer.setAnimationLoop(image);
 
     // Accès pour les essais automatiques

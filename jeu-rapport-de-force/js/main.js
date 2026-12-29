@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { Partie, hasard } from './jeu.js';
-import { NIVEAUX, PROLOGUE, SLOGANS, MOTS } from './donnees.js';
+import { NIVEAUX, PROLOGUE, SLOGANS, MOTS, DANGERS } from './donnees.js';
 import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART } from './monde.js';
 import { Foule, Banderole } from './foule.js';
 import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
@@ -417,15 +417,17 @@ function demarrer() {
     // ---------- Sauvegarde : on reprend là où on s’était arrêté ----------
     // « rejouer » ne vaut qu’une fois : gardé dans l’adresse, il effacerait la partie à chaque rechargement
     const rejouer = new URLSearchParams(location.search).has('rejouer');
-    if (rejouer) {
+    const enchainer = new URLSearchParams(location.search).has('suite');
+    if (rejouer || enchainer) {
         const url = new URL(location.href);
         url.searchParams.delete('rejouer');
+        url.searchParams.delete('suite');
         history.replaceState(null, '', url);
     }
     const sauve = rejouer ? null : lire();
     if (sauve) {
         const b = $('b-continuer');
-        b.textContent = `Reprendre (niveau ${sauve.partie.niveau}, jour ${sauve.partie.jour})`;
+        b.textContent = `Reprendre (${sauve.partie.annee > 1 ? `année ${sauve.partie.annee}, ` : ''}niveau ${sauve.partie.niveau}, jour ${sauve.partie.jour})`;
         b.hidden = false;
         $('b-commencer').textContent = 'Nouvelle partie';
         $('b-commencer').classList.remove('principal');
@@ -463,9 +465,13 @@ function demarrer() {
         etat.yaw = sauve.yaw;
         foule.accorder(partie.mobilises);
         mettreEnRang(foule.joueur.x, foule.joueur.z);
+        // Le décor retrouve ce qui a été gagné
+        if (partie.faits.section) partie.effets.push({ type: 'section' });
+        if (partie.faits.piquet) partie.effets.push({ type: 'piquet' });
+        if (partie.faits.blocage) partie.effets.push({ type: 'blocage' });
         majAmbiance(0, true);
         premiereImage = true;
-        ui.message('Partie reprise.', 'bien');
+        ui.message(partie.annee > 1 && partie.jour === 1 ? `Année ${partie.annee} : on repart avec ${partie.adherents} syndiqué·es.` : 'Partie reprise.', 'bien');
         sonnerPrise();
     });
 
@@ -519,13 +525,15 @@ function demarrer() {
     }
 
     function contexte() {
+        const danger = partie.dangersRestants().find((d) => distance(d) < 3.6);
+        if (danger) return { texte: `🦺 Inspecter : ${danger.nom}`, faire: () => ui.ouvrir(partie.inspecter(danger.id)) };
         const p = voisin();
         if (p) return { texte: `💬 Parler à ${p.nom}`, faire: () => ui.ouvrir(partie.dialogue(p.id)) };
         for (const id of ['ul', 'ud', 'direction']) {
             const lieu = LIEUX[id];
             if (distance(lieu) > 7) continue;
-            const a = partie.listeActions().find((x) => x.lieu === id);
-            if (!a || a.bloque) continue;
+            const a = partie.listeActions().find((x) => x.lieu === id && !x.bloque && !x.fini);
+            if (!a) continue;
             const texte = id === 'direction' ? '🤝 Ouvrir la NAO' : `🚪 ${a.nom}`;
             return { texte, faire: () => lancer(a.id) };
         }
@@ -541,7 +549,8 @@ function demarrer() {
         if (ui.bloque || etat.pause || !etat.lance) return;
         const liste = partie.listeActions();
         // On montre ce qui est possible maintenant, et un aperçu du niveau suivant
-        const visibles = liste.filter((a) => a.niveau <= partie.niveau + 1);
+        // Le possible d’abord : la liste est longue sur un téléphone
+        const visibles = liste.filter((a) => a.niveau <= partie.niveau + 1 && !a.fini).sort((a, b) => !!a.bloque - !!b.bloque);
         const competences = partie.competencesEtat();
         const acquises = competences.filter((c) => c.acquise).length;
         const prochaine = competences.find((c) => !c.acquise);
@@ -580,7 +589,7 @@ function demarrer() {
             return;
         }
         etat.repere = null;
-        const enReunion = ['ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
+        const enReunion = ['syndicat', 'ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
         if (enReunion) { foule.rassembler(foule.joueur.x, foule.joueur.z); etat.rassemble = true; }
         ui.ouvrir(partie.action(id), () => { if (etat.rassemble) { foule.defiler(); etat.rassemble = false; } });
     }
@@ -669,7 +678,9 @@ function demarrer() {
         majManif();
         if (partie.fin && !ui.bloque && !etat.finMontree) {
             etat.finMontree = true;
-            effacer();
+            const suivante = Partie.restaurer(partie.exporter());
+            suivante.nouveauCycle();
+            enregistrer({ partie: suivante.exporter(), joueur: { x: DEPART.x, z: DEPART.z, yaw: Math.PI }, yaw: 0 });
             etat.manif = null;
             const f = partie.fin;
             setTimeout(() => ui.ouvrir({
@@ -679,10 +690,15 @@ function demarrer() {
                 lignes: f.lignes.length ? f.lignes : null,
                 sousTexte: f.bilan.join(' · '),
                 choix: [
+                    { id: 'suite', label: 'L’année suivante : la lutte continue', detail: 'On garde les syndiqué·es, les formé·es et les élu·es. Nouvelle négociation, direction plus dure.' },
                     { id: 'rejouer', label: 'Rejouer autrement', detail: 'Plus patiemment, ou plus frontalement : la partie se déroulera différemment.' },
                     { id: 'rester', label: 'Regarder la place' }
                 ],
-                suite: ([c]) => { if (c === 'rejouer') setTimeout(recommencer, 0); return null; }
+                suite: ([c]) => {
+                    if (c === 'rejouer') setTimeout(recommencer, 0);
+                    if (c === 'suite') setTimeout(continuer, 0);
+                    return null;
+                }
             }), f.type === 'essoufflement' ? 900 : 4200);
         }
     }
@@ -710,11 +726,22 @@ function demarrer() {
         location.replace(url);
     }
 
+    // Recharger remet la ville à neuf ; la partie de l’année suivante reprend aussitôt
+    function continuer() {
+        etat.oublier = true;
+        const url = new URL(location.href);
+        url.searchParams.delete('graine');
+        url.searchParams.set('suite', '1');
+        location.replace(url);
+    }
+
     // ---------- Guidage ----------
     function cibleGuidage() {
         if (etat.manif) { const c = etat.manif.etapes[etat.manif.index]; return { x: c.x, z: c.z, nom: etat.manif.index === 0 ? 'Départ de la manif' : 'Cortège' }; }
         if (etat.repere) return LIEUX[etat.repere];
         if (partie.fin) return null;
+        const dangers = partie.dangersRestants();
+        if (dangers.length) return dangers.reduce((m, d) => (distance(d) < distance(m) ? d : m));
         const restants = partie.objectifs().filter((o) => !o.fait);
         const faits = partie.faits;
         const besoinGens = partie.niveau < 4 ? restants.some((o) => o.texte.startsWith('Mobiliser')) : partie.mobilises < 300;
@@ -1045,6 +1072,7 @@ function demarrer() {
             $('b-commencer').disabled = false;
             $('b-continuer').disabled = false;
             if (rejouer) $('b-commencer').click();
+            if (enchainer && sauve) $('b-continuer').click();
         }
 
         // Si l'appareil peine, on baisse la qualité plutôt que de supprimer des effets

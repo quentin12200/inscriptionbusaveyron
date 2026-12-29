@@ -77,8 +77,9 @@ export const FREINS = {
 export const COMPETENCES = [
     { id: 'journal', seuil: 5, nom: 'Le journal de la section', effet: 'Des tracts qui parlent du concret : chaque tractage mobilise bien plus.' },
     { id: 'formation', seuil: 10, nom: 'Le plan de formation de la section', effet: 'Deux fois plus de places à chaque session de formation.' },
-    { id: 'referents', seuil: 20, nom: 'Des référent·es dans chaque service', effet: 'Les collègues viennent plus nombreux d’eux-mêmes.' },
-    { id: 'syndicat', seuil: 35, nom: 'Le syndicat CGT Korvane', effet: 'La section devient un syndicat, la base de la CGT : confiance en hausse et collectes plus fortes.' },
+    { id: 'referents', seuil: 15, nom: 'Des référent·es dans chaque service', effet: 'Les collègues viennent plus nombreux d’eux-mêmes.' },
+    // Celui-là ne tombe pas tout seul : il se décide en assemblée (menu Actions)
+    { id: 'syndicat', seuil: 20, manuelle: true, nom: 'Le syndicat CGT Korvane (métallurgie)', effet: 'À créer ensemble : confiance en hausse, collectes et rapport de force plus forts.' },
     { id: 'commission', seuil: 50, nom: 'La commission revendicative', effet: 'Des dossiers préparés : la direction lâche davantage à la NAO.' }
 ];
 
@@ -94,7 +95,7 @@ export const FORMATIONS = {
 export const PROLOGUE = [
     {
         titre: 'Korvane Industries, Valmerande',
-        texte: 'Rémi est opérateur à l’atelier de montage depuis huit ans. Il aime son métier : des pompes qui sortent de ses mains et qui tourneront des années.\n\nIl y a un an, un groupe financier a racheté l’entreprise. Depuis, un mot revient à toutes les réunions : « compétitivité ».',
+        texte: 'Rémi est opérateur à l’atelier de montage depuis huit ans. Il aime son métier : des pompes qui sortent de ses mains et qui tourneront des années.\n\nKorvane emploie 180 personnes. Il y a un an, un groupe financier a racheté l’entreprise. Depuis, un mot revient à toutes les réunions : « compétitivité ».',
         suivant: 'Et puis ?'
     },
     {
@@ -153,13 +154,13 @@ export const PERSONNES = [
     { id: 'elodie', nom: 'Élodie', role: 'Contrôleuse qualité', zone: 'atelier', niveau: 1 },
     { id: 'lucas', nom: 'Lucas', role: 'Intérimaire', zone: 'atelier', niveau: 1, probleme: 'precarite' },
     { id: 'nadia', nom: 'Nadia', role: 'Peintre industrielle', zone: 'atelier', niveau: 1 },
-    { id: 'jeanmarc', nom: 'Jean-Marc', role: 'Cariste', zone: 'atelier', niveau: 1 },
+    { id: 'jeanmarc', nom: 'Jean-Marc', role: 'Cariste', zone: 'atelier', niveau: 1, relais: 'Son chariot traverse tous les services.' },
     { id: 'ines', nom: 'Inès', role: 'Apprentie', zone: 'atelier', niveau: 1 },
 
-    { id: 'fatou', nom: 'Fatou', role: 'Agente de nettoyage (sous-traitance)', zone: 'cour', niveau: 2 },
+    { id: 'fatou', nom: 'Fatou', role: 'Agente de nettoyage (sous-traitance)', zone: 'cour', niveau: 2, relais: 'Le ménage passe partout : ateliers, bureaux, vestiaires.' },
     { id: 'thomas', nom: 'Thomas', role: 'Technicien de maintenance', zone: 'cour', niveau: 2 },
     { id: 'aurelie', nom: 'Aurélie', role: 'Magasinière', zone: 'cour', niveau: 2 },
-    { id: 'said', nom: 'Saïd', role: 'Agent de sécurité', zone: 'cour', niveau: 2 },
+    { id: 'said', nom: 'Saïd', role: 'Agent de sécurité', zone: 'cour', niveau: 2, relais: 'Au portail matin et soir, toute l’entreprise passe devant lui.' },
 
     { id: 'marc', nom: 'Marc', role: 'Chauffeur-livreur', zone: 'logistique', niveau: 3 },
     { id: 'julie', nom: 'Julie', role: 'Préparatrice de commandes', zone: 'logistique', niveau: 3 },
@@ -263,3 +264,50 @@ export const ORGANISATION = [
     ['Fédération', 'Rassemble les syndicats d’une même profession ou branche.'],
     ['Confédération', 'La CGT dans son ensemble, au service de tous les salarié·es.']
 ];
+
+// Article L4121-2 du Code du travail : les neuf principes généraux de prévention
+export const PRINCIPES = [
+    'Éviter les risques',
+    'Évaluer les risques qui ne peuvent pas être évités',
+    'Combattre les risques à la source',
+    'Adapter le travail à l’homme (postes, équipements, méthodes), notamment pour limiter le travail monotone et cadencé',
+    'Tenir compte de l’état d’évolution de la technique',
+    'Remplacer ce qui est dangereux par ce qui ne l’est pas ou l’est moins',
+    'Planifier la prévention : technique, organisation et conditions de travail, relations sociales, harcèlement moral et sexuel et agissements sexistes compris',
+    'Faire passer la protection collective avant la protection individuelle',
+    'Donner les instructions appropriées aux travailleurs'
+];
+
+// La tournée sécurité : où aller, ce qu'on y voit, ce qu'on demande
+export const DANGERS = [
+    { id: 'presse', nom: 'La presse n° 3', x: -40, z: 76, principe: 8,
+      constat: 'Le carter de protection a été démonté pour gagner quelques secondes par pièce.',
+      bon: 'Remonter le carter : la protection collective passe d’abord',
+      faux: ['Distribuer des gants aux opérateurs', 'Afficher « Attention aux mains »'] },
+    { id: 'soudure', nom: 'La cabine de soudure', x: -17, z: 74.5, principe: 3,
+      constat: 'L’aspiration est en panne. Les fumées restent dans la cabine.',
+      bon: 'Réparer l’aspiration : traiter les fumées là où elles naissent',
+      faux: ['Donner des masques en papier', 'Ouvrir la porte quand il fait beau'] },
+    { id: 'chariots', nom: 'L’allée des chariots', x: 32, z: 80.5, principe: 1,
+      constat: 'Piétons et chariot élévateur se croisent au milieu de l’entrepôt.',
+      bon: 'Séparer les circulations pour supprimer le croisement',
+      faux: ['Demander aux piétons de faire attention', 'Faire klaxonner plus fort'] },
+    { id: 'cadence', nom: 'La préparation de commandes', x: 37.6, z: 87.6, principe: 2,
+      constat: '140 colis par heure affichés au-dessus du convoyeur. Personne n’a mesuré ce que ça fait aux dos et aux épaules.',
+      bon: 'Évaluer la charge et l’inscrire au document unique, avec un plan d’action',
+      faux: ['Une prime pour les plus rapides', 'Des étirements avant la prise de poste, et rien d’autre'] },
+    { id: 'magasin', nom: 'Le magasin', x: 9.5, z: 63.5, principe: 4,
+      constat: 'Le transpalette électrique est en panne depuis mars. Les caisses de 25 kg se portent à la main.',
+      bon: 'Réparer le transpalette et revoir l’organisation : le travail s’adapte aux personnes',
+      faux: ['Une affiche « Pliez les genoux »', 'Faire les caisses plus vite pour en finir'] },
+    { id: 'menage', nom: 'Le chariot de ménage', x: -17, z: 55.5, principe: 6,
+      constat: 'Un décapant très agressif, versé à la main, pour aller plus vite.',
+      bon: 'Le remplacer par un produit moins dangereux',
+      faux: ['Ne l’utiliser que le soir', 'Changer de personne chaque semaine'] },
+    { id: 'bureaux', nom: 'Devant les bureaux', x: 43, z: 53, principe: 7,
+      constat: 'Des remarques sexistes répétées à l’étage. « C’est pour rire », dit un responsable.',
+      bon: 'Un plan de prévention qui inclut le harcèlement et les agissements sexistes',
+      faux: ['Conseiller de ne pas le prendre mal', 'Attendre qu’une plainte soit déposée'] }
+];
+
+export const AUTRES_SYNDICATS = ['les Transports Ribelle', 'la clinique des Tilleuls', 'l’hyper Grandval', 'le lycée du Belvédère', 'les retraité·es'];

@@ -379,7 +379,7 @@ function demarrer() {
             if (distance(lieu) > 7) continue;
             const a = partie.listeActions().find((x) => x.lieu === id);
             if (!a || a.bloque) continue;
-            const texte = id === 'direction' ? '🤝 Ouvrir la négociation' : `🚪 ${a.nom}`;
+            const texte = id === 'direction' ? '🤝 Ouvrir la NAO' : `🚪 ${a.nom}`;
             return { texte, faire: () => lancer(a.id) };
         }
         return null;
@@ -420,7 +420,7 @@ function demarrer() {
             return;
         }
         etat.repere = null;
-        const enReunion = ['ag', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
+        const enReunion = ['ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
         if (enReunion) { foule.rassembler(foule.joueur.x, foule.joueur.z); etat.rassemble = true; }
         ui.ouvrir(partie.action(id), () => { if (etat.rassemble) { foule.defiler(); etat.rassemble = false; } });
     }
@@ -446,6 +446,7 @@ function demarrer() {
                     foule.slogan(3.5);
                     break;
                 case 'debrayage': foule.slogan(7); break;
+                case 'adhesion': tracts.lancer(j.x, 2.2, j.z, ['#e3121f', '#ff5a64', '#ffcc33'], 70, { elan: 4, rayon: 6, vie: 5 }); foule.slogan(3); break;
                 case 'collecte': tracts.lancer(j.x, 2, j.z, ['#ffcc33', '#f7e08a'], 45, { elan: 2.5, vie: 4 }); break;
                 case 'piquet':
                     piquet.visible = true;

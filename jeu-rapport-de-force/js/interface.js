@@ -44,6 +44,7 @@ export class Interface {
     jauges(partie) {
         const valeurs = {
             'j-mob': [partie.mobilises, String(partie.mobilises)],
+            'j-adh': [partie.adherents, String(partie.adherents)],
             'j-conf': [Math.round(partie.confiance), String(Math.round(partie.confiance))],
             'j-caisse': [partie.caisse, `${partie.caisse.toLocaleString('fr-FR')} €`],
             'j-opi': [Math.round(partie.opinion), String(Math.round(partie.opinion))],

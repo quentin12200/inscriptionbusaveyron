@@ -212,7 +212,7 @@ export const NIVEAUX = [
     {
         titre: 'La section syndicale',
         heure: 'Matin',
-        texte: 'À plusieurs, on peut créer la section, construire les revendications avec les salarié·es et se présenter aux élections du CSE.',
+        texte: 'À plusieurs, on crée la section, on propose la carte et on construit les revendications. Plus vous êtes de syndiqué·es, plus vous ferez de voix aux élections du CSE et plus vous saurez mobiliser.',
         repere: 'Depuis la loi du 27 décembre 1968, la section syndicale a sa place reconnue dans l’entreprise. Les délégués du personnel, nés en 1936, sont aujourd’hui fondus dans le CSE.'
     },
     {
@@ -230,7 +230,7 @@ export const NIVEAUX = [
     {
         titre: 'Le bras de fer',
         heure: 'Nuit',
-        texte: 'La direction accepte de discuter. Chaque jour de grève pèse sur la caisse. Jusqu’où aller ? C’est l’assemblée générale qui tranche.',
+        texte: 'La direction ouvre la NAO, la négociation annuelle obligatoire. Le nombre de syndiqué·es, les voix aux élections et la mobilisation pèsent sur la table. Jusqu’où aller ? C’est l’assemblée générale qui tranche.',
         repere: 'La grève est un droit reconnu par la Constitution. Dans le privé, elle ne demande pas de préavis ; les revendications doivent être connues de l’employeur.'
     }
 ];

@@ -112,7 +112,7 @@
             <label><input type="checkbox" data-effet="pluie"> Pluie</label>
             <label><input type="checkbox" data-effet="particules"> Fumigènes, tracts, confettis</label>
             <label><input type="checkbox" data-effet="fine"> Image fine (haute résolution)</label>
-            <label><input type="checkbox" data-effet="son"> Son de l’atelier et de la pluie</label>
+            <label><input type="checkbox" data-effet="son"> Son (machines, pluie, sirène)</label>
             <div class="f-boutons"><button type="button" class="principal" data-fermer>Fermer</button></div>
         </div>
     </div>
@@ -144,6 +144,7 @@
 
     <div id="accueil" class="voile">
         <div class="carte large">
+            <button type="button" id="b-son-accueil" class="b-son-coin" aria-label="Couper le son">🔊</button>
             <p class="genre">Un jeu sur la lutte syndicale</p>
             <h1>Rapport <span>de force</span></h1>
             <p>Tu es <strong>Rémi</strong>, opérateur chez <strong>Korvane Industries</strong>, à Valmerande. Au nom de la compétitivité, le droit n’y est plus respecté. Seul, tu n’obtiendras rien. À plusieurs, tout change.</p>
@@ -158,7 +159,6 @@
             <div class="f-boutons">
                 <button type="button" class="principal" id="b-continuer" disabled hidden>Reprendre</button>
                 <button type="button" class="principal" id="b-commencer" disabled>Commencer</button>
-                <button type="button" class="b-son-texte">🔊 Couper le son</button>
                 <a class="bouton" href="../index.html">Retour au site</a>
             </div>
         </div>

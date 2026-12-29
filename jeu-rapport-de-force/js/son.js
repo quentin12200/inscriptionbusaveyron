@@ -34,6 +34,10 @@ export class Son {
         const bus = () => { const g = ctx.createGain(); g.gain.value = 0; g.connect(this.general); return g; };
         this.atelier = bus();
         this.pluie = bus();
+        this.entrepot = bus();
+        // L'entrepôt : le roulement du convoyeur, plus sec que les machines
+        this.boucle('bandpass', 190, 1.4, 0.16, this.entrepot);
+        this.boucle('bandpass', 960, 2.2, 0.035, this.entrepot);
 
         // Ronron des machines : deux notes graves légèrement désaccordées et la ventilation
         const grave = ctx.createBiquadFilter();
@@ -110,12 +114,37 @@ export class Son {
     }
 
     // presence : 1 dans l’atelier, 0 loin ; soudure : proximité de l’arc allumé
-    maj({ presence, pluie, soudure, discret }) {
+    // Scanner de colis ou avertisseur de recul du chariot
+    bip(proximite, frequence) {
+        if (!this.pret() || proximite < 0.03) return;
+        const t = this.ctx.currentTime, o = this.ctx.createOscillator();
+        o.type = 'square';
+        o.frequency.value = frequence;
+        o.connect(this.frappe(this.general, 0.06 * proximite, 0.14));
+        o.start(t); o.stop(t + 0.18);
+    }
+
+    // Battements d'ailes
+    envol() {
+        if (!this.pret()) return;
+        const t = this.ctx.currentTime;
+        if (t < (this.prochainEnvol || 0)) return;
+        this.prochainEnvol = t + 1.2;
+        for (let i = 0; i < 9; i++) {
+            const f = this.ctx.createBiquadFilter();
+            f.type = 'bandpass'; f.frequency.value = 900 + Math.random() * 900; f.Q.value = 0.8;
+            const d = t + i * 0.055 + Math.random() * 0.03;
+            this.source(d, 0.07).connect(f).connect(this.frappe(this.general, 0.13 * (1 - i / 12), 0.06, d));
+        }
+    }
+
+    maj({ presence, entrepot = 0, pluie, soudure, discret }) {
         if (!this.pret()) return;
         const t = this.ctx.currentTime;
         // En retrait pendant qu’on lit ou qu’on discute
         this.general.gain.setTargetAtTime(discret ? 0.3 : 0.7, t, 0.3);
         this.atelier.gain.setTargetAtTime(presence, t, 0.4);
+        this.entrepot.gain.setTargetAtTime(entrepot, t, 0.4);
         this.pluie.gain.setTargetAtTime(pluie, t, 0.6);
         if (soudure > 0.05 && t > this.prochainCrepitement) {
             this.prochainCrepitement = t + 0.02 + Math.random() * 0.07;

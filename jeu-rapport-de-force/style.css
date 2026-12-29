@@ -325,3 +325,7 @@ body.tactile .aide kbd { display: inline-block; }
 @media (prefers-reduced-motion: reduce) {
     .carte, .message, .jauge strong { animation: none !important; }
 }
+
+/* Couper le son dès l'accueil, sans allonger la rangée des boutons */
+#accueil .carte { position: relative; }
+.b-son-coin { position: absolute; top: 12px; right: 12px; min-width: 46px; min-height: 46px; padding: 0; }

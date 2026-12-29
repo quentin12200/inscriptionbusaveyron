@@ -2,32 +2,10 @@
 // Tout ce qui est en hauteur s’efface quand cela passerait entre la caméra et Rémi.
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Lot, panneau } from './monde.js';
+import { JAUNE, ACIER, SOMBRE, INOX, coupable, feuille, chantier } from './batir.js';
 
 export const ATELIER = { x0: -50, x1: -8, z0: 66, z1: 104 };
-
-export function dansAtelier(x, z, marge = 0) {
-    return x > ATELIER.x0 - marge && x < ATELIER.x1 + marge && z > ATELIER.z0 - marge && z < ATELIER.z1 + marge;
-}
-
-const JAUNE = '#e8b820', ACIER = '#565d68', SOMBRE = '#23262d', INOX = '#b8bec8';
-
-// Matière qui disparaît (en pointillés) lorsqu’elle est plus proche que le personnage
-function coupable(materiau, coupe) {
-    materiau.onBeforeCompile = (s) => {
-        s.uniforms.uCoupe = coupe;
-        s.vertexShader = s.vertexShader
-            .replace('#include <common>', '#include <common>\nvarying float vProf;')
-            .replace('#include <project_vertex>', '#include <project_vertex>\nvProf = -mvPosition.z;');
-        s.fragmentShader = s.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform float uCoupe; varying float vProf;')
-            .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-                if (smoothstep(uCoupe, uCoupe + 0.8, vProf) <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;`);
-    };
-    materiau.customProgramCacheKey = () => 'coupable-' + materiau.type;
-    return materiau;
-}
 
 function toileSol(rng) {
     const W = 1024, H = 928;
@@ -97,40 +75,9 @@ function toileSol(rng) {
     return t;
 }
 
-// Feuille affichée au mur : titre et lignes de « texte »
-function feuille(titre, { fond = '#f4efe2', encre = '#2a2620', bandeau = '#c5121f', w = 0.75, h = 1 } = {}) {
-    const c = document.createElement('canvas');
-    c.width = 192; c.height = 256;
-    const g = c.getContext('2d');
-    g.fillStyle = fond; g.fillRect(0, 0, 192, 256);
-    g.fillStyle = bandeau; g.fillRect(0, 0, 192, 62);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    let taille = 38;
-    do { g.font = `900 ${taille}px "Arial Narrow", Impact, sans-serif`; taille -= 2; } while (g.measureText(titre).width > 176 && taille > 14);
-    g.fillText(titre, 96, 33);
-    g.fillStyle = encre;
-    for (let y = 86; y < 232; y += 19) g.fillRect(16, y, 100 + ((y * 37) % 60), 6);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t }));
-}
-
-export function construireAtelier(scene, monde, rng, { modeste = false } = {}) {
-    const decor = new Lot(), lueurs = new Lot(), haut = new Lot(), hautLueurs = new Lot(), vitres = new Lot();
-    const coupe = { value: 0 };
-    const dejaLa = scene.children.length;
-    const animes = new THREE.Group();
-    scene.add(animes);
-    const solide = (x0, x1, z0, z1) => monde.colliders.push({ x0, x1, z0, z1, h: 2.2 });
-    const entre = (a, b) => a + rng() * (b - a);
-    const ecriteau = (texte, x, y, z, { fond = '#2b3040', couleur = '#f4efe2', taille = 0.32, rot = 0 } = {}) => {
-        const p = panneau(texte, { couleur, fond, lueur: false, taille });
-        p.position.set(x, y, z);
-        p.rotation.y = rot;
-        coupable(p.material, coupe);
-        scene.add(p);
-        return p;
-    };
+export function construireAtelier(scene, monde, rng, coupe, { modeste = false } = {}) {
+    const lieu = chantier(scene, monde, rng, coupe);
+    const { decor, lueurs, haut, vitres, animes, solide, entre, ecriteau } = lieu;
 
     // ----- Sol -----
     const sol = new THREE.Mesh(
@@ -142,21 +89,7 @@ export function construireAtelier(scene, monde, rng, { modeste = false } = {}) {
     scene.add(sol);
 
     // ----- Murs hauts, verrières, charpente -----
-    function paroi(axe, fixe, de, a, bas = 2.56) {
-        const long = a - de, milieu = (de + a) / 2;
-        const bande = (lot, y0, y1, ep, couleur) => {
-            if (axe === 'x') lot.boite(milieu, (y0 + y1) / 2, fixe, long, y1 - y0, ep, couleur);
-            else lot.boite(fixe, (y0 + y1) / 2, milieu, ep, y1 - y0, long, couleur);
-        };
-        const lisse = Math.max(bas, 3.7);
-        bande(haut, bas, lisse, 0.36, '#59616c');
-        bande(vitres, lisse, 5.5, 0.08, '#ffffff');
-        bande(haut, 5.5, 6.3, 0.36, '#4a515c');
-        for (let k = de; k <= a + 0.01; k += long / Math.max(1, Math.round(long / 2.6))) {
-            if (axe === 'x') haut.boite(k, (bas + 6.3) / 2, fixe, 0.16, 6.3 - bas, 0.46, '#353b45');
-            else haut.boite(fixe, (bas + 6.3) / 2, k, 0.46, 6.3 - bas, 0.16, '#353b45');
-        }
-    }
+    const { paroi } = lieu;
     paroi('x', 66, -50, -31);
     paroi('x', 66, -21, -8);
     paroi('x', 66, -31, -21, 4.9);
@@ -165,17 +98,7 @@ export function construireAtelier(scene, monde, rng, { modeste = false } = {}) {
     paroi('z', -8, 90, 104);
     paroi('z', -8, 78, 90, 4.9);
     paroi('x', 104, -50, -8);
-    for (const z of [68, 77, 86, 95, 102]) {
-        haut.boite(-29, 6.35, z, 42, 0.16, 0.16, ACIER);
-        haut.boite(-29, 7.25, z, 42, 0.16, 0.16, ACIER);
-        for (let x = -49; x < -9; x += 3) {
-            const g = new THREE.BoxGeometry(1.75, 0.08, 0.08);
-            g.rotateZ(((x + 49) / 3) % 2 ? 0.54 : -0.54);
-            g.translate(x + 1.5, 6.8, z);
-            haut.ajouter(g, ACIER);
-        }
-    }
-    for (const x of [-43, -29, -15]) haut.boite(x, 7.38, 85, 0.12, 0.12, 36, ACIER);
+    lieu.charpente(-50, -8, [68, 77, 86, 95, 102], [-43, -29, -15]);
     // Gaine de ventilation et chemin de câbles le long du mur du fond
     haut.cylindre(0, 0, 0, 0.42, 0.42, 1, '#a9afb8', 12);
     const gaine = haut.geos[haut.geos.length - 1];
@@ -202,33 +125,7 @@ export function construireAtelier(scene, monde, rng, { modeste = false } = {}) {
     // ----- Lampes suspendues -----
     const lampes = [];
     for (const x of [-42, -30, -18]) for (const z of [73, 85, 97]) lampes.push([x, z]);
-    const tacheTex = (() => {
-        const c = document.createElement('canvas');
-        c.width = c.height = 128;
-        const g = c.getContext('2d');
-        const d = g.createRadialGradient(64, 64, 4, 64, 64, 64);
-        d.addColorStop(0, 'rgba(255,236,196,1)'); d.addColorStop(0.55, 'rgba(255,220,160,0.35)'); d.addColorStop(1, 'rgba(255,220,160,0)');
-        g.fillStyle = d; g.fillRect(0, 0, 128, 128);
-        return new THREE.CanvasTexture(c);
-    })();
-    const matTache = new THREE.MeshBasicMaterial({ map: tacheTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.2 });
-    const uCone = { uCoupe: coupe, uForce: { value: 0.1 } };
-    const matCone = new THREE.ShaderMaterial({
-        uniforms: uCone, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-        vertexShader: 'varying float vProf; varying vec2 v; void main(){ v = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vProf = -mv.z; gl_Position = projectionMatrix * mv; }',
-        fragmentShader: 'uniform float uCoupe, uForce; varying float vProf; varying vec2 v; void main(){ float a = pow(v.y, 1.6) * uForce * smoothstep(uCoupe, uCoupe + 4.0, vProf); gl_FragColor = vec4(1.0, 0.88, 0.66, a); }'
-    });
-    const taches = [], cones = [];
-    for (const [x, z] of lampes) {
-        haut.cylindre(x, 5.9, z, 0.03, 0.03, 2.4, SOMBRE, 5);
-        haut.cylindre(x, 4.62, z, 0.18, 0.62, 0.42, '#2f3540', 14);
-        hautLueurs.cylindre(x, 4.39, z, 0.5, 0.5, 0.04, new THREE.Color(3.2, 2.7, 1.8), 14);
-        taches.push(new THREE.PlaneGeometry(8.5, 8.5).rotateX(-Math.PI / 2).translate(x, 0.03, z));
-        cones.push(new THREE.CylinderGeometry(0.5, 2.6, 4.3, 18, 1, true).translate(x, 2.22, z));
-        monde.sources.push({ x, y: 4.1, z, couleur: new THREE.Color('#ffdfae'), force: 0.85 });
-    }
-
-    scene.add(new THREE.Mesh(mergeGeometries(taches), matTache), new THREE.Mesh(mergeGeometries(cones), matCone));
+    lieu.lampes(lampes);
 
     // ----- La presse n° 3, sa protection démontée -----
     const P = { x: -40, z: 72.4 };
@@ -461,33 +358,11 @@ export function construireAtelier(scene, monde, rng, { modeste = false } = {}) {
     etincelles.frustumCulled = false;
     animes.add(etincelles);
 
-    // ----- Maillages -----
-    const ajouter = (m) => { if (m) scene.add(m); return m; };
-    ajouter(decor.maillage(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 })));
-    ajouter(lueurs.maillage(new THREE.MeshBasicMaterial({ vertexColors: true }), false));
-    const matHaut = coupable(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.25 }), coupe);
-    const mh = ajouter(haut.maillage(matHaut, false));
-    mh.receiveShadow = false;
-    ajouter(hautLueurs.maillage(coupable(new THREE.MeshBasicMaterial({ vertexColors: true }), coupe), false));
-    // Vitres : les verrières montrent le ciel, les rideaux de soudure sont orangés
-    const rideaux = [], verres = [];
-    for (const g of vitres.geos) {
-        g.computeBoundingBox();
-        (g.boundingBox.max.y > 3 ? verres : rideaux).push(g);
-    }
-    const fusion = (geos, mat) => { const lot = new Lot(); lot.geos = geos; return ajouter(lot.maillage(mat, false)); };
-    const matVerre = coupable(new THREE.MeshBasicMaterial({ color: 0x8899bb }), coupe);
-    fusion(verres, matVerre);
-    fusion(rideaux, new THREE.MeshStandardMaterial({ color: 0xd9481f, emissive: 0x6a1c06, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false }));
-
-    // L’intérieur ne se reflète pas sur le sol mouillé du dehors (calque 1) : les murs, si
-    for (const objet of scene.children.slice(dejaLa)) {
-        if (objet === mh) continue;
-        objet.traverse((o) => { if (o.isMesh || o.isPoints) o.layers.set(1); });
-    }
+    const rideauSoudure = new THREE.MeshStandardMaterial({ color: 0xd9481f, emissive: 0x6a1c06, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false });
+    const reglerLieu = lieu.terminer({ verre: rideauSoudure });
 
     // ----- Animation -----
-    const matrice = new THREE.Matrix4(), tmp = new THREE.Vector3();
+    const matrice = new THREE.Matrix4();
     let chaine = 0, cycle = 0, sirene = 0, soude = 0, accFumee = 0, prochaineE = 0;
     const gris = new THREE.Color('#9a958c'), bleu = new THREE.Color('#5d8fb5');
 
@@ -500,11 +375,7 @@ export function construireAtelier(scene, monde, rng, { modeste = false } = {}) {
             [-46.6, 77.5, -Math.PI / 2], [-20, 100, Math.PI / 2], [-33, 100, -Math.PI / 2]
         ],
         sirene() { sirene = 3; },
-        regler(ciel, nuit) {
-            matVerre.color.copy(ciel).multiplyScalar(1.15).addScalar(0.05 + (1 - nuit) * 0.2);
-            matTache.opacity = 0.07 + nuit * 0.16;
-            uCone.uForce.value = 0.025 + nuit * 0.075;
-        },
+        regler: reglerLieu,
         // Le panneau se couvre de tracts à mesure que la section grandit
         afficher(section, adherents) {
             enTete.visible = section;
@@ -512,9 +383,7 @@ export function construireAtelier(scene, monde, rng, { modeste = false } = {}) {
             tracts.forEach((f, i) => { f.visible = i < n; });
         },
         // Renvoie ce qu’on doit entendre : coup de presse, soudure en cours
-        maj(t, dt, camera, joueur, { arret, fumee, particules }) {
-            tmp.set(joueur.x, 1.4, joueur.z).applyMatrix4(camera.matrixWorldInverse);
-            coupe.value = Math.max(2, -tmp.z + 0.6);
+        maj(t, dt, { arret, fumee, particules }) {
             let coup = false;
             if (!arret) {
                 // La presse descend d’un coup sec, remonte lentement

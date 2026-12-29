@@ -222,6 +222,7 @@ body.tactile .aide kbd { display: inline-block; }
 .genre:empty, .sous:empty { display: none; }
 #f-texte { white-space: pre-line; }
 .jauge.verrou { opacity: 0.55; }
+.jauge.adherents .trait i { background: var(--jaune); }
 #f-etapes { display: flex; gap: 6px; list-style: none; margin: 0 0 10px; padding: 0; counter-reset: etape; }
 #f-etapes[hidden] { display: none; }
 #f-etapes li { flex: 1; counter-increment: etape; padding: 4px 6px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16); font-size: 0.68rem; font-weight: 700; text-align: center; color: var(--doux); }

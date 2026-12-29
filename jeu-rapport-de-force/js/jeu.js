@@ -3,7 +3,7 @@
 // { titre, texte, choix: [{ id, label, detail, bloque }], multiple, vote, suite(ids) }
 
 import {
-    PROBLEMES, HISTOIRES, VOISINS, DOUTES, FREINS, FREIN_DE, PRESSIONS, REPONSES_OUI, REPONSES_NON, PROMESSES, PERSONNES,
+    PROBLEMES, HISTOIRES, VOISINS, DOUTES, FREINS, FREIN_DE, PRESSIONS, COMPETENCES, REPONSES_OUI, REPONSES_NON, PROMESSES, PERSONNES,
     REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF
 } from './donnees.js';
 
@@ -64,6 +64,7 @@ export class Partie {
         this.fin = null;
         this.tours = 0;      // tours de négociation
         this.collectes = 0;
+        this.competences = new Set();
         this.bonusNego = 0;
 
         const problemes = Object.keys(PROBLEMES);
@@ -146,9 +147,28 @@ export class Partie {
     }
 
     // Des collègues mobilisés prennent leur carte (jamais plus qu'il n'y a de mobilisés)
+    // Plus la section grandit, plus elle sait faire de choses
+    debloquer() {
+        if (!this.faits.section) return [];
+        const nouvelles = COMPETENCES.filter((c) => this.adherents >= c.seuil && !this.competences.has(c.id));
+        for (const c of nouvelles) {
+            this.competences.add(c.id);
+            this.annoncer(`🔓 Débloqué : ${c.nom.toLowerCase()}.`, 'bien');
+            if (c.id === 'syndicat') this.changer({ confiance: 5 });
+        }
+        return nouvelles;
+    }
+
+    // La liste affichée dans le menu : acquise ou à venir
+    competencesEtat() {
+        const base = { seuil: 2, nom: 'La section et sa caisse de grève', effet: 'Se réunir, revendiquer, et ouvrir une cagnotte pour tenir.', acquise: !!this.faits.section };
+        return [base, ...COMPETENCES.map((c) => ({ ...c, acquise: this.competences.has(c.id) }))];
+    }
+
     syndiquer(nombre) {
         const n = Math.max(0, Math.min(Math.round(nombre), this.interne + 1 - this.adherents));
         this.adherents += n;
+        this.debloquer();
         return n;
     }
 
@@ -360,7 +380,7 @@ export class Partie {
 
     conclureAdhesion(p, base, nom) {
         // Sans écoute préalable, la même réponse convainc moins
-        const chances = base - (p.ecoute ? 0 : 0.3) + (this.confiance - 50) * 0.003;
+        const chances = base - (p.ecoute ? 0 : 0.3) + (this.confiance - 50) * 0.003 + (this.competences.has('formation') ? 0.1 : 0);
         // La première adhésion, avec une réponse juste, est acquise : la section peut naître
         const oui = (base > 0.9 && this.adherents < 2) || this.rng() < chances;
         if (oui && this.syndiquer(1)) {
@@ -452,7 +472,8 @@ export class Partie {
 
     a_tract() {
         this.delais.tract = 28;
-        const venus = this.entier(1, 3) + Math.floor(this.confiance / 22) + (this.faits.cahier ? 2 : 0) + Math.floor(this.adherents / 5);
+        let venus = this.entier(1, 3) + Math.floor(this.confiance / 22) + (this.faits.cahier ? 2 : 0) + Math.floor(this.adherents / 5);
+        if (this.competences.has('journal')) venus = Math.round(venus * 1.5) + 1;
         const avant = this.interne;
         this.changer({ interne: venus, opinion: this.niveau >= 3 ? 3 : 1 });
         this.effets.push({ type: 'tracts' });
@@ -466,8 +487,9 @@ export class Partie {
         this.changer({ confiance: 6 });
         this.effets.push({ type: 'section' });
         this.annoncer('🔓 Débloqué : la caisse de grève.', 'bien');
+        const aussi = this.debloquer().map((c) => `\n🔓 ${c.nom} : ${c.effet}`).join('');
         return this.info('La section syndicale CGT est créée',
-            `Vous êtes ${this.adherents} syndiqué·es. La section a un local, un panneau d’affichage et des réunions régulières.\n\n🔓 Nouvelle compétence : la caisse de grève. La section peut maintenant ouvrir une cagnotte et lancer des collectes, pour tenir quand on débraie.`,
+            `Vous êtes ${this.adherents} syndiqué·es. La section a un local, un panneau d’affichage et des réunions régulières.\n\n🔓 Nouvelle compétence : la caisse de grève. La section peut maintenant ouvrir une cagnotte et lancer des collectes, pour tenir quand on débraie.${aussi}`,
             'Les décisions se prennent à plusieurs, pas dans la tête d’une seule personne.');
     }
 
@@ -476,7 +498,8 @@ export class Partie {
         this.jour += 1;
         const reserve = this.interne + 1 - this.adherents;
         const relais = (this.faits.elus ? 1 : 0) + (this.faits.ul ? 1 : 0);
-        const n = this.syndiquer(Math.max(1, reserve * (0.06 + this.confiance * 0.0022) + relais));
+        const formes = this.competences.has('formation') ? 1.25 : 1;
+        const n = this.syndiquer(Math.max(1, reserve * (0.06 + this.confiance * 0.0022) * formes + relais));
         this.changer({ confiance: 2 });
         this.effets.push({ type: 'adhesion' });
         return this.info('Campagne de syndicalisation',
@@ -750,7 +773,8 @@ export class Partie {
     offre() {
         // La direction garde de la marge au début : elle ne cède qu'avec le temps et la pression
         const tenacite = Math.max(0, 15 - this.tours * 5);
-        const force = borne((this.rapport + this.bonusNego - tenacite - 40) / 50, 0, 1);
+        const dossiers = this.competences.has('commission') ? 4 : 0;
+        const force = borne((this.rapport + this.bonusNego + dossiers - tenacite - 40) / 50, 0, 1);
         const choix = this.faits.cahier || ['salaires', 'conditions', 'embauches'];
         const lignes = [];
         const part = (v) => Math.max(0, Math.min(1, v));
@@ -996,7 +1020,7 @@ export class Partie {
             this.prochainSpontane = 11;
             if (this.confiance >= 62 && this.interne >= 3) {
                 const avant = this.interne;
-                this.changer({ interne: 1 + Math.floor((this.confiance - 62) / 14) + Math.floor(this.adherents / 12) });
+                this.changer({ interne: 1 + Math.floor((this.confiance - 62) / 14) + Math.floor(this.adherents / 12) + (this.competences.has('referents') ? 2 : 0) });
                 if (this.interne > avant) this.annoncer('La confiance attire : des collègues viennent d’eux-mêmes.', 'bien');
             } else if (this.niveau > 1 && this.confiance < 25 && this.interne > 2) {
                 // Pas au niveau 1 : il n’y aurait plus personne à convaincre

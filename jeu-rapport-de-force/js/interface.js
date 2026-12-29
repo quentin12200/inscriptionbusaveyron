@@ -50,6 +50,10 @@ export class Interface {
             'j-opi': [Math.round(partie.opinion), String(Math.round(partie.opinion))],
             'j-rap': [partie.rapport, `${partie.rapport} %`]
         };
+        // La barre sous « Syndiqués » : le chemin jusqu’à la prochaine compétence
+        const prochaine = partie.competencesEtat().find((c) => !c.acquise);
+        $('t-adh').style.width = prochaine ? `${Math.min(100, (partie.adherents / prochaine.seuil) * 100)}%` : '100%';
+        $('j-adh').parentElement.title = prochaine ? `Prochaine compétence à ${prochaine.seuil} syndiqué·es : ${prochaine.nom}` : 'Toutes les compétences sont débloquées';
         const caisse = $('j-caisse').parentElement;
         caisse.classList.toggle('verrou', !partie.faits.section);
         caisse.title = partie.faits.section ? 'Caisse de grève' : 'La caisse de grève se débloque avec la section syndicale';

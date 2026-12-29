@@ -208,6 +208,15 @@ export const DOUTES = [
     }
 ];
 
+// Les compétences gagnées en grandissant : seuil = nombre de syndiqué·es, une fois la section créée
+export const COMPETENCES = [
+    { id: 'journal', seuil: 5, nom: 'Le journal de la section', effet: 'Des tracts qui parlent du concret : chaque tractage mobilise bien plus.' },
+    { id: 'formation', seuil: 10, nom: 'La formation syndicale', effet: 'Des camarades formés lèvent mieux les freins : les adhésions montent plus vite.' },
+    { id: 'referents', seuil: 20, nom: 'Des référent·es dans chaque service', effet: 'Les collègues viennent plus nombreux d’eux-mêmes.' },
+    { id: 'syndicat', seuil: 35, nom: 'Le syndicat CGT Korvane', effet: 'La section devient un syndicat, la base de la CGT : confiance en hausse et collectes plus fortes.' },
+    { id: 'commission', seuil: 50, nom: 'La commission revendicative', effet: 'Des dossiers préparés : la direction lâche davantage à la NAO.' }
+];
+
 // L’histoire de Rémi, avant que la partie commence
 export const PROLOGUE = [
     {
@@ -338,7 +347,7 @@ export const NIVEAUX = [
     {
         titre: 'La section syndicale',
         heure: 'Matin',
-        texte: 'Rémi n’est plus seul : à la pause, l’atelier parle. À plusieurs, on crée la section, on propose la carte et on construit les revendications. Plus vous êtes de syndiqué·es, plus vous ferez de voix aux élections du CSE et plus vous saurez mobiliser. Créer la section débloque aussi une nouvelle compétence : la caisse de grève.',
+        texte: 'Rémi n’est plus seul : à la pause, l’atelier parle. À plusieurs, on crée la section, on propose la carte et on construit les revendications. Plus vous êtes de syndiqué·es, plus vous ferez de voix aux élections du CSE et plus vous saurez mobiliser. Créer la section débloque aussi une nouvelle compétence : la caisse de grève. Et plus vous grossissez, plus d’autres compétences s’ouvrent.',
         repere: 'Depuis la loi du 27 décembre 1968, la section syndicale a sa place reconnue dans l’entreprise. Les délégués du personnel, nés en 1936, sont aujourd’hui fondus dans le CSE.'
     },
     {

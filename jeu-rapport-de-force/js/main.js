@@ -7,6 +7,7 @@ import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART } from 
 import { Foule, Banderole } from './foule.js';
 import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
 import { Interface } from './interface.js';
+import { enregistrer, lire, effacer } from './sauvegarde.js';
 
 const $ = (id) => document.getElementById(id);
 const rouge = new THREE.Color(0.75, 0.04, 0.05);
@@ -345,13 +346,71 @@ function demarrer() {
     $('b-recommencer').addEventListener('click', () => recommencer());
     $('b-actions').addEventListener('click', (e) => { e.currentTarget.blur(); menuActions(); });
     $('b-agir').addEventListener('click', (e) => { e.currentTarget.blur(); agir(); });
-    $('b-commencer').addEventListener('click', () => {
+    function entrer() {
         $('accueil').hidden = true;
         $('hud').hidden = false;
         etat.lance = true;
+    }
+    $('b-commencer').addEventListener('click', () => {
+        effacer();
+        entrer();
         $('b-commencer').blur();
         raconter(0);
     });
+
+    // ---------- Sauvegarde : on reprend là où on s’était arrêté ----------
+    const sauve = new URLSearchParams(location.search).has('rejouer') ? null : lire();
+    if (sauve) {
+        const b = $('b-continuer');
+        b.textContent = `Reprendre (niveau ${sauve.partie.niveau}, jour ${sauve.partie.jour})`;
+        b.hidden = false;
+        $('b-commencer').textContent = 'Nouvelle partie';
+        $('b-commencer').classList.remove('principal');
+    }
+
+    // Seulement aux moments sûrs : ni au milieu d’un choix, ni pendant la manif
+    function sauvegarder() {
+        if (!etat.lance || etat.oublier || etat.manif || ui.fiche || partie.fin || partie.effets.length) return;
+        const { x, z, yaw } = foule.joueur;
+        enregistrer({ partie: partie.exporter(), joueur: { x, z, yaw }, yaw: etat.yaw });
+    }
+    setInterval(sauvegarder, 3000);
+    window.addEventListener('pagehide', sauvegarder);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) sauvegarder(); });
+
+    $('b-continuer').addEventListener('click', () => {
+        try {
+            partie = Partie.restaurer(sauve.partie);
+        } catch {
+            effacer();
+            $('b-continuer').hidden = true;
+            $('chargement').textContent = 'La sauvegarde est illisible : commencez une nouvelle partie.';
+            return;
+        }
+        entrer();
+        $('b-continuer').blur();
+        for (const p of partie.personnes) if (p.rejoint) foule.rallier(p.id);
+        Object.assign(foule.joueur, sauve.joueur, { vx: 0, vz: 0 });
+        etat.yaw = sauve.yaw;
+        foule.accorder(partie.mobilises);
+        mettreEnRang(foule.joueur.x, foule.joueur.z);
+        majAmbiance(0, true);
+        premiereImage = true;
+        ui.message('Partie reprise.', 'bien');
+    });
+
+    // Le cortège se range derrière Rémi
+    function mettreEnRang(x, z) {
+        foule.trace.length = 0;
+        for (let k = 80; k >= 0; k--) foule.trace.push({ x, z: z + k * 0.62 });
+        const colonnes = foule.colonnes();
+        foule.suiveurs.forEach((a, k) => {
+            a.x = x + (k % colonnes - (colonnes - 1) / 2) * 0.98;
+            a.z = z + 2.3 + Math.floor(k / colonnes) * 1.12;
+            a.vx = a.vz = 0;
+            repousser(a, 0.4);
+        });
+    }
 
     // L’histoire de Rémi, page par page, avant le premier niveau
     function raconter(i) {
@@ -539,6 +598,7 @@ function demarrer() {
         majManif();
         if (partie.fin && !ui.bloque && !etat.finMontree) {
             etat.finMontree = true;
+            effacer();
             etat.manif = null;
             const f = partie.fin;
             setTimeout(() => ui.ouvrir({
@@ -562,15 +622,7 @@ function demarrer() {
         const j = foule.joueur, x = LIEUX.direction.x, z = LIEUX.direction.z + 14;
         if (distance(LIEUX.direction) < 60) return;
         Object.assign(j, { x, z, vx: 0, vz: 0, yaw: Math.PI });
-        foule.trace.length = 0;
-        for (let k = 80; k >= 0; k--) foule.trace.push({ x, z: z + k * 0.62 });
-        const colonnes = foule.colonnes();
-        foule.suiveurs.forEach((a, k) => {
-            a.x = x + (k % colonnes - (colonnes - 1) / 2) * 0.98;
-            a.z = z + 2.3 + Math.floor(k / colonnes) * 1.12;
-            a.vx = a.vz = 0;
-            repousser(a, 0.4);
-        });
+        mettreEnRang(x, z);
         etat.yaw = 0;
         premiereImage = true;
         ui.message('La nuit tombée, le cortège est revenu devant la direction.', 'bien');
@@ -578,6 +630,9 @@ function demarrer() {
 
     function recommencer() {
         // Recharger la page remet la ville et la foule à neuf, avec de nouveaux collègues
+        // Sans ce drapeau, la page qui se ferme réécrirait l’ancienne partie
+        etat.oublier = true;
+        effacer();
         const url = new URL(location.href);
         url.searchParams.delete('graine');
         url.searchParams.set('rejouer', '1');
@@ -879,6 +934,7 @@ function demarrer() {
             window.jeuPret = true;
             $('chargement').textContent = 'Tout est prêt.';
             $('b-commencer').disabled = false;
+            $('b-continuer').disabled = false;
             if (new URLSearchParams(location.search).has('rejouer')) $('b-commencer').click();
         }
 

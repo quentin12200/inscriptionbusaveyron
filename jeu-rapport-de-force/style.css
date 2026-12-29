@@ -79,6 +79,8 @@ kbd {
 .jauge.rapport { flex: 1.6; border-color: rgba(227, 18, 31, 0.8); }
 .jauge.adherents { border-color: rgba(255, 204, 51, 0.8); }
 .etiq { display: block; font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--doux); white-space: nowrap; overflow: hidden; }
+.jauge.adherents { position: relative; }
+#j-formes { position: absolute; right: 5px; bottom: 14px; font-style: normal; font-size: 0.66rem; color: var(--texte); }
 .jauge strong { display: block; font-size: 1.12rem; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .jauge.rapport strong { font-size: 1.3rem; }
 .jauge.monte strong { animation: monte 0.8s ease; }

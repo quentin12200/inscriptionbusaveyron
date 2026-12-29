@@ -1,0 +1,607 @@
+// Personnages, foule simulée, drapeaux et banderoles.
+// Un seul personnage est modélisé ; la carte graphique le reproduit et anime
+// bras et jambes, ce qui permet d'en afficher plusieurs centaines.
+
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { hasard } from './jeu.js';
+import { POSTES } from './monde.js';
+
+const ROUGES = ['#e11d2a', '#c5121f', '#f0343f', '#b80f1b', '#d91e2a'];
+const SOMBRES = ['#2b2f3a', '#3a2f36', '#23333f'];
+const GRIS = ['#7d8088', '#9a9da4', '#62666e', '#8d8782', '#70757c', '#a7a7ab'];
+const PANTALONS = ['#262a35', '#3b4254', '#51504c', '#1d1f26', '#4a3f38', '#31465c'];
+const PEAUX = ['#f1c7a3', '#d9a47c', '#b07a55', '#8a5a3b', '#e8b794', '#6b4330', '#f6d3b8'];
+const CHEVEUX = ['#1c1410', '#3b2618', '#6e4a28', '#a98445', '#111114', '#8c8c90', '#5a2a18'];
+
+// ---------- Modèle du personnage ----------
+
+function modele(detail) {
+    const seg = detail === 'haut' ? 8 : 5;
+    const morceaux = [];
+    const piece = (geo, partie, teinte) => {
+        const g = geo.index ? geo.toNonIndexed() : geo;
+        const n = g.attributes.position.count;
+        const info = new Float32Array(n * 2);
+        for (let i = 0; i < n; i++) { info[i * 2] = partie; info[i * 2 + 1] = teinte; }
+        g.setAttribute('aInfo', new THREE.BufferAttribute(info, 2));
+        g.deleteAttribute('uv');
+        morceaux.push(g);
+    };
+    const capsule = (r, l, x, y, z) => { const g = new THREE.CapsuleGeometry(r, l, detail === 'haut' ? 3 : 1, seg); g.translate(x, y, z); return g; };
+    const boite = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; };
+    // Teintes : 0 veste, 1 pantalon, 2 peau, 3 cheveux, 4 chaussures, 5 bande claire, 6 casque, 7 yeux
+    for (const [x, partie] of [[-0.115, 1], [0.115, 2]]) {
+        piece(capsule(0.092, 0.62, x, 0.5, 0), partie, 1);
+        piece(boite(0.16, 0.11, 0.28, x, 0.065, 0.05), partie, 4);
+    }
+    piece(boite(0.37, 0.2, 0.23, 0, 0.91, 0), 0, 1);
+    const torse = capsule(0.215, 0.3, 0, 0, 0); torse.scale(1, 1, 0.68); torse.translate(0, 1.22, 0); piece(torse, 0, 0);
+    const col = new THREE.CylinderGeometry(0.075, 0.085, 0.1, seg); col.translate(0, 1.55, 0); piece(col, 0, 2);
+    const tete = new THREE.SphereGeometry(0.155, seg + 2, detail === 'haut' ? 8 : 5); tete.scale(0.94, 1.06, 0.96); tete.translate(0, 1.71, 0); piece(tete, 0, 2);
+    const cheveux = new THREE.SphereGeometry(0.163, seg + 2, detail === 'haut' ? 5 : 3, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    cheveux.rotateX(-0.28); cheveux.translate(0, 1.735, -0.008); piece(cheveux, 0, 3);
+    if (detail === 'haut') {
+        for (const x of [-0.052, 0.052]) piece(boite(0.028, 0.028, 0.012, x, 1.72, 0.148), 0, 7);
+        piece(boite(0.03, 0.05, 0.03, 0, 1.685, 0.152), 0, 2);
+        // Fermeture et col de la veste
+        piece(boite(0.022, 0.34, 0.01, 0, 1.24, 0.15), 0, 4);
+    }
+    for (const [x, bras, avant] of [[-0.265, 3, 5], [0.265, 4, 6]]) {
+        piece(capsule(0.068, 0.22, x, 1.29, 0), bras, 0);
+        piece(capsule(0.056, 0.2, x, 1.0, 0), avant, 0);
+        piece(new THREE.SphereGeometry(0.062, seg, detail === 'haut' ? 6 : 4).translate(x, 0.83, 0), avant, 2);
+    }
+    // Chasuble : deux bandes claires
+    for (const y of [1.12, 1.22]) {
+        const bande = new THREE.CylinderGeometry(0.222, 0.222, 0.038, seg + 2, 1, true);
+        bande.scale(1, 1, 0.7); bande.translate(0, y, 0); piece(bande, 7, 5);
+    }
+    const casque = new THREE.SphereGeometry(0.182, seg + 2, detail === 'haut' ? 5 : 3, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    casque.translate(0, 1.775, 0); piece(casque, 8, 6);
+    piece(boite(0.4, 0.028, 0.4, 0, 1.775, 0.02), 8, 6);
+    return mergeGeometries(morceaux, false);
+}
+
+const DECLARATIONS = /* glsl */`
+attribute vec2 aInfo;
+attribute vec4 iPos;
+attribute vec4 iAnim;
+attribute vec3 iVeste;
+attribute vec3 iBas;
+attribute vec3 iPeau;
+attribute vec3 iPoil;
+attribute vec2 iPlus;
+varying vec3 vTeinte;
+vec3 tourneX(vec3 p, float a, vec3 pivot) {
+    p -= pivot;
+    float c = cos(a), s = sin(a);
+    p = vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c);
+    return p + pivot;
+}
+void poser(inout vec3 p, inout vec3 n) {
+    float partie = aInfo.x;
+    float balance = sin(iAnim.x) * 0.72 * iAnim.y;
+    float poing = iAnim.z;
+    float angle = 0.0;
+    vec3 pivot = vec3(0.0);
+    if (partie > 0.5 && partie < 2.5) {
+        angle = partie < 1.5 ? balance : -balance;
+        pivot = vec3(0.0, 0.9, 0.0);
+    } else if (partie > 2.5 && partie < 6.5) {
+        bool droit = (partie > 3.5 && partie < 4.5) || partie > 5.5;
+        if (partie > 4.5) {
+            float coude = droit ? mix(-0.2 - 0.45 * iAnim.y, -0.35, poing) : -0.2 - 0.45 * iAnim.y;
+            p = tourneX(p, coude, vec3(0.0, 1.15, 0.0));
+            n = tourneX(n, coude, vec3(0.0));
+        }
+        angle = droit ? mix(balance * 0.75, -2.85 + sin(iAnim.x * 2.0) * 0.12, poing) : -balance * 0.75;
+        pivot = vec3(0.0, 1.42, 0.0);
+    }
+    if (angle != 0.0) {
+        p = tourneX(p, angle, pivot);
+        n = tourneX(n, angle, vec3(0.0));
+    }
+    if (partie > 6.5 && partie < 7.5 && iPlus.x < 0.5) p = vec3(0.0);
+    if (partie > 7.5 && iPlus.y < 0.5) p = vec3(0.0);
+    p.y += abs(sin(iAnim.x)) * 0.065 * iAnim.y;
+    p *= iAnim.w;
+    float c = cos(iPos.w), s = sin(iPos.w);
+    p = vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c) + iPos.xyz;
+    n = vec3(n.x * c + n.z * s, n.y, -n.x * s + n.z * c);
+    float t = aInfo.y;
+    vTeinte = t < 0.5 ? iVeste : t < 1.5 ? iBas : t < 2.5 ? iPeau : t < 3.5 ? iPoil
+        : t < 4.5 ? vec3(0.015) : t < 5.5 ? vec3(0.72, 0.74, 0.7) : t < 6.5 ? vec3(0.85, 0.62, 0.05) : vec3(0.008);
+}
+`;
+
+function materiauPersonnage() {
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    m.onBeforeCompile = (s) => {
+        s.vertexShader = s.vertexShader
+            .replace('#include <common>', '#include <common>\n' + DECLARATIONS)
+            .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(normal);\nvec3 posee = vec3(position);\nposer(posee, objectNormal);')
+            .replace('#include <begin_vertex>', 'vec3 transformed = posee;');
+        s.fragmentShader = s.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vTeinte;')
+            .replace('#include <color_fragment>', 'diffuseColor.rgb *= vTeinte;')
+            // Léger éclairage propre pour que les silhouettes restent lisibles la nuit
+            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vTeinte * 0.09;');
+    };
+    m.customProgramCacheKey = () => 'personnage';
+    return m;
+}
+
+function materiauOmbre() {
+    const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    m.onBeforeCompile = (s) => {
+        s.vertexShader = s.vertexShader
+            .replace('#include <common>', '#include <common>\n' + DECLARATIONS)
+            .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position);\nvec3 nn = vec3(0.0, 1.0, 0.0);\nposer(transformed, nn);');
+    };
+    m.customProgramCacheKey = () => 'personnage-ombre';
+    return m;
+}
+
+// ---------- Tissu ----------
+
+function textureTissu(lignes, { w = 512, h = 128, taille = 74 } = {}) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h * lignes.length;
+    const g = c.getContext('2d');
+    lignes.forEach((texte, i) => {
+        g.fillStyle = '#d5101d'; g.fillRect(0, i * h, w, h);
+        for (let x = 0; x < w; x += 4) { g.fillStyle = `rgba(0,0,0,${0.02 + 0.03 * Math.sin(x * 0.09)})`; g.fillRect(x, i * h, 4, h); }
+        g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 5; g.strokeRect(3, i * h + 3, w - 6, h - 6);
+        if (!texte) return;
+        let t = taille;
+        g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        do { g.font = `900 ${t}px "Arial Narrow", Impact, sans-serif`; t -= 2; } while (g.measureText(texte).width > w - 36 && t > 20);
+        g.fillText(texte, w / 2, i * h + h / 2 + 3);
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+}
+
+function materiauTissu(texture, temps, instancie) {
+    const m = new THREE.MeshLambertMaterial({ map: texture, side: instancie ? THREE.DoubleSide : THREE.FrontSide });
+    m.onBeforeCompile = (s) => {
+        s.uniforms.uTemps = temps;
+        const entete = instancie
+            ? 'attribute vec4 iPos; attribute vec2 iTissu; uniform float uTemps;'
+            : 'uniform float uTemps; uniform float uPhase; uniform float uSens;';
+        const onde = instancie ? /* glsl */`
+            float u = uv.x;
+            float ph = iTissu.x * 6.28;
+            vec3 objectNormal = normalize(vec3(-cos(u * 6.5 - uTemps * 6.0 + ph) * 0.9 * u, 0.0, 1.0));
+            vec3 p = position;
+            p.z += sin(u * 6.5 - uTemps * 6.0 + ph) * 0.2 * u;
+            p.y += sin(u * 4.0 - uTemps * 4.3 + ph) * 0.07 * u - u * u * 0.06;
+            float c = cos(iPos.w), sn = sin(iPos.w);
+            p = vec3(p.x * c + p.z * sn, p.y, -p.x * sn + p.z * c) + iPos.xyz;
+            objectNormal = vec3(objectNormal.x * c + objectNormal.z * sn, 0.0, -objectNormal.x * sn + objectNormal.z * c);
+        ` : /* glsl */`
+            float x = position.x * uSens;
+            float a = x * 2.1 - uTemps * 3.4 + uPhase;
+            float amp = 0.11 * (0.35 + abs(sin(x * 0.9)) * 0.65);
+            vec3 objectNormal = normalize(vec3(-cos(a) * amp * 2.1 * uSens, 0.0, 1.0));
+            vec3 p = position;
+            p.z += sin(a) * amp * uSens;
+            p.y += sin(a * 0.7 + 1.3) * 0.035 - cos(x * 1.05) * 0.04;
+        `;
+        s.vertexShader = s.vertexShader
+            .replace('#include <common>', '#include <common>\n' + entete)
+            .replace('#include <beginnormal_vertex>', onde)
+            .replace('#include <begin_vertex>', 'vec3 transformed = p;');
+        if (instancie) {
+            s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\n vMapUv.y = vMapUv.y * 0.5 + iTissu.y * 0.5;\n#endif');
+        } else {
+            s.uniforms.uPhase = m.userData.phase;
+            s.uniforms.uSens = m.userData.sens;
+        }
+        s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.16;');
+    };
+    m.userData = { phase: { value: 0 }, sens: { value: 1 } };
+    m.customProgramCacheKey = () => instancie ? 'drapeau' : 'banderole';
+    return m;
+}
+
+export class Banderole {
+    constructor(texte, temps, { largeur = 5.6, hauteur = 1.05 } = {}) {
+        this.groupe = new THREE.Group();
+        const tex = textureTissu([texte], { w: 1024, h: 192, taille: 120 });
+        const geo = new THREE.PlaneGeometry(largeur, hauteur, 36, 4);
+        const avant = materiauTissu(tex, temps, false);
+        const arriere = materiauTissu(tex, temps, false);
+        arriere.userData.sens.value = -1; // même pli, vu de l'autre côté
+        const a = new THREE.Mesh(geo, avant);
+        const b = new THREE.Mesh(geo, arriere);
+        b.rotation.y = Math.PI;
+        for (const m of [a, b]) { m.position.y = 2.6; m.frustumCulled = false; this.groupe.add(m); }
+        const perche = new THREE.CylinderGeometry(0.035, 0.035, 2.5, 6);
+        const matPerche = new THREE.MeshLambertMaterial({ color: 0x8a7458 });
+        for (const x of [-largeur / 2, largeur / 2]) {
+            const p = new THREE.Mesh(perche, matPerche);
+            p.position.set(x, 2.0, 0);
+            this.groupe.add(p);
+        }
+    }
+    placer(x, z, rotation) {
+        this.groupe.position.set(x, 0, z);
+        this.groupe.rotation.y = rotation;
+    }
+}
+
+class Drapeaux {
+    constructor(scene, capacite, temps) {
+        this.capacite = capacite;
+        this.pos = new THREE.InstancedBufferAttribute(new Float32Array(capacite * 4), 4).setUsage(THREE.DynamicDrawUsage);
+        this.tissu = new THREE.InstancedBufferAttribute(new Float32Array(capacite * 2), 2).setUsage(THREE.DynamicDrawUsage);
+        const instancier = (geo) => {
+            const g = new THREE.InstancedBufferGeometry();
+            g.index = geo.index;
+            for (const k of Object.keys(geo.attributes)) g.setAttribute(k, geo.attributes[k]);
+            g.setAttribute('iPos', this.pos);
+            g.setAttribute('iTissu', this.tissu);
+            g.instanceCount = 0;
+            return g;
+        };
+        const toile = new THREE.PlaneGeometry(1.45, 0.95, 12, 6);
+        toile.translate(0.725, 2.85, 0);
+        this.gToile = instancier(toile);
+        const mToile = new THREE.Mesh(this.gToile, materiauTissu(textureTissu(['CGT', '']), temps, true));
+        const perche = new THREE.CylinderGeometry(0.028, 0.028, 2.45, 5);
+        perche.translate(0, 2.12, 0);
+        this.gPerche = instancier(perche);
+        const matPerche = new THREE.MeshLambertMaterial({ color: 0x9a825f });
+        matPerche.onBeforeCompile = (s) => {
+            s.vertexShader = s.vertexShader
+                .replace('#include <common>', '#include <common>\nattribute vec4 iPos;')
+                .replace('#include <begin_vertex>', 'vec3 transformed = position + iPos.xyz;');
+        };
+        matPerche.customProgramCacheKey = () => 'perche';
+        const mPerche = new THREE.Mesh(this.gPerche, matPerche);
+        mToile.frustumCulled = mPerche.frustumCulled = false;
+        scene.add(mToile, mPerche);
+        this.n = 0;
+    }
+    debut() { this.n = 0; }
+    poser(x, y, z, yaw, phase, variante) {
+        if (this.n >= this.capacite) return;
+        this.pos.setXYZW(this.n, x, y, z, yaw);
+        this.tissu.setXY(this.n, phase, variante);
+        this.n++;
+    }
+    fin() {
+        this.gToile.instanceCount = this.gPerche.instanceCount = this.n;
+        this.pos.needsUpdate = this.tissu.needsUpdate = true;
+    }
+}
+
+// ---------- La foule ----------
+
+export class Foule {
+    constructor(scene, { capacite = 1100, detail = 'haut', temps, repousser, graine = 3 }) {
+        this.capacite = capacite;
+        this.repousser = repousser;
+        this.rng = hasard(graine);
+        this.temps = temps;
+
+        const base = modele(detail);
+        this.geo = new THREE.InstancedBufferGeometry();
+        for (const k of Object.keys(base.attributes)) this.geo.setAttribute(k, base.attributes[k]);
+        const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(capacite * n), n).setUsage(THREE.DynamicDrawUsage);
+        this.a = { iPos: attr(4), iAnim: attr(4), iVeste: attr(3), iBas: attr(3), iPeau: attr(3), iPoil: attr(3), iPlus: attr(2) };
+        for (const [k, v] of Object.entries(this.a)) this.geo.setAttribute(k, v);
+        this.geo.instanceCount = 0;
+        this.maillage = new THREE.Mesh(this.geo, materiauPersonnage());
+        this.maillage.frustumCulled = false;
+        this.maillage.castShadow = true;
+        this.maillage.customDepthMaterial = materiauOmbre();
+        scene.add(this.maillage);
+
+        // Ombre douce au pied de chacun
+        const disque = new THREE.CircleGeometry(0.46, 12);
+        disque.rotateX(-Math.PI / 2);
+        this.geoOmbres = new THREE.InstancedBufferGeometry();
+        this.geoOmbres.index = disque.index;
+        this.geoOmbres.setAttribute('position', disque.attributes.position);
+        this.geoOmbres.setAttribute('iPos', this.a.iPos);
+        const ombres = new THREE.Mesh(this.geoOmbres, new THREE.ShaderMaterial({
+            transparent: true, depthWrite: false,
+            vertexShader: 'attribute vec4 iPos; varying vec2 v; void main(){ v = position.xz / 0.46; gl_Position = projectionMatrix * viewMatrix * vec4(position + iPos.xyz + vec3(0.0, 0.075, 0.0), 1.0); }',
+            fragmentShader: 'varying vec2 v; void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, 0.45 * (1.0 - smoothstep(0.25, 1.0, length(v)))); }'
+        }));
+        ombres.frustumCulled = false;
+        ombres.renderOrder = 1;
+        scene.add(ombres);
+
+        this.drapeaux = new Drapeaux(scene, 140, temps);
+        this.drapeauxFixes = [];
+
+        this.agents = [];
+        this.suiveurs = [];
+        this.nommes = new Map();
+        this.trace = [];
+        this.grille = new Map();
+        this.sloganJusqua = 0;
+        this.mode = 'cortege';
+        this.centre = { x: 0, z: 0 };
+        this.joueur = this.creer('joueur', -27, 88);
+    }
+
+    tirer(l) { return l[Math.floor(this.rng() * l.length)]; }
+
+    creer(type, x, z) {
+        const i = this.agents.length;
+        if (i >= this.capacite) return null;
+        const casque = this.rng() < 0.28;
+        const ag = {
+            i, type, x, z, yaw: this.rng() * Math.PI * 2, vx: 0, vz: 0,
+            phase: this.rng() * 6.28, marche: 0, poing: 0, alea: this.rng(), alea2: this.rng(),
+            taille: 0.93 + this.rng() * 0.13,
+            maison: { x, z }, cible: { x, z }, attente: this.rng() * 4, bloque: 0
+        };
+        this.agents.push(ag);
+        const c = new THREE.Color();
+        const mettre = (attr, hex) => { c.set(hex); attr.setXYZ(i, c.r, c.g, c.b); };
+        mettre(this.a.iBas, this.tirer(PANTALONS));
+        mettre(this.a.iPeau, this.tirer(PEAUX));
+        mettre(this.a.iPoil, this.tirer(CHEVEUX));
+        this.a.iPlus.setXY(i, 0, casque ? 1 : 0);
+        this.habiller(ag, type);
+        this.geo.instanceCount = this.geoOmbres.instanceCount = this.agents.length;
+        for (const k of ['iBas', 'iPeau', 'iPoil', 'iPlus']) this.a[k].needsUpdate = true;
+        return ag;
+    }
+
+    habiller(ag, type) {
+        const c = new THREE.Color();
+        let gilet = 0;
+        if (type === 'joueur') { c.set('#ff1626'); gilet = 1; ag.taille = 1.06; this.a.iPlus.setY(ag.i, 0); }
+        else if (type === 'suiveur') {
+            const sombre = ag.alea < 0.16;
+            c.set(sombre ? this.tirer(SOMBRES) : this.tirer(ROUGES));
+            gilet = sombre || ag.alea2 < 0.4 ? 1 : 0;
+        } else { c.set(this.tirer(GRIS)); }
+        this.a.iVeste.setXYZ(ag.i, c.r, c.g, c.b);
+        this.a.iPlus.setX(ag.i, gilet);
+        this.a.iVeste.needsUpdate = this.a.iPlus.needsUpdate = true;
+    }
+
+    // Salarié·es et passants qui ne sont pas (encore) mobilisé·es
+    peupler(nombre, zone) {
+        let poses = 0;
+        for (let essai = 0; essai < nombre * 6 && poses < nombre; essai++) {
+            const p = { x: zone.x0 + this.rng() * (zone.x1 - zone.x0), z: zone.z0 + this.rng() * (zone.z1 - zone.z0) };
+            if (this.repousser({ ...p }, 0.6)) continue;
+            const ag = this.creer('gris', p.x, p.z);
+            if (!ag) return;
+            ag.rayon = zone.rayon || 5;
+            poses++;
+        }
+    }
+
+    ajouterNomme(id) {
+        const [x, z] = POSTES[id];
+        const ag = this.creer('nomme', x, z);
+        ag.id = id;
+        ag.yaw = 0;
+        this.nommes.set(id, ag);
+        return ag;
+    }
+
+    rallier(id) {
+        const ag = this.nommes.get(id);
+        if (!ag || ag.type === 'suiveur') return;
+        ag.type = 'suiveur';
+        ag.poingJusqua = this.temps.value + 2.5;
+        this.habiller(ag, 'suiveur');
+        this.suiveurs.unshift(ag);
+    }
+
+    // Ajuste le nombre de manifestant·es visibles à la jauge « mobilisés »
+    accorder(voulu, origine = null) {
+        let manque = voulu - this.suiveurs.length;
+        if (manque > 0) {
+            const j = this.joueur;
+            const gris = this.agents
+                .filter((a) => a.type === 'gris' && Math.hypot(a.x - j.x, a.z - j.z) < 45)
+                .sort((a, b) => Math.hypot(a.x - j.x, a.z - j.z) - Math.hypot(b.x - j.x, b.z - j.z));
+            for (const ag of gris) {
+                if (manque <= 0) break;
+                if (origine) break;
+                this.convertir(ag);
+                manque--;
+            }
+            // Les autres accourent depuis les rues voisines
+            while (manque > 0) {
+                const o = origine || this.pointTrace(10 + this.rng() * 14);
+                const p = { x: o.x + (this.rng() - 0.5) * (o.rayon || 8), z: o.z + (this.rng() - 0.5) * (o.rayon || 8) };
+                this.repousser(p, 0.5);
+                const ag = this.creer('gris', p.x, p.z) || this.agents.find((a) => a.type === 'gris');
+                if (!ag) break;
+                this.convertir(ag);
+                manque--;
+            }
+        } else if (manque < 0) {
+            for (let k = this.suiveurs.length - 1; k >= 0 && manque < 0; k--) {
+                const ag = this.suiveurs[k];
+                if (ag.id) continue;
+                this.suiveurs.splice(k, 1);
+                ag.type = 'gris';
+                ag.maison = { x: ag.x + (this.rng() - 0.5) * 10, z: ag.z + (this.rng() - 0.5) * 10 };
+                ag.rayon = 4;
+                ag.cible = { ...ag.maison };
+                this.habiller(ag, 'gris');
+                manque++;
+            }
+        }
+    }
+
+    convertir(ag) {
+        ag.type = 'suiveur';
+        ag.poingJusqua = this.temps.value + 1.5 + this.rng() * 2;
+        this.habiller(ag, 'suiveur');
+        this.suiveurs.push(ag);
+    }
+
+    slogan(duree = 4) { this.sloganJusqua = this.temps.value + duree; }
+    rassembler(x, z) { this.mode = 'rassemblement'; this.centre = { x, z }; }
+    defiler() { this.mode = 'cortege'; }
+
+    // Point situé à « distance » mètres derrière le joueur, le long de son chemin
+    pointTrace(distance) {
+        let px = this.joueur.x, pz = this.joueur.z, reste = distance;
+        let dx = 0, dz = -1;
+        for (let k = this.trace.length - 1; k >= 0; k--) {
+            const q = this.trace[k];
+            const d = Math.hypot(px - q.x, pz - q.z);
+            if (d > 1e-4) { dx = (px - q.x) / d; dz = (pz - q.z) / d; }
+            if (reste <= d) return { x: px - dx * reste, z: pz - dz * reste, dx, dz };
+            reste -= d; px = q.x; pz = q.z;
+        }
+        return { x: px - dx * reste, z: pz - dz * reste, dx, dz };
+    }
+
+    colonnes() {
+        const n = this.suiveurs.length;
+        return n < 8 ? 2 : n < 30 ? 3 : n < 80 ? 5 : n < 220 ? 7 : n < 420 ? 10 : 13;
+    }
+
+    avancer(dt, vitesseJoueur) {
+        const t = this.temps.value;
+        const j = this.joueur;
+        const dernier = this.trace[this.trace.length - 1];
+        if (!dernier || Math.hypot(j.x - dernier.x, j.z - dernier.z) > 0.6) {
+            this.trace.push({ x: j.x, z: j.z });
+            if (this.trace.length > 260) this.trace.shift();
+        }
+
+        // Grille de voisinage pour que les corps s'évitent
+        this.grille.clear();
+        for (const a of this.agents) {
+            const k = Math.floor(a.x) * 4096 + Math.floor(a.z);
+            let l = this.grille.get(k);
+            if (!l) this.grille.set(k, l = []);
+            l.push(a);
+        }
+
+        const cols = this.colonnes();
+        const rang = new Map();
+        this.suiveurs.forEach((a, k) => rang.set(a, k));
+        const vmax = Math.max(5, vitesseJoueur * 1.3);
+        const slogan = t < this.sloganJusqua;
+
+        for (const a of this.agents) {
+            let vx = 0, vz = 0, poingVoulu = 0;
+            if (a.type === 'suiveur') {
+                const k = rang.get(a);
+                let cx, cz;
+                if (this.mode === 'rassemblement') {
+                    // Demi-cercles serrés face à la tribune
+                    let anneau = 0, reste = k, places = 10;
+                    while (reste >= places) { reste -= places; anneau++; places = 10 + anneau * 7; }
+                    const r = 3.2 + anneau * 1.15;
+                    const ang = ((reste + 0.5) / places) * Math.PI * 1.7 - Math.PI * 0.85 + (a.alea - 0.5) * 0.1;
+                    cx = this.centre.x + Math.sin(ang) * r;
+                    cz = this.centre.z + Math.cos(ang) * r;
+                } else {
+                    const ligne = Math.floor(k / cols), col = k % cols;
+                    const p = this.pointTrace(2.3 + ligne * 1.12 + (a.alea - 0.5) * 0.45);
+                    const lat = (col - (cols - 1) / 2) * 0.98 + (a.alea2 - 0.5) * 0.4;
+                    cx = p.x - p.dz * lat;
+                    cz = p.z + p.dx * lat;
+                }
+                const dx = cx - a.x, dz = cz - a.z, d = Math.hypot(dx, dz);
+                if (d > 0.3) {
+                    const v = Math.min(vmax, d * 2.4);
+                    vx = dx / d * v; vz = dz / d * v;
+                }
+                a.bloque = d > 12 ? a.bloque + dt : 0;
+                if (a.bloque > 3) { const p = { x: cx, z: cz }; this.repousser(p, 0.4); a.x = p.x; a.z = p.z; a.bloque = 0; }
+                if (slogan && a.alea < 0.7) poingVoulu = Math.sin(t * 5.2 - (rang.get(a) / cols) * 0.45) > -0.1 ? 1 : 0.15;
+                if (t < a.poingJusqua) poingVoulu = 1;
+            } else if (a.type === 'gris') {
+                a.attente -= dt;
+                if (a.attente <= 0) {
+                    a.attente = 2 + this.rng() * 6;
+                    a.cible = { x: a.maison.x + (this.rng() - 0.5) * 2 * (a.rayon || 4), z: a.maison.z + (this.rng() - 0.5) * 2 * (a.rayon || 4) };
+                }
+                const dx = a.cible.x - a.x, dz = a.cible.z - a.z, d = Math.hypot(dx, dz);
+                if (d > 0.4) { vx = dx / d * 1.15; vz = dz / d * 1.15; }
+                // On s'écarte au passage du cortège
+                const ex = a.x - j.x, ez = a.z - j.z, e = Math.hypot(ex, ez);
+                if (e < 2.2 && e > 0.01) { vx += ex / e * (2.2 - e) * 2.2; vz += ez / e * (2.2 - e) * 2.2; }
+            } else if (a.type === 'nomme') {
+                if (t < a.poingJusqua) poingVoulu = 1;
+                const ex = j.x - a.x, ez = j.z - a.z;
+                if (Math.hypot(ex, ez) < 6) a.yawVoulu = Math.atan2(ex, ez);
+            } else {
+                if (slogan) poingVoulu = 1;
+                if (t < a.poingJusqua) poingVoulu = 1;
+            }
+
+            // Séparation
+            if (a.type === 'suiveur' || a.type === 'gris') {
+                const gx = Math.floor(a.x), gz = Math.floor(a.z);
+                for (let i = -1; i <= 1; i++) {
+                    for (let k = -1; k <= 1; k++) {
+                        const l = this.grille.get((gx + i) * 4096 + gz + k);
+                        if (!l) continue;
+                        for (const b of l) {
+                            if (b === a) continue;
+                            const dx = a.x - b.x, dz = a.z - b.z, d2 = dx * dx + dz * dz;
+                            if (d2 < 0.49 && d2 > 1e-6) {
+                                const d = Math.sqrt(d2), f = (0.7 - d) * (b.type === 'joueur' ? 9 : 4.5) / d;
+                                vx += dx * f; vz += dz * f;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (a.type !== 'joueur') {
+                const liss = Math.min(1, dt * 8);
+                a.vx += (vx - a.vx) * liss;
+                a.vz += (vz - a.vz) * liss;
+                const v = Math.hypot(a.vx, a.vz);
+                if (v > 0.05 && a.type !== 'nomme') {
+                    a.x += a.vx * dt; a.z += a.vz * dt;
+                    this.repousser(a, 0.33);
+                }
+                let yawVoulu = a.yaw;
+                if (a.type === 'nomme') yawVoulu = a.yawVoulu ?? a.yaw;
+                else if (v > 0.5) yawVoulu = Math.atan2(a.vx, a.vz);
+                else if (a.type === 'suiveur') yawVoulu = Math.atan2(j.x - a.x, j.z - a.z);
+                let ecart = yawVoulu - a.yaw;
+                ecart = Math.atan2(Math.sin(ecart), Math.cos(ecart));
+                a.yaw += ecart * Math.min(1, dt * 7);
+                const m = Math.min(1, v / 2.4);
+                a.marche += (m - a.marche) * Math.min(1, dt * 9);
+                a.phase += dt * (2.5 + v * 2.1) * (a.marche > 0.05 ? 1 : 0);
+            }
+            a.poing += (poingVoulu - a.poing) * Math.min(1, dt * 7);
+            this.a.iPos.setXYZW(a.i, a.x, a.type === 'joueur' ? 0.01 : 0, a.z, a.yaw);
+            this.a.iAnim.setXYZW(a.i, a.phase, a.marche, a.poing, a.taille);
+        }
+        this.a.iPos.needsUpdate = this.a.iAnim.needsUpdate = true;
+
+        // Drapeaux : un porteur sur sept, plus les drapeaux plantés
+        this.drapeaux.debut();
+        for (const f of this.drapeauxFixes) this.drapeaux.poser(f.x, f.y, f.z, f.yaw, f.phase, f.variante);
+        let porteurs = 0;
+        for (let k = 1; k < this.suiveurs.length && porteurs < 110; k += k < 14 ? 3 : 6) {
+            const a = this.suiveurs[k];
+            const c = Math.cos(a.yaw), s = Math.sin(a.yaw);
+            const oscille = Math.sin(t * 2 + a.alea * 6) * 0.12;
+            // Tous les drapeaux flottent dans le sens du vent, face à la caméra
+            this.drapeaux.poser(a.x + c * 0.3 + s * 0.12, -0.1 + a.alea2 * 0.45 + Math.abs(Math.sin(a.phase)) * 0.06 * a.marche, a.z - s * 0.3 + c * 0.12,
+                0.25 + oscille, a.alea, a.alea2 < 0.65 ? 1 : 0);
+            porteurs++;
+        }
+        this.drapeaux.fin();
+    }
+}

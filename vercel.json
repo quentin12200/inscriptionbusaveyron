@@ -7,6 +7,7 @@
     { "src": "js/**", "use": "@vercel/static" },
     { "src": "img/**", "use": "@vercel/static" },
     { "src": "*.mp3", "use": "@vercel/static" },
+    { "src": "jeu-rapport-de-force/**", "use": "@vercel/static" },
     { "src": "api/**/*.js", "use": "@vercel/node" }
   ],
   "routes": [
@@ -21,6 +22,8 @@
       }
     },
     { "src": "/music/?", "dest": "/music.html" },
+    { "src": "/jeu-rapport-de-force", "status": 308, "headers": { "Location": "/jeu-rapport-de-force/" } },
+    { "src": "/jeu-rapport-de-force/", "dest": "/jeu-rapport-de-force/index.html" },
     { "src": "/(.*)", "dest": "/$1" }
   ]
 }

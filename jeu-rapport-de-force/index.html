@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Rapport de force – Le jeu de la lutte syndicale</title>
+    <meta name="description" content="Jeu 3D : faites grandir un mouvement syndical, collègue par collègue, jusqu’à la négociation. Entreprise et ville fictives.">
+    <meta name="theme-color" content="#0b0c14">
+    <link rel="icon" href="../img/favico.png" type="image/png">
+    <link rel="stylesheet" href="style.css">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+    <canvas id="scene" aria-label="Vue en trois dimensions de la ville"></canvas>
+    <div id="bulles" aria-hidden="true"></div>
+
+    <div id="hud" hidden>
+        <div class="barre">
+            <div class="jauge" title="Salarié·es mobilisé·es">
+                <span class="etiq">Mobilisés</span><strong id="j-mob">0</strong>
+            </div>
+            <div class="jauge adherents" title="Syndiqué·es : plus il y en a, plus le rapport de force monte">
+                <span class="etiq">Syndiqués</span><strong id="j-adh">1</strong>
+            </div>
+            <div class="jauge" title="Confiance">
+                <span class="etiq">Confiance</span><strong id="j-conf">0</strong>
+                <span class="trait"><i id="t-conf"></i></span>
+            </div>
+            <div class="jauge" title="Caisse de grève">
+                <span class="etiq">Caisse<span class="long"> de grève</span></span><strong id="j-caisse">0 €</strong>
+            </div>
+            <div class="jauge" title="Opinion publique">
+                <span class="etiq">Opinion<span class="long"> publique</span></span><strong id="j-opi">0</strong>
+                <span class="trait"><i id="t-opi"></i></span>
+            </div>
+            <div class="jauge rapport" title="Rapport de force">
+                <span class="etiq">Rapport de force</span><strong id="j-rap">0 %</strong>
+                <span class="trait"><i id="t-rap"></i></span>
+            </div>
+        </div>
+
+        <aside id="objectifs">
+            <button type="button" id="replier" aria-expanded="true"><span id="niveau-titre"></span><span id="niveau-heure"></span></button>
+            <ul id="liste-objectifs"></ul>
+        </aside>
+
+        <nav class="outils" aria-label="Menu du jeu">
+            <button type="button" id="b-pause" aria-label="Pause (P)">❚❚</button>
+            <button type="button" id="b-reglages" aria-label="Réglages">⚙</button>
+            <button type="button" id="b-reperes" aria-label="Repères sur la CGT">?</button>
+        </nav>
+
+        <div id="messages" role="status" aria-live="polite"></div>
+        <div id="fleche" hidden><span class="pointe">➤</span><span class="texte"></span></div>
+
+        <div class="commandes">
+            <button type="button" id="b-agir" hidden></button>
+            <button type="button" id="b-actions">✊ Actions <kbd>R</kbd></button>
+        </div>
+
+        <div id="croix" aria-label="Se déplacer">
+            <button type="button" data-dir="haut" aria-label="Avancer">▲</button>
+            <button type="button" data-dir="gauche" aria-label="Gauche">◀</button>
+            <button type="button" data-dir="droite" aria-label="Droite">▶</button>
+            <button type="button" data-dir="bas" aria-label="Reculer">▼</button>
+        </div>
+    </div>
+
+    <div id="fenetre" class="voile" hidden>
+        <div class="carte" role="dialog" aria-modal="true" aria-labelledby="f-titre">
+            <p class="genre" id="f-genre"></p>
+            <h2 id="f-titre"></h2>
+            <p id="f-texte"></p>
+            <div id="f-vote" hidden></div>
+            <dl id="f-lignes" hidden></dl>
+            <p class="sous" id="f-sous"></p>
+            <div id="f-choix"></div>
+        </div>
+    </div>
+
+    <div id="pause" class="voile" hidden>
+        <div class="carte">
+            <h2>Pause</h2>
+            <p>La lutte attendra une minute.</p>
+            <div class="f-boutons">
+                <button type="button" class="principal" id="b-reprendre">Reprendre</button>
+                <button type="button" id="b-recommencer">Recommencer la partie</button>
+                <a class="bouton" href="../index.html">Retour au site</a>
+            </div>
+        </div>
+    </div>
+
+    <div id="reglages" class="voile" hidden>
+        <div class="carte">
+            <h2>Réglages</h2>
+            <p>Coupe un effet si le jeu rame sur ton appareil.</p>
+            <label><input type="checkbox" data-effet="reflets"> Reflets sur le sol mouillé</label>
+            <label><input type="checkbox" data-effet="flou"> Flou de mouvement</label>
+            <label><input type="checkbox" data-effet="halo"> Halo des néons</label>
+            <label><input type="checkbox" data-effet="ombres"> Ombres portées</label>
+            <label><input type="checkbox" data-effet="pluie"> Pluie</label>
+            <label><input type="checkbox" data-effet="particules"> Fumigènes, tracts, confettis</label>
+            <label><input type="checkbox" data-effet="fine"> Image fine (haute résolution)</label>
+            <div class="f-boutons"><button type="button" class="principal" data-fermer>Fermer</button></div>
+        </div>
+    </div>
+
+    <div id="reperes" class="voile" hidden>
+        <div class="carte large">
+            <h2>Repères</h2>
+            <h3>L’organisation de la CGT</h3>
+            <dl id="liste-orga"></dl>
+            <h3>Quelques dates</h3>
+            <dl id="liste-dates"></dl>
+            <p class="sous">L’entreprise Korvane Industries, la ville de Valmerande et les personnages sont fictifs. Les règles du jeu simplifient la réalité : en cas de situation réelle, rapproche-toi de ton syndicat, de l’union locale ou d’un défenseur syndical.</p>
+            <div class="f-boutons"><button type="button" class="principal" data-fermer>Fermer</button></div>
+        </div>
+    </div>
+
+    <div id="accueil" class="voile">
+        <div class="carte large">
+            <p class="genre">Un jeu sur la lutte syndicale</p>
+            <h1>Rapport <span>de force</span></h1>
+            <p>Tu es salarié·e chez <strong>Korvane Industries</strong>, à Valmerande. Seul·e, tu n’obtiendras rien. À plusieurs, tout change.</p>
+            <ul class="aide">
+                <li><strong>Se déplacer</strong> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches ; boutons à l’écran sur téléphone.</li>
+                <li><strong>Parler</strong> : <kbd>Espace</kbd> près d’un collègue marqué d’un «&nbsp;!&nbsp;».</li>
+                <li><strong>La clé</strong> : plus il y a de syndiqué·es, plus le rapport de force monte (élections, mobilisation, NAO).</li>
+                <li><strong>Agir ensemble</strong> : <kbd>R</kbd> ou le bouton « Actions ».</li>
+                <li><strong>Tourner la vue</strong> : glisser à la souris ou au doigt.</li>
+            </ul>
+            <p id="chargement" role="status">Construction de la ville…</p>
+            <div class="f-boutons">
+                <button type="button" class="principal" id="b-commencer" disabled>Commencer</button>
+                <a class="bouton" href="../index.html">Retour au site</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // Si la bibliothèque 3D ou le jeu ne démarre pas, on le dit clairement
+    window.setTimeout(function () {
+        if (window.jeuPret) return;
+        var c = document.getElementById('chargement');
+        if (c && !c.dataset.erreur) c.textContent = 'Le chargement est long. Vérifie ta connexion (la bibliothèque 3D vient de cdn.jsdelivr.net), puis recharge la page.';
+    }, 12000);
+    </script>
+    <script type="module" src="js/main.js"></script>
+</body>
+</html>

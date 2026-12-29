@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { Partie } from './jeu.js';
-import { NIVEAUX, SLOGANS, MOTS } from './donnees.js';
+import { NIVEAUX, PROLOGUE, SLOGANS, MOTS } from './donnees.js';
 import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART } from './monde.js';
 import { Foule, Banderole } from './foule.js';
 import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
@@ -350,8 +350,25 @@ function demarrer() {
         $('hud').hidden = false;
         etat.lance = true;
         $('b-commencer').blur();
-        ouvrirNiveau1();
+        raconter(0);
     });
+
+    // L’histoire de Rémi, page par page, avant le premier niveau
+    function raconter(i) {
+        const fiche = (k) => {
+            const page = PROLOGUE[k];
+            return {
+                genre: 'histoire', titre: page.titre, texte: page.texte, lignes: page.lignes, sousTexte: page.sousTexte,
+                choix: [{ id: 'suite', label: page.suivant }].concat(k === 0 ? { id: 'passer', label: 'Passer l’histoire' } : []),
+                suite: ([c]) => {
+                    if (c === 'suite' && k + 1 < PROLOGUE.length) return fiche(k + 1);
+                    setTimeout(ouvrirNiveau1, 0);
+                    return null;
+                }
+            };
+        };
+        ui.ouvrir(fiche(i));
+    }
 
     function ouvrirNiveau1() {
         const N = NIVEAUX[1];

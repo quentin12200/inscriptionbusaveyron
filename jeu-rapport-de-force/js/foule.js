@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hasard } from './jeu.js';
-import { POSTES } from './monde.js';
+import { POSTES, ORIENTATIONS } from './monde.js';
 
 const ROUGES = ['#e11d2a', '#c5121f', '#f0343f', '#b80f1b', '#d91e2a'];
 const SOMBRES = ['#2b2f3a', '#3a2f36', '#23333f'];
@@ -82,7 +82,8 @@ vec3 tourneX(vec3 p, float a, vec3 pivot) {
 void poser(inout vec3 p, inout vec3 n) {
     float partie = aInfo.x;
     float balance = sin(iAnim.x) * 0.72 * iAnim.y;
-    float poing = iAnim.z;
+    float poing = max(iAnim.z, 0.0);
+    float travail = max(-iAnim.z, 0.0);
     float angle = 0.0;
     vec3 pivot = vec3(0.0);
     if (partie > 0.5 && partie < 2.5) {
@@ -96,6 +97,14 @@ void poser(inout vec3 p, inout vec3 n) {
             n = tourneX(n, coude, vec3(0.0));
         }
         angle = droit ? mix(balance * 0.75, -2.85 + sin(iAnim.x * 2.0) * 0.12, poing) : -balance * 0.75;
+        // Au poste : les mains en avant, qui s’activent chacune à son rythme
+        float geste = -0.75 + sin(iAnim.x * 1.7 + (droit ? 0.0 : 2.3)) * 0.3 + sin(iAnim.x * 0.53) * 0.12;
+        angle = mix(angle, geste, travail);
+        if (partie > 4.5 && travail > 0.01) {
+            float pli = -0.75 * travail;
+            p = tourneX(p, pli, vec3(0.0, 1.15, 0.0));
+            n = tourneX(n, pli, vec3(0.0));
+        }
         pivot = vec3(0.0, 1.42, 0.0);
     }
     if (angle != 0.0) {
@@ -388,9 +397,18 @@ export class Foule {
         const [x, z] = POSTES[id];
         const ag = this.creer('nomme', x, z);
         ag.id = id;
-        ag.yaw = 0;
+        ag.yawPoste = ORIENTATIONS[id];
+        ag.yaw = ag.yawPoste ?? 0;
         this.nommes.set(id, ag);
         return ag;
+    }
+
+    // Salarié·es anonymes qui travaillent à leur poste
+    poster(x, z, yaw) {
+        const ag = this.creer('gris', x, z);
+        if (!ag) return;
+        ag.poste = true;
+        ag.yawPoste = ag.yaw = yaw;
     }
 
     rallier(id) {
@@ -443,6 +461,7 @@ export class Foule {
 
     convertir(ag) {
         ag.type = 'suiveur';
+        ag.poste = false;
         ag.poingJusqua = this.temps.value + 1.5 + this.rng() * 2;
         this.habiller(ag, 'suiveur');
         this.suiveurs.push(ag);
@@ -524,7 +543,7 @@ export class Foule {
                 if (a.bloque > 3) { const p = { x: cx, z: cz }; this.repousser(p, 0.4); a.x = p.x; a.z = p.z; a.bloque = 0; }
                 if (slogan && a.alea < 0.7) poingVoulu = Math.sin(t * 5.2 - (rang.get(a) / cols) * 0.45) > -0.1 ? 1 : 0.15;
                 if (t < a.poingJusqua) poingVoulu = 1;
-            } else if (a.type === 'gris') {
+            } else if (a.type === 'gris' && !a.poste) {
                 a.attente -= dt;
                 if (a.attente <= 0) {
                     a.attente = 2 + this.rng() * 6;
@@ -535,10 +554,18 @@ export class Foule {
                 // On s'écarte au passage du cortège
                 const ex = a.x - j.x, ez = a.z - j.z, e = Math.hypot(ex, ez);
                 if (e < 2.2 && e > 0.01) { vx += ex / e * (2.2 - e) * 2.2; vz += ez / e * (2.2 - e) * 2.2; }
+            } else if (a.type === 'gris') {
+                // On revient à son poste si le passage d’un cortège en a écarté
+                const dx = a.maison.x - a.x, dz = a.maison.z - a.z, d = Math.hypot(dx, dz);
+                if (d > 0.25) { vx = dx / d * Math.min(1.1, d * 2); vz = dz / d * Math.min(1.1, d * 2); }
+                const ex = a.x - j.x, ez = a.z - j.z, e = Math.hypot(ex, ez);
+                if (e < 1.2 && e > 0.01) { vx += ex / e * (1.2 - e) * 2.2; vz += ez / e * (1.2 - e) * 2.2; }
             } else if (a.type === 'nomme') {
                 if (t < a.poingJusqua) poingVoulu = 1;
                 const ex = j.x - a.x, ez = j.z - a.z;
-                if (Math.hypot(ex, ez) < 6) a.yawVoulu = Math.atan2(ex, ez);
+                // On lève la tête quand Rémi approche, sinon on reste à son travail
+                a.occupe = Math.hypot(ex, ez) >= 6;
+                a.yawVoulu = a.occupe ? a.yawPoste ?? a.yaw : Math.atan2(ex, ez);
             } else {
                 if (slogan) poingVoulu = 1;
                 if (t < a.poingJusqua) poingVoulu = 1;
@@ -574,6 +601,7 @@ export class Foule {
                 }
                 let yawVoulu = a.yaw;
                 if (a.type === 'nomme') yawVoulu = a.yawVoulu ?? a.yaw;
+                else if (a.poste && v <= 0.5) yawVoulu = a.yawPoste;
                 else if (v > 0.5) yawVoulu = Math.atan2(a.vx, a.vz);
                 else if (a.type === 'suiveur') yawVoulu = Math.atan2(j.x - a.x, j.z - a.z);
                 let ecart = yawVoulu - a.yaw;
@@ -584,8 +612,12 @@ export class Foule {
                 a.phase += dt * (2.5 + v * 2.1) * (a.marche > 0.05 ? 1 : 0);
             }
             a.poing += (poingVoulu - a.poing) * Math.min(1, dt * 7);
+            const auPoste = !this.arret && a.marche < 0.1 && poingVoulu === 0
+                && ((a.type === 'gris' && a.poste) || (a.type === 'nomme' && a.occupe && a.yawPoste !== undefined));
+            a.travail = (a.travail || 0) + ((auPoste ? 1 : 0) - (a.travail || 0)) * Math.min(1, dt * 4);
+            if (a.travail > 0.05) a.phase += dt * (2.6 + a.alea * 1.8);
             this.a.iPos.setXYZW(a.i, a.x, a.type === 'joueur' ? 0.01 : 0, a.z, a.yaw);
-            this.a.iAnim.setXYZW(a.i, a.phase, a.marche, a.poing, a.taille);
+            this.a.iAnim.setXYZW(a.i, a.phase, a.marche, a.poing > 0.05 ? a.poing : -a.travail, a.taille);
         }
         this.a.iPos.needsUpdate = this.a.iAnim.needsUpdate = true;
 

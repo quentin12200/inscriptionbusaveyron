@@ -1,0 +1,889 @@
+// Chef d'orchestre : relie les règles, la ville, la foule, les effets et l'interface.
+
+import * as THREE from 'three';
+import { Partie } from './jeu.js';
+import { NIVEAUX, SLOGANS, MOTS } from './donnees.js';
+import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART } from './monde.js';
+import { Foule, Banderole } from './foule.js';
+import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
+import { Interface } from './interface.js';
+
+const $ = (id) => document.getElementById(id);
+const rouge = new THREE.Color(0.75, 0.04, 0.05);
+const gris = new THREE.Color(0.35, 0.36, 0.4);
+const braise = new THREE.Color(0.9, 0.35, 0.1);
+
+function echec(message) {
+    const c = $('chargement');
+    c.dataset.erreur = '1';
+    c.textContent = message;
+}
+
+const tactile = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (tactile) document.body.classList.add('tactile');
+const modeste = tactile || Math.min(window.innerWidth, window.innerHeight) < 600 || (navigator.hardwareConcurrency || 8) <= 4;
+
+// ---------- Réglages (mémorisés sur l'appareil) ----------
+
+const reglages = { reflets: true, flou: true, halo: true, ombres: !modeste, pluie: true, particules: true, fine: !modeste };
+try { Object.assign(reglages, JSON.parse(localStorage.getItem('rapport-de-force') || '{}')); } catch { /* stockage indisponible */ }
+const memoriser = () => { try { localStorage.setItem('rapport-de-force', JSON.stringify(reglages)); } catch { /* idem */ } };
+
+function demarrer() {
+    let renderer;
+    try {
+        renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: false, powerPreference: 'high-performance' });
+    } catch (e) {
+        echec('Ton navigateur ne permet pas d’afficher la 3D (WebGL). Essaie avec un autre navigateur ou un autre appareil.');
+        throw e;
+    }
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.enabled = true;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x222233, 0.0065);
+    scene.background = new THREE.Color(0x222233);
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.5, 600);
+    camera.layers.enable(1);
+
+    // ---------- Lumières ----------
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
+    const soleil = new THREE.DirectionalLight(0xffffff, 1.5);
+    soleil.castShadow = true;
+    soleil.shadow.mapSize.set(1536, 1536);
+    Object.assign(soleil.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 130 });
+    soleil.shadow.bias = -0.0006;
+    soleil.shadow.normalBias = 0.04;
+    scene.add(hemi, soleil, soleil.target);
+
+    const temps = { value: 0 };
+    const monde = construireMonde(scene);
+    const repousser = fabriquerCollisions(monde.colliders);
+    const ciel = creerCiel(scene);
+
+    // Projecteurs de l'entreprise, qui balaient la cour
+    const projecteurs = monde.mats.map(([x, z], i) => {
+        const s = new THREE.SpotLight(0xfff0d0, 0, 90, 0.34, 0.6, 1.4);
+        s.position.set(x, 14, z);
+        s.target.position.set(x * 0.4, 0, 60);
+        scene.add(s, s.target);
+        return { s, x, i };
+    });
+    // Lampadaires et néons : un petit nombre de vraies lumières suit le joueur
+    const reserve = Array.from({ length: modeste ? 4 : 7 }, () => {
+        const l = new THREE.PointLight(0xffc978, 0, 20, 1.6);
+        scene.add(l);
+        return l;
+    });
+    const gyros = [0, 1].map((i) => {
+        const l = new THREE.PointLight(i ? 0x2255ff : 0xff2222, 0, 26, 1.5);
+        scene.add(l);
+        return l;
+    });
+    const torches = [0, 1].map(() => {
+        const l = new THREE.PointLight(0xff3322, 0, 18, 1.5);
+        scene.add(l);
+        return l;
+    });
+
+    // Véhicules à gyrophares, stationnés près du portail
+    const gyrophares = new THREE.Group();
+    const faireVehicule = (x, z, couleur) => {
+        const g = new THREE.Group();
+        const corps = new THREE.Mesh(new THREE.BoxGeometry(2, 1.5, 4.2), new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.4 }));
+        corps.position.y = 1.1;
+        const vitre = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.5, 2.6), new THREE.MeshStandardMaterial({ color: 0x141c2c, roughness: 0.1 }));
+        vitre.position.set(0, 1.5, 0.3);
+        g.add(corps, vitre);
+        for (const [dx, c] of [[-0.5, new THREE.Color(5, 0.2, 0.2)], [0.5, new THREE.Color(0.2, 0.5, 5)]]) {
+            const f = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.4), new THREE.MeshBasicMaterial({ color: c }));
+            f.position.set(dx, 1.98, 0);
+            g.add(f);
+        }
+        for (const dx of [-1, 1]) for (const dz of [-1.4, 1.4]) {
+            const r = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.3, 12), new THREE.MeshStandardMaterial({ color: 0x0c0d10 }));
+            r.rotation.z = Math.PI / 2;
+            r.position.set(dx, 0.4, dz);
+            g.add(r);
+        }
+        g.position.set(x, 0, z);
+        return g;
+    };
+    gyrophares.add(faireVehicule(13.5, 15, 0x1d2f63), faireVehicule(-13.5, 15, 0x23262e));
+    gyrophares.visible = false;
+    scene.add(gyrophares);
+
+    const uHalos = creerHalos(scene, monde.halos);
+    const tailleReflet = () => new THREE.Vector2(
+        Math.max(64, Math.round(window.innerWidth * (modeste ? 0.35 : 0.55))),
+        Math.max(64, Math.round(window.innerHeight * (modeste ? 0.35 : 0.55))));
+    const solMouille = creerSolMouille(scene, tailleReflet());
+    solMouille.getReflectionCamera(camera).layers.set(0);
+    const pluie = creerPluie(scene, modeste ? 1400 : 3800);
+    const fumee = new Fumee(scene, modeste ? 140 : 340);
+    const tracts = new Papiers(scene, modeste ? 120 : 260, 0.24, 0.34);
+    const confettis = new Papiers(scene, modeste ? 400 : 1000, 0.13, 0.2);
+    const rendu = new Rendu(renderer, { echantillons: modeste ? 0 : 4 });
+
+    // ---------- Piquet, blocage, banderoles ----------
+    const piquet = new THREE.Group();
+    const braseros = [[-6, 17], [6.5, 16.5]];
+    for (const [x, z] of braseros) {
+        const bidon = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.95, 14, 1, true), new THREE.MeshStandardMaterial({ color: 0x5a3b2a, side: THREE.DoubleSide }));
+        bidon.position.set(x, 0.48, z);
+        const feu = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.4, 0.2) }));
+        feu.position.set(x, 0.85, z);
+        piquet.add(bidon, feu);
+    }
+    for (const [x, z, c] of [[-13, 24, 0xc4141f], [14, 27, 0xc4141f]]) {
+        const toit = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.1, 4), new THREE.MeshStandardMaterial({ color: c }));
+        toit.rotation.y = Math.PI / 4;
+        toit.position.set(x, 3, z);
+        piquet.add(toit);
+        for (const dx of [-1.7, 1.7]) for (const dz of [-1.7, 1.7]) {
+            const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 5), new THREE.MeshStandardMaterial({ color: 0x888888 }));
+            p.position.set(x + dx, 1.25, z + dz);
+            piquet.add(p);
+        }
+    }
+    const banPiquet = new Banderole('EN GRÈVE', temps, { largeur: 5 });
+    banPiquet.placer(-10.5, 18, 0.5);
+    piquet.add(banPiquet.groupe);
+    piquet.visible = false;
+    scene.add(piquet);
+
+    const blocage = new THREE.Group();
+    for (let i = 0; i < 6; i++) {
+        const palette = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 1.3), new THREE.MeshStandardMaterial({ color: 0x9a6f3f }));
+        palette.position.set(60.5, 0.45 + (i % 2) * 0.9, 79 + i * 2.6);
+        blocage.add(palette);
+    }
+    const banBlocage = new Banderole('ON NE LÂCHE RIEN', temps, { largeur: 7 });
+    banBlocage.placer(59.5, 86, -Math.PI / 2);
+    blocage.add(banBlocage.groupe);
+    blocage.visible = false;
+    scene.add(blocage);
+
+    const banSection = new Banderole('SECTION CGT KORVANE', temps, { largeur: 6 });
+    banSection.placer(-30.2, 26, Math.PI / 2);
+    banSection.groupe.visible = false;
+    scene.add(banSection.groupe);
+
+    const defile = [
+        new Banderole('SALAIRES · EMPLOIS · RETRAITES', temps, { largeur: 6.4 }),
+        new Banderole('PUBLIC, PRIVÉ : MÊME COMBAT', temps, { largeur: 6.4 })
+    ];
+    defile.forEach((b) => { b.groupe.visible = false; scene.add(b.groupe); });
+
+    // Balise de l'objectif
+    const balise = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.9, 0.9, 16, 20, 1, true),
+        new THREE.ShaderMaterial({
+            transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+            uniforms: { uT: temps },
+            vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+            fragmentShader: 'uniform float uT; varying vec2 v; void main(){ float a = (1.0 - v.y) * (0.22 + 0.12 * sin(v.y * 30.0 - uT * 5.0)); gl_FragColor = vec4(1.0, 0.75, 0.15, a); }'
+        }));
+    balise.position.y = 8;
+    balise.visible = false;
+    scene.add(balise);
+    const anneau = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.5, 0.15), transparent: true, depthWrite: false }));
+    anneau.rotation.x = -Math.PI / 2;
+    scene.add(anneau);
+
+    // ---------- Partie et foule ----------
+    const ui = new Interface();
+    let graine = (Date.now() % 2147483647) || 1;
+    const demande = new URLSearchParams(location.search).get('graine');
+    if (demande) graine = parseInt(demande, 10) || graine;
+    let partie = new Partie(graine);
+    const foule = new Foule(scene, { capacite: 1100, detail: modeste ? 'bas' : 'haut', temps, repousser });
+
+    const etat = {
+        lance: false, pause: false, yaw: 0, vitesse: 0, elan: 0, manif: null, repere: null, rassemble: false,
+        finMontree: false, confettiJusqua: 0, ambiance: null, cible: null
+    };
+
+    function peupler() {
+        for (const p of partie.personnes) foule.ajouterNomme(p.id);
+        foule.peupler(modeste ? 40 : 75, { x0: -48, x1: -10, z0: 68, z1: 102, rayon: 3 });
+        foule.peupler(modeste ? 20 : 40, { x0: -36, x1: 50, z0: 46, z1: 64, rayon: 6 });
+        foule.peupler(modeste ? 10 : 22, { x0: 14, x1: 50, z0: 68, z1: 96, rayon: 3 });
+        foule.peupler(modeste ? 30 : 70, { x0: -11.5, x1: 11.5, z0: -190, z1: 10, rayon: 6 });
+        foule.peupler(modeste ? 8 : 16, { x0: -36, x1: -14, z0: -119, z1: -105, rayon: 3 });
+    }
+    peupler();
+    // Un drapeau sur le toit du local quand la section existe
+    const drapeauLocal = { x: -32, y: 3.6, z: 26.5, yaw: 0.2, phase: 0.4, variante: 1 };
+
+    // ---------- Taille de la fenêtre ----------
+    let largeur = 1, hauteur = 1;
+    function redimensionner() {
+        largeur = window.innerWidth;
+        hauteur = window.innerHeight;
+        const dpr = Math.min(window.devicePixelRatio || 1, reglages.fine ? 1.6 : 1);
+        renderer.setPixelRatio(dpr);
+        renderer.setSize(largeur, hauteur, false);
+        rendu.taille(Math.floor(largeur * dpr), Math.floor(hauteur * dpr));
+        const t = tailleReflet();
+        solMouille.getRenderTarget().setSize(t.x, t.y);
+        camera.aspect = largeur / hauteur;
+        camera.fov = largeur < hauteur ? 68 : 55;
+        camera.updateProjectionMatrix();
+    }
+    window.addEventListener('resize', redimensionner);
+
+    function appliquerReglages() {
+        solMouille.visible = reglages.reflets;
+        rendu.flou = reglages.flou;
+        rendu.halo = reglages.halo;
+        soleil.castShadow = reglages.ombres;
+        pluie.objet.visible = reglages.pluie;
+        fumee.m.visible = tracts.m.visible = confettis.m.visible = reglages.particules;
+        redimensionner();
+    }
+    for (const c of document.querySelectorAll('[data-effet]')) {
+        c.checked = reglages[c.dataset.effet];
+        c.addEventListener('change', () => {
+            reglages[c.dataset.effet] = c.checked;
+            memoriser();
+            appliquerReglages();
+        });
+    }
+    appliquerReglages();
+
+    // ---------- Ambiance : jour, nuit, pluie ----------
+    const ambiance = { haut: new THREE.Color(), bas: new THREE.Color(), soleil: new THREE.Color(), ciel: new THREE.Color(), sol: new THREE.Color(), nombres: {} };
+    const tmp = new THREE.Color();
+    const CLES_NOMBRES = ['forceSoleil', 'forceCiel', 'fenetres', 'neons', 'nuit', 'pluie', 'mouille', 'hauteur', 'etoiles', 'exposition'];
+    function majAmbiance(dt, immediat) {
+        const A = AMBIANCES[partie.niveau];
+        const k = immediat ? 1 : Math.min(1, dt * 0.6);
+        for (const c of ['haut', 'bas', 'soleil', 'ciel', 'sol']) ambiance[c].lerp(tmp.set(A[c]), k);
+        for (const c of CLES_NOMBRES) {
+            const avant = ambiance.nombres[c] ?? A[c];
+            ambiance.nombres[c] = avant + (A[c] - avant) * k;
+        }
+        const n = ambiance.nombres;
+        ciel.u.uHaut.value.copy(ambiance.haut);
+        ciel.u.uBas.value.copy(ambiance.bas);
+        ciel.u.uEtoiles.value = n.etoiles;
+        scene.fog.color.copy(ambiance.bas).multiplyScalar(0.75);
+        scene.background.copy(scene.fog.color);
+        soleil.color.copy(ambiance.soleil);
+        soleil.intensity = n.forceSoleil;
+        hemi.color.copy(ambiance.ciel);
+        hemi.groundColor.copy(ambiance.sol);
+        hemi.intensity = n.forceCiel;
+        monde.regler(n.fenetres, n.neons, n.nuit);
+        uHalos.uForce.value = 0.06 + n.nuit * 0.55;
+        solMouille.material.uniforms.uMouille.value = n.mouille;
+        solMouille.material.uniforms.uPluie.value = reglages.pluie ? n.pluie : 0;
+    }
+    majAmbiance(0, true);
+
+    // ---------- Entrées ----------
+    const touches = new Set();
+    const directions = { KeyW: 'haut', ArrowUp: 'haut', KeyS: 'bas', ArrowDown: 'bas', KeyA: 'gauche', ArrowLeft: 'gauche', KeyD: 'droite', ArrowRight: 'droite' };
+    function basculerPause(forcer) {
+        if (!etat.lance) return;
+        etat.pause = forcer ?? !etat.pause;
+        $('pause').hidden = !etat.pause;
+        touches.clear();
+        if (etat.pause) $('b-reprendre').focus();
+    }
+    window.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const surBouton = e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement || e.target instanceof HTMLAnchorElement;
+        if (ui.panneau) { if (e.code === 'Escape') ui.fermerPanneau(); return; }
+        if (ui.fiche) { if (ui.touche(e)) e.preventDefault(); return; }
+        if (!etat.lance) return;
+        if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); basculerPause(); return; }
+        if (etat.pause) return;
+        if (directions[e.code]) { e.preventDefault(); touches.add(directions[e.code]); return; }
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { touches.add('course'); return; }
+        if (e.code === 'KeyQ') touches.add('tourneG');
+        if (e.code === 'KeyE') touches.add('tourneD');
+        if ((e.code === 'Space' || e.code === 'Enter') && !(surBouton && e.code === 'Enter')) { e.preventDefault(); agir(); }
+        if (e.code === 'KeyR') menuActions();
+    });
+    window.addEventListener('keyup', (e) => {
+        if (directions[e.code]) touches.delete(directions[e.code]);
+        if (e.code.startsWith('Shift')) touches.delete('course');
+        if (e.code === 'KeyQ') touches.delete('tourneG');
+        if (e.code === 'KeyE') touches.delete('tourneD');
+        // La barre d'espace ne doit pas « cliquer » le bouton resté sélectionné
+        if (e.code === 'Space' && !ui.fiche && !ui.panneau && etat.lance) e.preventDefault();
+    });
+    window.addEventListener('blur', () => touches.clear());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) basculerPause(true); });
+
+    for (const b of document.querySelectorAll('#croix button')) {
+        const dir = b.dataset.dir;
+        const lacher = () => { touches.delete(dir); b.classList.remove('enfonce'); };
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); touches.add(dir); b.classList.add('enfonce'); b.setPointerCapture(e.pointerId); });
+        b.addEventListener('pointerup', lacher);
+        b.addEventListener('pointercancel', lacher);
+        b.addEventListener('lostpointercapture', lacher);
+        b.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+    let glisse = null;
+    $('scene').addEventListener('pointerdown', (e) => { glisse = { id: e.pointerId, x: e.clientX }; $('scene').setPointerCapture(e.pointerId); });
+    $('scene').addEventListener('pointermove', (e) => {
+        if (!glisse || glisse.id !== e.pointerId) return;
+        etat.yaw -= (e.clientX - glisse.x) * 0.006;
+        glisse.x = e.clientX;
+    });
+    for (const ev of ['pointerup', 'pointercancel']) $('scene').addEventListener(ev, () => { glisse = null; });
+
+    $('b-pause').addEventListener('click', (e) => { e.currentTarget.blur(); basculerPause(true); });
+    $('b-reprendre').addEventListener('click', () => basculerPause(false));
+    $('b-recommencer').addEventListener('click', () => recommencer());
+    $('b-actions').addEventListener('click', (e) => { e.currentTarget.blur(); menuActions(); });
+    $('b-agir').addEventListener('click', (e) => { e.currentTarget.blur(); agir(); });
+    $('b-commencer').addEventListener('click', () => {
+        $('accueil').hidden = true;
+        $('hud').hidden = false;
+        etat.lance = true;
+        $('b-commencer').blur();
+        ouvrirNiveau1();
+    });
+
+    function ouvrirNiveau1() {
+        const N = NIVEAUX[1];
+        ui.ouvrir({ genre: 'niveau', titre: `Niveau 1 — ${N.titre}`, texte: N.texte, sousTexte: N.repere, choix: [{ id: 'ok', label: 'Aller voir les collègues' }] });
+    }
+
+    // ---------- Actions du joueur ----------
+    const distance = (p) => Math.hypot(foule.joueur.x - p.x, foule.joueur.z - p.z);
+
+    function voisin() {
+        let meilleur = null, d = 3.4;
+        for (const p of partie.accessibles()) {
+            const ag = foule.nommes.get(p.id);
+            const dd = distance(ag);
+            if (dd < d) { d = dd; meilleur = p; }
+        }
+        return meilleur;
+    }
+
+    function contexte() {
+        const p = voisin();
+        if (p) return { texte: `💬 Parler à ${p.nom}`, faire: () => ui.ouvrir(partie.dialogue(p.id)) };
+        for (const id of ['ul', 'ud', 'direction']) {
+            const lieu = LIEUX[id];
+            if (distance(lieu) > 7) continue;
+            const a = partie.listeActions().find((x) => x.lieu === id);
+            if (!a || a.bloque) continue;
+            const texte = id === 'direction' ? '🤝 Ouvrir la négociation' : `🚪 ${a.nom}`;
+            return { texte, faire: () => lancer(a.id) };
+        }
+        return null;
+    }
+
+    function agir() {
+        if (ui.bloque || etat.pause) return;
+        contexte()?.faire();
+    }
+
+    function menuActions() {
+        if (ui.bloque || etat.pause || !etat.lance) return;
+        const liste = partie.listeActions();
+        // On montre ce qui est possible maintenant, et un aperçu du niveau suivant
+        const visibles = liste.filter((a) => a.niveau <= partie.niveau + 1);
+        ui.ouvrir({
+            genre: 'action',
+            titre: 'Que fait-on ?',
+            texte: `Niveau ${partie.niveau} · Mobilisé·es : ${partie.mobilises} · Syndiqué·es : ${partie.adherents}`,
+            choix: visibles.map((a) => ({
+                id: a.id, label: a.nom, bloque: a.bloque,
+                detail: a.lieu && distance(LIEUX[a.lieu]) > 8 ? `${a.detail} → Je t’y guide.` : a.detail
+            })).concat({ id: 'non', label: 'Fermer' }),
+            suite: ([id]) => {
+                if (id === 'non') return null;
+                setTimeout(() => lancer(id), 0);
+                return null;
+            }
+        });
+    }
+
+    function lancer(id) {
+        const a = partie.listeActions().find((x) => x.id === id);
+        if (!a || a.bloque) return;
+        if (a.lieu && distance(LIEUX[a.lieu]) > 8) {
+            etat.repere = a.lieu;
+            ui.message(`Rends-toi ici : ${LIEUX[a.lieu].nom}. Suis la flèche.`);
+            return;
+        }
+        etat.repere = null;
+        const enReunion = ['ag', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
+        if (enReunion) { foule.rassembler(foule.joueur.x, foule.joueur.z); etat.rassemble = true; }
+        ui.ouvrir(partie.action(id), () => { if (etat.rassemble) { foule.defiler(); etat.rassemble = false; } });
+    }
+
+    // Effets visuels demandés par les règles
+    function jouerEffets() {
+        const j = foule.joueur;
+        for (const e of partie.effets.splice(0)) {
+            switch (e.type) {
+                case 'rejoint': {
+                    foule.rallier(e.id);
+                    const ag = foule.nommes.get(e.id);
+                    tracts.lancer(ag.x, 1.6, ag.z, ['#e3121f', '#ffffff'], 14, { elan: 2, vie: 3 });
+                    break;
+                }
+                case 'tracts':
+                    tracts.lancer(j.x, 2.2, j.z, ['#ffffff', '#fff3c4', '#ff5a64'], 130, { elan: 6, rayon: 5, vie: 9 });
+                    foule.slogan(2.5);
+                    break;
+                case 'section':
+                    foule.drapeauxFixes.push(drapeauLocal);
+                    banSection.groupe.visible = true;
+                    foule.slogan(3.5);
+                    break;
+                case 'debrayage': foule.slogan(7); break;
+                case 'collecte': tracts.lancer(j.x, 2, j.z, ['#ffcc33', '#f7e08a'], 45, { elan: 2.5, vie: 4 }); break;
+                case 'piquet':
+                    piquet.visible = true;
+                    foule.drapeauxFixes.push({ x: -7.5, y: 0, z: 20, yaw: 0.1, phase: 0.1, variante: 1 }, { x: 8, y: 0, z: 19.5, yaw: 0.2, phase: 0.6, variante: 1 });
+                    foule.slogan(6);
+                    break;
+                case 'ul': case 'manif-nego': foule.slogan(6); break;
+                case 'blocage': blocage.visible = true; foule.slogan(5); break;
+                case 'manif':
+                    etat.manif = {
+                        index: 0,
+                        etapes: [{ x: 0, z: 14 }, ...CARREFOURS.map((z) => ({ x: 0, z })), LIEUX.mairie]
+                    };
+                    foule.slogan(5);
+                    break;
+                case 'victoire':
+                    etat.confettiJusqua = temps.value + 14;
+                    foule.slogan(14);
+                    break;
+                default: break;
+            }
+        }
+    }
+
+    function majManif() {
+        const m = etat.manif;
+        if (!m) return;
+        const cible = m.etapes[m.index];
+        if (distance(cible) > 12) return;
+        const derniere = m.index === m.etapes.length - 1;
+        if (m.index > 0) {
+            const venus = partie.etapeManif(derniere);
+            const cote = m.index % 2 ? 1 : -1;
+            foule.accorder(partie.mobilises, { x: derniere ? 0 : cote * 24, z: cible.z + (derniere ? 18 : 0), rayon: derniere ? 20 : 8 });
+            ui.message(derniere ? `La place est à vous : +${venus}` : `Au carrefour, +${venus} personnes rejoignent le cortège`, 'bien');
+            foule.slogan(5);
+            tracts.lancer(cible.x, 5, cible.z, ['#ffffff', '#e3121f'], 60, { elan: 5, rayon: 12, vie: 7 });
+        }
+        m.index++;
+        if (derniere) {
+            etat.manif = null;
+            etat.confettiJusqua = temps.value + 4;
+        }
+    }
+
+    // ---------- Niveaux, événements, fin ----------
+    function progression(dt) {
+        if (!ui.bloque) {
+            partie.avancer(dt);
+            const niveau = partie.monterDeNiveau();
+            if (niveau) {
+                etat.repere = null;
+                ui.ouvrir(niveau, partie.niveau === 5 ? revenirDevantLaDirection : null);
+            } else if (partie.evenementPret() && !etat.manif) {
+                ui.ouvrir(partie.evenement());
+            }
+        }
+        for (const a of partie.annonces.splice(0)) ui.message(a.texte, a.ton);
+        jouerEffets();
+        majManif();
+        if (partie.fin && !ui.bloque && !etat.finMontree) {
+            etat.finMontree = true;
+            etat.manif = null;
+            const f = partie.fin;
+            setTimeout(() => ui.ouvrir({
+                genre: 'fin',
+                titre: f.titre,
+                texte: f.texte,
+                lignes: f.lignes.length ? f.lignes : null,
+                sousTexte: f.bilan.join(' · '),
+                choix: [
+                    { id: 'rejouer', label: 'Rejouer autrement', detail: 'Plus patiemment, ou plus frontalement : la partie se déroulera différemment.' },
+                    { id: 'rester', label: 'Regarder la place' }
+                ],
+                suite: ([c]) => { if (c === 'rejouer') setTimeout(recommencer, 0); return null; }
+            }), f.type === 'essoufflement' ? 900 : 4200);
+        }
+    }
+
+    // Après la manifestation, on évite un long retour à pied : le cortège se
+    // retrouve dans la cour, face au bâtiment de la direction
+    function revenirDevantLaDirection() {
+        const j = foule.joueur, x = LIEUX.direction.x, z = LIEUX.direction.z + 14;
+        if (distance(LIEUX.direction) < 60) return;
+        Object.assign(j, { x, z, vx: 0, vz: 0, yaw: Math.PI });
+        foule.trace.length = 0;
+        for (let k = 80; k >= 0; k--) foule.trace.push({ x, z: z + k * 0.62 });
+        const colonnes = foule.colonnes();
+        foule.suiveurs.forEach((a, k) => {
+            a.x = x + (k % colonnes - (colonnes - 1) / 2) * 0.98;
+            a.z = z + 2.3 + Math.floor(k / colonnes) * 1.12;
+            a.vx = a.vz = 0;
+            repousser(a, 0.4);
+        });
+        etat.yaw = 0;
+        premiereImage = true;
+        ui.message('La nuit tombée, le cortège est revenu devant la direction.', 'bien');
+    }
+
+    function recommencer() {
+        // Recharger la page remet la ville et la foule à neuf, avec de nouveaux collègues
+        const url = new URL(location.href);
+        url.searchParams.delete('graine');
+        url.searchParams.set('rejouer', '1');
+        location.replace(url);
+    }
+
+    // ---------- Guidage ----------
+    function cibleGuidage() {
+        if (etat.manif) { const c = etat.manif.etapes[etat.manif.index]; return { x: c.x, z: c.z, nom: etat.manif.index === 0 ? 'Départ de la manif' : 'Cortège' }; }
+        if (etat.repere) return LIEUX[etat.repere];
+        if (partie.fin) return null;
+        const restants = partie.objectifs().filter((o) => !o.fait);
+        const faits = partie.faits;
+        const besoinGens = partie.niveau < 4 ? restants.some((o) => o.texte.startsWith('Mobiliser')) : partie.mobilises < 300;
+        if (partie.niveau === 5) return LIEUX.direction;
+        if (partie.niveau === 4) {
+            if (!faits.ul) return LIEUX.ul;
+            if (!faits.ud) return LIEUX.ud;
+        }
+        if (besoinGens) {
+            let meilleur = null, d = Infinity;
+            for (const p of partie.accessibles()) {
+                if (p.attente > 0) continue;
+                const ag = foule.nommes.get(p.id);
+                const dd = distance(ag);
+                if (dd < d) { d = dd; meilleur = { x: ag.x, z: ag.z, nom: p.nom }; }
+            }
+            return meilleur;
+        }
+        return null;
+    }
+
+    function majGuidage() {
+        const c = cibleGuidage();
+        etat.cible = c;
+        balise.visible = !!c && distance(c) > 5 && etat.lance;
+        if (!c || distance(c) < 5) { ui.fleche(null); return; }
+        balise.position.set(c.x, 8, c.z);
+        const dx = c.x - foule.joueur.x, dz = c.z - foule.joueur.z;
+        // Angle à l'écran : 0 = vers la droite, -90° = tout droit
+        const s = Math.sin(etat.yaw), co = Math.cos(etat.yaw);
+        const droite = dx * co - dz * s, avant = -dx * s - dz * co;
+        ui.fleche({ angle: Math.atan2(-avant, droite), distance: Math.hypot(dx, dz), nom: c.nom });
+    }
+
+    // ---------- Bulles de parole ----------
+    const bulles = [];
+    const projection = new THREE.Vector3();
+    let prochaineBulle = 2;
+    function bulle(classe) {
+        const d = document.createElement('div');
+        d.className = `bulle ${classe}`;
+        $('bulles').append(d);
+        return d;
+    }
+    const marques = new Map();
+    function placer(element, x, y, z) {
+        projection.set(x, y, z).project(camera);
+        const visible = projection.z < 1 && Math.abs(projection.x) < 1.05 && Math.abs(projection.y) < 1.05;
+        element.style.display = visible ? '' : 'none';
+        if (visible) {
+            element.style.left = `${(projection.x * 0.5 + 0.5) * largeur}px`;
+            element.style.top = `${(-projection.y * 0.5 + 0.5) * hauteur}px`;
+        }
+    }
+    function majBulles(dt) {
+        $('bulles').hidden = !etat.lance || ui.bloque || etat.pause;
+        if ($('bulles').hidden) return;
+        const ouverts = new Set(partie.accessibles().map((p) => p.id));
+        for (const p of partie.personnes) {
+            let m = marques.get(p.id);
+            const ag = foule.nommes.get(p.id);
+            const proche = distance(ag) < 9;
+            if (!ouverts.has(p.id) || distance(ag) > 55) { if (m) { m.remove(); marques.delete(p.id); } continue; }
+            const classe = proche ? 'nom' : 'marque';
+            const texte = proche ? `${p.nom} · ${p.role}` : '!';
+            if (!m) { m = bulle(classe); marques.set(p.id, m); }
+            if (m.dataset.t !== texte) { m.dataset.t = texte; m.className = `bulle ${classe}`; m.textContent = texte; }
+            placer(m, ag.x, 2.35, ag.z);
+        }
+        prochaineBulle -= dt;
+        if (prochaineBulle <= 0 && foule.suiveurs.length >= 4) {
+            prochaineBulle = 2.6 + Math.random() * 2.4;
+            const proches = foule.suiveurs.slice(0, 40).filter((a) => distance(a) < 20);
+            if (proches.length && bulles.length < 3) {
+                const a = proches[Math.floor(Math.random() * proches.length)];
+                const slogan = foule.suiveurs.length >= 12 && Math.random() < 0.55;
+                const l = slogan ? SLOGANS : MOTS;
+                const e = bulle(slogan ? 'slogan' : '');
+                e.textContent = l[Math.floor(Math.random() * l.length)];
+                bulles.push({ e, a, vie: 3 });
+                if (slogan) foule.slogan(3);
+            }
+        }
+        for (let i = bulles.length - 1; i >= 0; i--) {
+            const b = bulles[i];
+            b.vie -= dt;
+            if (b.vie <= 0) { b.e.remove(); bulles.splice(i, 1); continue; }
+            placer(b.e, b.a.x, 2.5, b.a.z);
+        }
+    }
+
+    // ---------- Déplacement et caméra ----------
+    function deplacer(dt) {
+        const j = foule.joueur;
+        if (touches.has('tourneG')) etat.yaw += dt * 1.8;
+        if (touches.has('tourneD')) etat.yaw -= dt * 1.8;
+        let dx = (touches.has('droite') ? 1 : 0) - (touches.has('gauche') ? 1 : 0);
+        let dz = (touches.has('bas') ? 1 : 0) - (touches.has('haut') ? 1 : 0);
+        if (ui.bloque) dx = dz = 0;
+        const bouge = dx || dz;
+        // Le pas s'accélère quand on avance sans s'arrêter : le cortège prend de l'élan
+        etat.elan = bouge ? Math.min(1, etat.elan + dt * 0.4) : Math.max(0, etat.elan - dt * 3);
+        const vmax = touches.has('course') ? 10.5 : 5.6 + etat.elan * 3.4;
+        let vx = 0, vz = 0;
+        if (bouge) {
+            const l = Math.hypot(dx, dz);
+            const s = Math.sin(etat.yaw), c = Math.cos(etat.yaw);
+            vx = (dx * c + dz * s) / l * vmax;
+            vz = (-dx * s + dz * c) / l * vmax;
+        }
+        j.vx += (vx - j.vx) * Math.min(1, dt * 10);
+        j.vz += (vz - j.vz) * Math.min(1, dt * 10);
+        const x0 = j.x, z0 = j.z;
+        j.x += j.vx * dt;
+        j.z += j.vz * dt;
+        repousser(j, 0.45);
+        const v = dt > 0 ? Math.hypot(j.x - x0, j.z - z0) / dt : 0;
+        etat.vitesse = v;
+        if (v > 0.4) {
+            const yaw = Math.atan2(j.vx, j.vz);
+            j.yaw += Math.atan2(Math.sin(yaw - j.yaw), Math.cos(yaw - j.yaw)) * Math.min(1, dt * 12);
+        }
+        j.marche += (Math.min(1, v / 3) - j.marche) * Math.min(1, dt * 10);
+        if (v > 0.1) j.phase += dt * (2.5 + v * 1.5);
+    }
+
+    const camCible = new THREE.Vector3(), camPos = new THREE.Vector3(), viseeLisse = new THREE.Vector3(DEPART.x, 1.5, DEPART.z), posLisse = new THREE.Vector3();
+    let premiereImage = true;
+    function genee(x, y, z) {
+        for (const c of monde.colliders) if (c.h > 3 && x > c.x0 - 0.6 && x < c.x1 + 0.6 && z > c.z0 - 0.6 && z < c.z1 + 0.6 && y < c.h + 0.8) return true;
+        return false;
+    }
+    let recul = 1;
+    function majCamera(dt) {
+        const j = foule.joueur;
+        // La caméra recule quand le mouvement grandit
+        const ampleur = Math.sqrt(Math.min(1, foule.suiveurs.length / 550));
+        const format = largeur < hauteur ? 1.12 : 1;
+        const d = (8.5 + 19 * ampleur) * format;
+        const h = (5.2 + 17 * ampleur) * format;
+        const s = Math.sin(etat.yaw), c = Math.cos(etat.yaw);
+        camCible.set(j.x - s * 2.5, 1.4, j.z - c * 2.5);
+        // Si un immeuble masque la vue, on se rapproche en montant
+        let voulu = 1;
+        while (voulu > 0.3) {
+            let ok = true;
+            for (let k = 1; k <= 6 && ok; k++) {
+                const t = k / 6;
+                if (genee(camCible.x + s * d * voulu * t, 1.4 + (h / Math.sqrt(voulu)) * t, camCible.z + c * d * voulu * t)) ok = false;
+            }
+            if (ok) break;
+            voulu *= 0.8;
+        }
+        recul += (voulu - recul) * Math.min(1, dt * 3);
+        camPos.set(camCible.x + s * d * recul, 1.4 + h / Math.sqrt(recul), camCible.z + c * d * recul);
+        const k = premiereImage ? 1 : Math.min(1, dt * 4.5);
+        posLisse.lerp(camPos, k);
+        viseeLisse.lerp(camCible, premiereImage ? 1 : Math.min(1, dt * 7));
+        premiereImage = false;
+        camera.position.copy(posLisse);
+        camera.lookAt(viseeLisse);
+        camera.updateMatrixWorld();
+    }
+
+    // ---------- Lumières et particules animées ----------
+    let prochainTri = 0, accFumee = 0, accBanc = 0;
+    function majLumieres(t, dt) {
+        const n = ambiance.nombres;
+        const j = foule.joueur;
+        prochainTri -= dt;
+        if (prochainTri <= 0) {
+            prochainTri = 0.4;
+            const proches = monde.sources
+                .map((s) => [s, (s.x - j.x) ** 2 + (s.z - (j.z - 6)) ** 2])
+                .sort((a, b) => a[1] - b[1]);
+            reserve.forEach((l, i) => {
+                const s = proches[i][0];
+                l.position.set(s.x, s.y, s.z);
+                l.color.copy(s.couleur);
+                l.userData.force = s.force;
+            });
+        }
+        for (const l of reserve) l.intensity = (l.userData.force || 0) * (4 + n.nuit * 42);
+        for (const p of projecteurs) {
+            p.s.intensity = 40 + n.nuit * 900;
+            p.s.target.position.set(p.x * 0.35 + Math.sin(t * 0.45 + p.i * 2.1) * 20, 0, 55 + Math.cos(t * 0.31 + p.i * 1.7) * 22);
+        }
+        const police = partie.niveau >= 3 && (partie.pression >= 4 || !!etat.manif);
+        gyrophares.visible = police;
+        const a = t * 6;
+        gyros[0].position.set(13.5 + Math.cos(a), 2.4, 15 + Math.sin(a));
+        gyros[1].position.set(-13.5 + Math.cos(-a), 2.4, 15 + Math.sin(-a));
+        gyros.forEach((g, i) => { g.intensity = police ? Math.max(0, Math.sin(t * 9 + i * Math.PI)) * (20 + n.nuit * 70) : 0; });
+
+        const nb = foule.suiveurs.length;
+        const fumigenes = nb >= 25 && (n.nuit > 0.5 || !!etat.manif || t < foule.sloganJusqua);
+        torches.forEach((l, i) => {
+            const porteur = foule.suiveurs[Math.min(nb - 1, i ? 30 : 6)];
+            if (fumigenes && porteur) {
+                l.position.set(porteur.x, 2.8, porteur.z);
+                l.intensity = (14 + n.nuit * 34) * (0.8 + 0.2 * Math.sin(t * 23 + i * 4));
+            } else l.intensity = 0;
+        });
+
+        accFumee += dt;
+        if (accFumee > 0.07) {
+            accFumee = 0;
+            if (fumigenes) {
+                for (const k of [6, 30, 90, 200]) {
+                    const a2 = foule.suiveurs[k];
+                    if (a2) fumee.emettre(a2.x, 2.2, a2.z, rouge, { taille: 0.55, vie: 3.2, opacite: 0.6 });
+                }
+            }
+            if (piquet.visible) for (const [x, z] of braseros) if (Math.random() < 0.5) fumee.emettre(x, 1.1, z, Math.random() < 0.4 ? braise : gris, { taille: 0.35, vie: 2.6, opacite: 0.5 });
+            const f = monde.fumees[Math.floor(Math.random() * monde.fumees.length)];
+            const debraye = partie.faits.reconductible || partie.faits.blocage;
+            if (!debraye && Math.random() < 0.3) fumee.emettre(f.x, f.y, f.z, gris, { taille: 2.4, vie: 7, montee: 1.6, opacite: 0.45 });
+        }
+        if (t < etat.confettiJusqua && reglages.particules) {
+            confettis.lancer(j.x, 9 + Math.random() * 3, j.z - 6, ['#e3121f', '#ffcc33', '#ffffff', '#31d6ff', '#62e39b'], modeste ? 5 : 12, { elan: 4, rayon: 26, vie: 8 });
+        }
+
+        // Banderoles portées dans le cortège
+        accBanc += dt;
+        const paliers = [[40, 8], [150, 26]];
+        defile.forEach((b, i) => {
+            const [seuil, dist] = paliers[i];
+            b.groupe.visible = nb >= seuil && foule.mode === 'cortege';
+            if (!b.groupe.visible) return;
+            const p = foule.pointTrace(dist);
+            b.placer(p.x, p.z, Math.atan2(p.dx, p.dz));
+        });
+    }
+
+    // ---------- Boucle principale ----------
+    const invVP = new THREE.Matrix4(), vp = new THREE.Matrix4(), precVP = new THREE.Matrix4();
+    let dernier = performance.now();
+    let premierRendu = true;
+    let mesure = { n: 0, somme: 0, lent: 0 };
+
+    function image(maintenant) {
+        const brut = (maintenant - dernier) / 1000;
+        dernier = maintenant;
+        if (etat.pause) return;
+        const dt = Math.min(0.05, Math.max(0.001, brut));
+        temps.value += dt;
+        const t = temps.value;
+
+        if (etat.lance) progression(dt);
+        deplacer(dt);
+        // La foule rejoint ou quitte peu à peu, au rythme de la jauge
+        const ecart = partie.mobilises - foule.suiveurs.length;
+        if (ecart !== 0) foule.accorder(foule.suiveurs.length + Math.sign(ecart) * Math.min(Math.abs(ecart), Math.max(1, Math.ceil(Math.abs(ecart) * dt * 1.5))));
+        foule.avancer(dt, etat.vitesse);
+        majAmbiance(dt, false);
+        majCamera(dt);
+        majLumieres(t, dt);
+        fumee.maj(dt);
+        tracts.maj(dt, t);
+        confettis.maj(dt, t);
+        ciel.maillage.position.copy(camera.position);
+        solMouille.material.uniforms.uT.value = t;
+        pluie.maj(t, camera.position.clone().lerp(viseeLisse, 0.6), reglages.pluie ? ambiance.nombres.pluie : 0);
+        soleil.position.set(foule.joueur.x - 28, 14 + ambiance.nombres.hauteur * 55, foule.joueur.z + 22);
+        soleil.target.position.set(foule.joueur.x, 0, foule.joueur.z - 6);
+        anneau.position.set(foule.joueur.x, 0.085, foule.joueur.z);
+        anneau.scale.setScalar(1 + Math.sin(t * 4) * 0.06);
+
+        vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        if (premierRendu) precVP.copy(vp);
+        invVP.copy(vp).invert();
+        // Flou seulement quand ça accélère vraiment, d'autant plus que le cortège est grand
+        const allure = THREE.MathUtils.clamp((etat.vitesse - 6) / 3, 0, 1);
+        const flou = allure * (0.45 + 0.55 * Math.min(1, foule.suiveurs.length / 80)) * Math.min(1.6, (1 / 60) / dt);
+        rendu.dessiner(scene, camera, { net: new THREE.Vector3(foule.joueur.x, 0, foule.joueur.z), flou, expo: ambiance.nombres.exposition, inv: invVP, prec: precVP });
+        precVP.copy(vp);
+
+        if (etat.lance) {
+            ui.jauges(partie);
+            ui.objectifs(partie, NIVEAUX[partie.niveau], AMBIANCES[partie.niveau].heure);
+            ui.agir(ui.bloque ? null : contexte()?.texte);
+            majGuidage();
+            majBulles(dt);
+        }
+
+        if (premierRendu) {
+            premierRendu = false;
+            window.jeuPret = true;
+            $('chargement').textContent = 'Tout est prêt.';
+            $('b-commencer').disabled = false;
+            if (new URLSearchParams(location.search).has('rejouer')) $('b-commencer').click();
+        }
+
+        // Si l'appareil peine, on baisse la qualité plutôt que de supprimer des effets
+        if (etat.lance && brut < 0.5) {
+            mesure.n++; mesure.somme += brut;
+            if (mesure.somme > 4) {
+                const ips = mesure.n / mesure.somme;
+                mesure.lent = ips < 28 ? mesure.lent + 1 : 0;
+                mesure.n = 0; mesure.somme = 0;
+                if (mesure.lent >= 2) {
+                    mesure.lent = 0;
+                    if (reglages.fine) { reglages.fine = false; ui.message('Image allégée pour rester fluide (voir Réglages).'); }
+                    else if (reglages.ombres) { reglages.ombres = false; ui.message('Ombres coupées pour rester fluide (voir Réglages).'); }
+                    else continue_();
+                    for (const c of document.querySelectorAll('[data-effet]')) c.checked = reglages[c.dataset.effet];
+                    appliquerReglages();
+                }
+            }
+        }
+    }
+    let allege = false;
+    function continue_() {
+        if (allege) return;
+        allege = true;
+        solMouille.getRenderTarget().setSize(Math.round(largeur * 0.25), Math.round(hauteur * 0.25));
+    }
+
+    renderer.setAnimationLoop(image);
+
+    // Accès pour les essais automatiques
+    window.__jeu = { get partie() { return partie; }, foule, etat, ui, renderer, scene, camera, lancer, menuActions, LIEUX };
+}
+
+try {
+    // Un court délai laisse s'afficher l'écran d'accueil avant la construction
+    requestAnimationFrame(() => setTimeout(() => {
+        try { demarrer(); } catch (e) { console.error(e); if (!$('chargement').dataset.erreur) echec('Le jeu n’a pas pu démarrer : ' + e.message); }
+    }, 30));
+} catch (e) {
+    console.error(e);
+    echec('Le jeu n’a pas pu démarrer : ' + e.message);
+}

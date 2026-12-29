@@ -1,0 +1,208 @@
+// Interface : jauges, objectifs, fenêtres de dialogue et de vote, réglages.
+
+import { ORGANISATION, REPERES } from './donnees.js';
+
+const $ = (id) => document.getElementById(id);
+
+function el(balise, classe, texte) {
+    const e = document.createElement(balise);
+    if (classe) e.className = classe;
+    if (texte !== undefined) e.textContent = texte;
+    return e;
+}
+
+const GENRES = { dialogue: 'Conversation', patron: 'La direction réagit', bien: 'Bonne nouvelle', niveau: 'Nouvelle étape', nego: 'La table', fin: 'Fin de partie', action: 'Ensemble' };
+
+export class Interface {
+    constructor() {
+        this.fiche = null;
+        this.apresFermeture = null;
+        this.precedent = {};
+        this.file = [];
+        this.panneau = null; // réglages ou repères
+        this.listeOrga($('liste-orga'), ORGANISATION);
+        this.listeOrga($('liste-dates'), REPERES);
+        $('replier').addEventListener('click', () => {
+            const ouvert = $('liste-objectifs').hidden;
+            $('liste-objectifs').hidden = !ouvert;
+            $('replier').setAttribute('aria-expanded', ouvert);
+        });
+        for (const b of document.querySelectorAll('[data-fermer]')) b.addEventListener('click', () => this.fermerPanneau());
+        $('b-reglages').addEventListener('click', () => this.ouvrirPanneau('reglages'));
+        $('b-reperes').addEventListener('click', () => this.ouvrirPanneau('reperes'));
+    }
+
+    listeOrga(dl, lignes) {
+        for (const [a, b] of lignes) dl.append(el('dt', null, a), el('dd', null, b));
+    }
+
+    ouvrirPanneau(id) { this.fermerPanneau(); this.panneau = id; $(id).hidden = false; $(id).querySelector('button, input').focus(); }
+    fermerPanneau() { if (this.panneau) { $(this.panneau).hidden = true; this.panneau = null; } }
+
+    get bloque() { return !!this.fiche || !!this.panneau; }
+
+    jauges(partie) {
+        const valeurs = {
+            'j-mob': [partie.mobilises, String(partie.mobilises)],
+            'j-conf': [Math.round(partie.confiance), String(Math.round(partie.confiance))],
+            'j-caisse': [partie.caisse, `${partie.caisse.toLocaleString('fr-FR')} €`],
+            'j-opi': [Math.round(partie.opinion), String(Math.round(partie.opinion))],
+            'j-rap': [partie.rapport, `${partie.rapport} %`]
+        };
+        for (const [id, [n, texte]] of Object.entries(valeurs)) {
+            const avant = this.precedent[id];
+            if (avant === n) continue;
+            const e = $(id);
+            e.textContent = texte;
+            if (avant !== undefined) {
+                const boite = e.parentElement;
+                boite.classList.remove('monte', 'baisse');
+                void boite.offsetWidth; // relance l'animation
+                boite.classList.add(n > avant ? 'monte' : 'baisse');
+            }
+            this.precedent[id] = n;
+        }
+        $('t-conf').style.width = `${partie.confiance}%`;
+        $('t-opi').style.width = `${partie.opinion}%`;
+        $('t-rap').style.width = `${partie.rapport}%`;
+    }
+
+    objectifs(partie, niveau, heure) {
+        const liste = partie.objectifs();
+        const cle = JSON.stringify([partie.niveau, partie.jour, liste]);
+        if (cle === this.cleObjectifs) return;
+        this.cleObjectifs = cle;
+        $('niveau-titre').textContent = `${partie.niveau}. ${niveau.titre}`;
+        $('niveau-heure').textContent = `J${partie.jour} · ${heure}`;
+        $('liste-objectifs').replaceChildren(...liste.map((o) => el('li', o.fait ? 'fait' : '', o.texte)));
+    }
+
+    message(texte, ton = 'info') {
+        const m = el('div', `message ${ton}`, texte);
+        $('messages').append(m);
+        while ($('messages').children.length > 3) $('messages').firstChild.remove();
+        setTimeout(() => m.remove(), 4200);
+    }
+
+    // Affiche une fiche ; la suite éventuelle s'enchaîne dans la même fenêtre
+    ouvrir(fiche, apres = null) {
+        if (!fiche) return;
+        if (this.fiche) { this.file.push([fiche, apres]); return; }
+        this.fermerPanneau();
+        this.fiche = fiche;
+        this.apresFermeture = apres;
+        this.afficher();
+    }
+
+    fermer() {
+        const apres = this.apresFermeture;
+        this.fiche = null;
+        this.apresFermeture = null;
+        $('fenetre').hidden = true;
+        if (apres) apres();
+        if (!this.fiche && this.file.length) this.ouvrir(...this.file.shift());
+    }
+
+    choisir(ids) {
+        const f = this.fiche;
+        if (!f) return;
+        const suite = f.suite ? f.suite(ids) : null;
+        if (suite) { this.fiche = suite; this.afficher(); this.surChoix?.(); }
+        else { this.fermer(); this.surChoix?.(); }
+    }
+
+    afficher() {
+        const f = this.fiche;
+        const voile = $('fenetre');
+        voile.hidden = false;
+        voile.classList.toggle('centre', ['niveau', 'nego', 'fin'].includes(f.genre) || !!f.multiple);
+        $('f-genre').textContent = GENRES[f.genre] || '';
+        $('f-titre').textContent = f.titre;
+        $('f-texte').textContent = f.texte || '';
+        $('f-sous').textContent = f.sousTexte || '';
+
+        const lignes = $('f-lignes');
+        lignes.hidden = !f.lignes;
+        lignes.replaceChildren();
+        for (const l of f.lignes || []) lignes.append(el('dt', null, l.nom), el('dd', null, l.texte));
+
+        const vote = $('f-vote');
+        vote.hidden = !f.vote;
+        vote.replaceChildren();
+        if (f.vote) {
+            const urne = el('div', 'urne');
+            const parts = [['pour', 'Pour', f.vote.pour], ['contre', 'Contre', f.vote.contre], ['abst', 'Abst.', f.vote.abstention]];
+            const barres = parts.map(([c, nom, n]) => { const s = el('span', c, `${nom} ${n}`); s.style.flexGrow = '1'; urne.append(s); return [s, n]; });
+            vote.append(urne, el('p', 'resultat', f.vote.adopte ? '✔ Adopté par l’assemblée' : '✘ Rejeté par l’assemblée'));
+            requestAnimationFrame(() => requestAnimationFrame(() => barres.forEach(([s, n]) => { s.style.flexGrow = String(Math.max(0.001, n)); })));
+        }
+
+        const zone = $('f-choix');
+        zone.replaceChildren();
+        const selection = new Set();
+        let valider = null;
+        f.choix.forEach((c, i) => {
+            const b = el('button');
+            b.type = 'button';
+            b.dataset.id = c.id;
+            const corps = el('span');
+            corps.append(document.createTextNode(c.label));
+            if (c.bloque || c.detail) corps.append(el('small', null, c.bloque || c.detail));
+            b.append(el('span', 'num', String(i + 1)), corps);
+            b.disabled = !!c.bloque;
+            if (f.multiple) {
+                b.setAttribute('aria-pressed', 'false');
+                b.addEventListener('click', () => {
+                    if (selection.has(c.id)) selection.delete(c.id);
+                    else if (selection.size < f.multiple.max) selection.add(c.id);
+                    b.setAttribute('aria-pressed', selection.has(c.id));
+                    valider.disabled = selection.size < f.multiple.min;
+                    valider.textContent = `Soumettre à l’AG (${selection.size}/${f.multiple.max})`;
+                });
+            } else {
+                b.addEventListener('click', () => this.choisir([c.id]));
+            }
+            zone.append(b);
+        });
+        if (f.multiple) {
+            valider = el('button', 'valider', `Soumettre à l’AG (0/${f.multiple.max})`);
+            valider.type = 'button';
+            valider.disabled = true;
+            valider.addEventListener('click', () => this.choisir([...selection]));
+            zone.append(valider);
+        }
+        $('fenetre').firstElementChild.scrollTop = 0;
+        zone.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+    }
+
+    // Touches 1 à 9 pour choisir, Échap pour les choix sans conséquence
+    touche(e) {
+        if (!this.fiche) return false;
+        const boutons = [...$('f-choix').querySelectorAll('button')];
+        const n = parseInt(e.key, 10) || (e.code.startsWith('Digit') ? parseInt(e.code.slice(5), 10) : 0);
+        if (n >= 1 && n <= boutons.length) { boutons[n - 1].click(); return true; }
+        if (e.key === 'Escape') {
+            const neutre = boutons.find((b) => ['ok', 'non', 'partir', 'attendre'].includes(b.dataset.id));
+            neutre?.click();
+            return true;
+        }
+        return false;
+    }
+
+    // ---------- Flèche vers l'objectif ----------
+    fleche(info) {
+        const f = $('fleche');
+        f.hidden = !info;
+        if (!info) return;
+        f.querySelector('.pointe').style.transform = `rotate(${info.angle}rad)`;
+        const texte = `${info.nom} · ${Math.round(info.distance)} m`;
+        const t = f.querySelector('.texte');
+        if (t.textContent !== texte) t.textContent = texte;
+    }
+
+    agir(texte) {
+        const b = $('b-agir');
+        b.hidden = !texte;
+        if (texte && b.dataset.texte !== texte) { b.dataset.texte = texte; b.textContent = texte; }
+    }
+}

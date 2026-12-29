@@ -13,13 +13,17 @@ const PLAFOND_EXTERNE = 430;
 
 export function hasard(graine) {
     let a = graine >>> 0;
-    return function () {
+    const tirage = function () {
         a = (a + 0x6D2B79F5) >>> 0;
         let t = a;
         t = Math.imul(t ^ (t >>> 15), t | 1);
         t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    // Pour reprendre une partie sauvegardée là où le hasard en était
+    tirage.lire = () => a;
+    tirage.poser = (v) => { a = v >>> 0; };
+    return tirage;
 }
 
 const borne = (v, min = 0, max = 100) => Math.max(min, Math.min(max, v));
@@ -82,6 +86,31 @@ export class Partie {
             rejoint: false,
             attente: 0
         }));
+    }
+
+    // ---------- Sauvegarde ----------
+
+    exporter() {
+        const { rng, personnes, evenementsVus, competences, annonces, effets, ...reste } = this;
+        return {
+            ...reste,
+            hasard: rng.lire(),
+            vus: [...evenementsVus],
+            acquis: [...competences],
+            // Les textes des collègues ne sont pas gardés : seulement où on en est avec chacun
+            gens: personnes.map(({ id, lien, ecoute, explique, aide, rejoint, attente, brusque }) => ({ id, lien, ecoute, explique, aide, rejoint, attente, brusque }))
+        };
+    }
+
+    static restaurer(donnees) {
+        const { hasard: etatHasard, vus, acquis, gens, ...reste } = structuredClone(donnees);
+        const p = new Partie(reste.graine);
+        Object.assign(p, reste);
+        p.rng.poser(etatHasard);
+        p.evenementsVus = new Set(vus);
+        p.competences = new Set(acquis);
+        for (const g of gens) Object.assign(p.personne(g.id) || {}, g);
+        return p;
     }
 
     tirer(liste) { return liste[Math.floor(this.rng() * liste.length)]; }

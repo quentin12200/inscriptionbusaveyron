@@ -626,7 +626,7 @@ function demarrer() {
             return;
         }
         etat.repere = null;
-        const enReunion = ['syndicat', 'ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
+        const enReunion = ['syndicat', 'assemblee', 'ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
         if (enReunion) { foule.rassembler(foule.joueur.x, foule.joueur.z); etat.rassemble = true; }
         ui.ouvrir(partie.action(id), () => { if (etat.rassemble) { foule.defiler(); etat.rassemble = false; } });
     }

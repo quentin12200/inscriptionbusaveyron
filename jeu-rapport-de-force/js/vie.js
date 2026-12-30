@@ -1,7 +1,7 @@
 // La vie syndicale : relais de terrain, syndicat, tournée sécurité, information,
 // liens avec les autres syndicats et nouveau cycle. Ces méthodes complètent la classe Partie.
 
-import { ZONES, zoneDe, EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES, PRENOMS } from './donnees.js';
+import { ZONES, zoneDe, EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES, PRENOMS, PROPOSITIONS } from './donnees.js';
 
 export const SEUIL_SYNDICAT = 20;
 const ADHERENTS_RELAIS = 10;
@@ -153,26 +153,195 @@ export const VIE = {
     },
 
     // ---------- Le syndicat CGT Korvane ----------
+    // Qui peut porter quoi : les syndiqué·es connu·es d'abord, puis les autres par leur prénom
+    camarades(nombre, zone = null) {
+        const connus = this.personnes.filter((p) => p.adherent && (!zone || zoneDe(p) === zone)).map((p) => p.nom);
+        const depart = zone ? 3 * ZONES.findIndex((z) => z.id === zone) : 0;
+        const autres = PRENOMS.map((_, i) => PRENOMS[(depart + i) % PRENOMS.length]);
+        return [...new Set([...connus, ...autres])].slice(0, nombre);
+    },
+
     a_syndicat() {
+        this.syndicatPropose = true;
         return {
             genre: 'action',
-            titre: 'Créer le syndicat CGT Korvane',
-            texte: `Vous êtes ${this.adherents} syndiqué·es : de quoi faire vivre un syndicat. Korvane fabrique des pompes : il s’affilie à la fédération des travailleurs de la métallurgie (FTM-CGT), et rejoint l’union locale et l’union départementale.`,
-            sousTexte: 'La fédération réunit les syndicats d’une même branche professionnelle. La section devient un syndicat : la base de la CGT.',
+            titre: `${this.adherents} syndiqué·es : et si on créait notre syndicat ?`,
+            texte: 'La demande vient de la salle : une section, c’est un début. Un syndicat a ses statuts, son bureau, sa trésorerie, et il peut agir en justice. C’est aux syndiqué·es d’en décider.',
+            sousTexte: 'Le syndicat est l’organisation de base de la CGT. Ses membres sont auteurs, acteurs et décideurs de son activité.',
             choix: [
-                { id: 'ag', label: 'Réunir les syndiqué·es : voter les statuts, élire un bureau et un·e trésorier·e' },
-                { id: 'non', label: 'Plus tard' }
+                { id: 'consulter', label: 'Voir avec l’union départementale et la fédération, et écrire les statuts à plusieurs' },
+                { id: 'seul', label: 'Écrire les statuts seul ce soir, pour aller plus vite' },
+                { id: 'non', label: 'Pas encore' }
             ],
             suite: ([c]) => {
-                if (c !== 'ag') return null;
+                if (c === 'consulter') return this.assembleeConstitutive();
+                if (c !== 'seul') return null;
+                this.changer({ confiance: -3 });
+                return {
+                    genre: 'action', titre: 'Les syndiqué·es ne s’y retrouvent pas',
+                    texte: '« Des statuts écrits sans nous ? Ce serait le syndicat de Rémi, pas le nôtre. »',
+                    choix: [{ id: 'consulter', label: 'Reprendre à plusieurs, avec l’union départementale et la fédération' }, { id: 'non', label: 'Laisser pour l’instant' }],
+                    suite: ([d]) => d === 'consulter' ? this.assembleeConstitutive() : null
+                };
+            }
+        };
+    },
+
+    assembleeConstitutive() {
+        return {
+            genre: 'action',
+            titre: 'L’assemblée constitutive',
+            texte: 'L’union départementale confirme qu’aucun syndicat CGT n’existe chez Korvane. Le projet de statuts prévoit l’affiliation à la fédération de la métallurgie (FTM-CGT), à l’union locale et à l’union départementale.',
+            choix: [
+                { id: 'ag', label: 'Débattre des statuts, les amender, puis voter' },
+                { id: 'lire', label: 'Les lire d’une traite et demander d’approuver' }
+            ],
+            suite: ([c]) => {
+                const vote = this.voter(c === 'ag' ? 0.93 : 0.45);
+                if (!vote.adopte) {
+                    return {
+                        genre: 'action', titre: 'L’assemblée dit non', vote,
+                        texte: 'On n’adopte pas ce qu’on n’a pas pu discuter.',
+                        choix: [{ id: 'ag', label: 'Ouvrir le débat et revoter' }],
+                        suite: () => this.electionBureau(this.voter(0.95))
+                    };
+                }
+                return this.electionBureau(vote);
+            }
+        };
+    },
+
+    electionBureau(vote) {
+        return {
+            genre: 'action',
+            titre: 'Les statuts sont adoptés',
+            vote,
+            texte: 'Il faut maintenant au moins un·e secrétaire général·e et un·e responsable de la politique financière.',
+            choix: [
+                { id: 'candidats', label: 'Appeler les candidatures, puis faire voter' },
+                { id: 'designer', label: 'Désigner toi-même deux personnes de confiance' }
+            ],
+            suite: ([c]) => {
+                if (c === 'designer') this.changer({ confiance: -5 });
+                const volontaires = this.melanger(['Rémi', ...this.camarades(5)]);
+                this.bureau = { sg: volontaires[0], tresorier: volontaires[1] };
                 this.faits.syndicat = true;
                 this.competences.add('syndicat');
+                this.prochaineAssemblee = 25;
+                this.prochaineSection = 50;
                 this.jour += 2;
                 this.changer({ confiance: 6, opinion: 2 });
                 this.effets.push({ type: 'adhesion' });
                 return this.info('Le syndicat CGT Korvane est né',
-                    'L’assemblée constitutive a voté les statuts et élu le bureau. Les statuts et les noms des responsables sont déposés à la mairie de Valmerande.\n\nAffiliation : FTM-CGT, union locale, union départementale.',
-                    'Code du travail, articles L2131-3 et R2131-1. Collectes plus fortes et plus de poids dans le rapport de force.');
+                    `Secrétaire général·e : ${this.bureau.sg}. Politique financière : ${this.bureau.tresorier}.\n\nLe procès-verbal, les statuts et la liste du bureau sont déposés à la mairie de Valmerande. L’union départementale et la fédération valident l’affiliation.`,
+                    `${c === 'designer' ? 'Des voix regrettent de n’avoir pas pu choisir. ' : ''}Code du travail, articles L2131-3 et R2131-1. La suite appartient aux syndiqué·es : assemblées, puis sections par service.`);
+            }
+        };
+    },
+
+    // ---------- Les sections par service ----------
+    seuilSection(z) { return z.effectif < 30 ? 3 : 8; },
+    sectionPossible(z) {
+        return !!this.faits.syndicat && this.adherents >= 30 && !this.sections[z.id] && this.nombreZone(z.id) >= this.seuilSection(z);
+    },
+    sectionAProposer() { return ZONES.find((z) => !this.sectionsProposees[z.id] && this.sectionPossible(z)) || null; },
+
+    a_section_service(id) {
+        const z = ZONES.find((x) => x.id === id);
+        this.sectionsProposees[id] = true;
+        this.prochaineSection = 75;
+        const creer = () => {
+            const [anime] = this.melanger(this.camarades(3, id));
+            const vote = this.voter(0.92);
+            this.sections[id] = anime;
+            this.infos = 100;
+            this.changer({ confiance: 4 });
+            return {
+                genre: 'action', titre: `Section ${z.nom}`, vote,
+                texte: `La section est créée. ${anime} l’anime, avec celles et ceux qui veulent s’y mettre. Elle reste rattachée au syndicat CGT Korvane.`,
+                choix: [{ id: 'ok', label: 'Continuer' }]
+            };
+        };
+        return {
+            genre: 'action',
+            titre: `${z.nom} : « On veut notre section »`,
+            texte: `${this.nombreZone(id)} syndiqué·es du service le demandent. Une section regroupe les syndiqué·es d’un service, au plus près du travail.`,
+            choix: [
+                { id: 'ag', label: 'Les réunir : elles et ils décident, et choisissent qui anime' },
+                { id: 'nommer', label: 'Le bureau nomme un responsable' },
+                { id: 'non', label: 'Pas encore' }
+            ],
+            suite: ([c]) => {
+                if (c === 'ag') return creer();
+                if (c !== 'nommer') return null;
+                this.changer({ confiance: -3 });
+                return {
+                    genre: 'action', titre: 'La proposition tombe à plat',
+                    texte: '« Personne ne nous a demandé notre avis. »',
+                    choix: [{ id: 'ag', label: 'Réunir le service et le laisser décider' }, { id: 'non', label: 'Laisser pour l’instant' }],
+                    suite: ([d]) => d === 'ag' ? creer() : null
+                };
+            }
+        };
+    },
+
+    // ---------- L'assemblée des syndiqué·es : proposer, décider, faire ----------
+    a_assemblee() {
+        this.prochaineAssemblee = 200;
+        this.delais.assemblee = 90;
+        let libres = PROPOSITIONS.filter((p) => !this.decisions.some((d) => d.id === p.id));
+        if (libres.length < 3) libres = PROPOSITIONS;
+        const idees = this.melanger([...libres]).slice(0, 3).map((p) => ({ ...p, auteur: this.melanger(this.camarades(3, p.zone))[0] }));
+        return {
+            genre: 'action',
+            titre: 'Assemblée des syndiqué·es',
+            texte: 'Des camarades sont venus avec des propositions.',
+            lignes: idees.map((p) => ({ nom: `${p.auteur} (${ZONES.find((z) => z.id === p.zone).court})`, texte: `${p.titre}. ${p.pitch}` })),
+            choix: [
+                { id: 'debat', label: 'Chacun·e présente la sienne, on débat, puis on vote' },
+                { id: 'annoncer', label: 'Annoncer ce que le bureau a déjà choisi' }
+            ],
+            suite: ([c]) => {
+                if (c !== 'debat') {
+                    this.changer({ confiance: -6 });
+                    return this.info('La salle se vide', '« Pourquoi venir, si tout est déjà décidé ? »', 'Les syndiqué·es sont les décideurs. Le bureau prépare et met en œuvre.');
+                }
+                // Ce n'est pas Rémi qui choisit : l'assemblée tranche
+                const choisie = idees[Math.floor(this.rng() * idees.length)];
+                return this.miseEnOeuvre(choisie, this.voter(0.9));
+            }
+        };
+    },
+
+    miseEnOeuvre(p, vote) {
+        const faire = () => {
+            this.decisions.push({ id: p.id, titre: p.titre, qui: p.auteur });
+            const { interne, ...effet } = p.effet;
+            this.changer(effet);
+            if (interne) this.changer({ interne });
+            if (p.infos) this.infos = 100;
+            if (p.forme && this.aFormer('decouvrir') > 0) this.formes.decouvrir++;
+            this.jour += 1;
+            return this.info('C’est fait, ensemble', p.fait, p.cartes ? this.cartes(p.cartes).trim() : '');
+        };
+        return {
+            genre: 'action',
+            titre: `Adopté : ${p.titre}`,
+            vote,
+            texte: 'La décision est prise. Qui s’en charge ?',
+            choix: [
+                { id: 'volontaires', label: `${p.auteur}, avec des volontaires, et un point à la prochaine assemblée` },
+                { id: 'remi', label: '« Laissez, je m’en occupe. »' }
+            ],
+            suite: ([c]) => {
+                if (c === 'volontaires') return faire();
+                this.changer({ confiance: -3 });
+                return {
+                    genre: 'action', titre: 'Tu ne peux pas tout porter',
+                    texte: `Une semaine passe, rien n’a avancé. ${p.auteur} : « C’était notre idée. Laisse-nous faire. »`,
+                    choix: [{ id: 'volontaires', label: 'Leur passer la main' }],
+                    suite: faire
+                };
             }
         };
     },
@@ -353,7 +522,10 @@ export const VIE = {
         const tenir = (qui) => { mandats[qui] = (mandats[qui] || 0) + 1; return qui; };
         const roles = f.syndicat ? ['Secrétaire général·e', 'Trésorier·e', 'À l’organisation', 'À la formation', 'À la communication']
             : (f.section ? ['Secrétaire de section', 'Trésorier·e'] : []);
-        for (const role of roles) lignes.push({ nom: role, texte: tenir(equipe[rang++ % equipe.length]) });
+        const elusBureau = f.syndicat && this.bureau ? [this.bureau.sg, this.bureau.tresorier] : [];
+        for (const [i, role] of roles.entries()) lignes.push({ nom: role, texte: tenir(elusBureau[i] || equipe[rang++ % equipe.length]) });
+        for (const z of ZONES) if (this.sections[z.id]) lignes.push({ nom: `Section ${z.court}`, texte: `${tenir(this.sections[z.id])} · ${this.nombreZone(z.id)} syndiqué·es` });
+        if (this.decisions.length) lignes.push({ nom: 'Décidé en assemblée', texte: this.decisions.map((d) => `${d.titre} (${d.qui})`).join(' ; ') });
         if (f.elus) {
             // Des personnes pas encore chargées d’autre chose dès qu’il y en a assez
             const elus = equipe.length >= f.elus
@@ -510,7 +682,7 @@ export const VIE = {
 
     fichePlan() {
         this.repartir();
-        const zones = ZONES.map((z) => ({ ...z, n: this.nombreZone(z.id), attente: Math.ceil(this.delais['zone_' + z.id] || 0) }))
+        const zones = ZONES.map((z) => ({ ...z, n: this.nombreZone(z.id), section: !!this.sections[z.id], attente: Math.ceil(this.delais['zone_' + z.id] || 0) }))
             .sort((a, b) => a.n / a.effectif - b.n / b.effectif);
         const vides = zones.filter((z) => !z.n);
         return {
@@ -519,12 +691,13 @@ export const VIE = {
             texte: vides.length ? `Aucune carte : ${vides.map((z) => z.nom).join(', ')}.` : 'Il y a des syndiqué·es dans tous les services.',
             sousTexte: this.faits.section ? 'Touche un service pour le viser, puis va à la rencontre des collègues.' : 'On pourra viser un service avec la section syndicale.',
             zones,
-            choix: zones.map((z) => ({
+            choix: zones.filter((z) => this.sectionPossible(z)).map((z) => ({ id: `s-${z.id}`, label: `★ Créer la section ${z.court}` })).concat(zones.map((z) => ({
                 id: z.id,
                 label: `${z.nom} · ${z.n} syndiqué·es sur ${z.effectif}`,
                 bloque: !this.faits.section ? 'Avec la section syndicale' : (z.attente ? `Déjà rencontré : à nouveau dans ${z.attente} s` : null)
-            })).concat({ id: 'ok', label: 'Fermer le plan' }),
+            }))).concat({ id: 'ok', label: 'Fermer le plan' }),
             suite: ([id]) => {
+                if (id.startsWith('s-')) return this.a_section_service(id.slice(2));
                 const z = ZONES.find((x) => x.id === id);
                 if (z) {
                     this.zoneVisee = id;

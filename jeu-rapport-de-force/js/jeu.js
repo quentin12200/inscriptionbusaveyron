@@ -106,6 +106,13 @@ export class Partie {
         this.justifie = false;       // la direction a entendu nos raisons, pour cette année
         this.zones = {};             // cartes sans visage, par service
         this.zoneVisee = null;
+        this.sections = {};          // services qui ont leur section, et qui l’anime
+        this.sectionsProposees = {};
+        this.decisions = [];         // ce que les assemblées ont adopté
+        this.bureau = null;
+        this.syndicatPropose = false;
+        this.prochaineAssemblee = 25;
+        this.prochaineSection = 50;
         this.incident = null;        // un chef s’en prend à quelqu’un
         this.prochainIncident = 45;
         this.prochaineReunion = 80;  // le chef réunit les salarié·es
@@ -213,6 +220,7 @@ export class Partie {
         r += f.blocage ? 3 : 0;
         r += f.reconductible ? 3 : 0;
         r += f.syndicat ? 2 : 0;
+        r += 0.25 * Object.keys(this.sections).length;
         r += f.cssct ? 2 : 0;
         r += f.compte ? 2 : 0;
         r += (f.heuresElus ? 2 : 0) + (f.heuresCamarade ? 2 : 0);
@@ -264,10 +272,6 @@ export class Partie {
     // Plus la section grandit, plus elle sait faire de choses
     debloquer() {
         if (!this.faits.section) return [];
-        if (this.adherents >= SEUIL_SYNDICAT && !this.faits.syndicat && !this.annonceSyndicat) {
-            this.annonceSyndicat = true;
-            this.annoncer(`Vous êtes ${this.adherents} : vous pouvez créer le syndicat CGT Korvane (menu Actions).`, 'bien');
-        }
         if (this.majorite && this.faits.elus && !this.annonceMajorite) {
             this.annonceMajorite = true;
             this.annoncer('Plus d’un·e salarié·e sur deux a sa carte : vous pouvez négocier au-delà de la loi (menu Actions).', 'bien');
@@ -595,6 +599,7 @@ export class Partie {
             a('suivi', 'Faire appliquer l’accord', 2, 'Vérifier que ce qui a été signé l’année passée se voit vraiment.',
                 null, null, this.annee < 2 || !!f.suivi || !this.acquisNego.length),
             a('bloc', '✊ Faire bloc', 2, 'Un chef s’en prend à un·e collègue : tout le monde sur place.', null, null, !this.incident || this.incident.bloc),
+            a('assemblee', 'Assemblée des syndiqué·es', 2, 'Elles et ils proposent, décident et font.', !f.syndicat ? 'Crée d’abord le syndicat' : null),
             a('cahier', 'Cahier revendicatif', 2, 'Choisir les revendications, puis les faire voter en AG.', !f.section ? 'Crée d’abord la section' : (f.cahier ? 'Déjà adopté' : null)),
             a('elections', 'Élections du CSE', 2, `Plus il y a de syndiqué·es pour faire campagne, plus la liste fait de voix. Aujourd’hui : ${this.adherents}.`, !f.cahier ? 'Adopte d’abord le cahier revendicatif' : (f.elus ? 'Élections passées' : null)),
             a('ag', 'Assemblée générale', 2, 'Faire le point, débattre, décider ensemble.', !f.section ? 'Crée d’abord la section' : null),
@@ -1221,7 +1226,7 @@ export class Partie {
     }
 
     conclure(offre, vote) {
-        const type = offre.score >= 82 ? 'victoire' : offre.score >= 25 ? 'compromis' : 'essoufflement';
+        const type = offre.score >= 84 ? 'victoire' : offre.score >= 25 ? 'compromis' : 'essoufflement';
         this.finir(type, offre.lignes, offre.score);
         return {
             titre: 'L’AG vote la signature',
@@ -1293,7 +1298,8 @@ export class Partie {
                 o('Voter et réussir un débrayage', f.debrayage),
                 o('Tenir un piquet de grève', f.piquet),
                 n('Remplir la caisse de grève (€)', this.caisse, 1500),
-                n('Renforcer la section (syndiqué·es)', this.adherents, 40),
+                o('Créer le syndicat, en assemblée des syndiqué·es', f.syndicat),
+                n('Renforcer la CGT (syndiqué·es)', this.adherents, 40),
                 mobiliser('Mobiliser dans tous les services', OBJECTIF_SERVICES)
             ];
             case 4: return [
@@ -1343,6 +1349,10 @@ export class Partie {
         this.horloge += dt;
         for (const k of Object.keys(this.delais)) this.delais[k] = Math.max(0, this.delais[k] - dt);
         this.repartir();
+        if (this.faits.syndicat) {
+            this.prochaineAssemblee -= dt;
+            this.prochaineSection -= dt;
+        }
         for (const p of this.personnes) if (p.attente > 0) p.attente -= dt;
         if (this.session && (this.session.reste -= dt) <= 0) this.retourDeFormation();
         this.prochainEvenement -= dt;
@@ -1383,13 +1393,20 @@ export class Partie {
     }
 
     evenementPret() {
-        return !this.fin && this.niveau >= 2 && (!!this.departsEnAttente || this.prochainEvenement <= 0 || this.prochaineReunion <= 0 || (!this.incident && this.prochainIncident <= 0));
+        return !this.fin && this.niveau >= 2 && (!!this.departsEnAttente || this.syndicatDemande() || this.assembleePrete() || (this.prochaineSection <= 0 && !!this.sectionAProposer()) || this.prochainEvenement <= 0 || this.prochaineReunion <= 0 || (!this.incident && this.prochainIncident <= 0));
     }
+
+    // Les syndiqué·es demandent d’eux-mêmes le syndicat, puis tiennent leurs assemblées
+    syndicatDemande() { return !!this.faits.section && !this.faits.syndicat && !this.syndicatPropose && this.adherents >= SEUIL_SYNDICAT; }
+    assembleePrete() { return !!this.faits.syndicat && this.prochaineAssemblee <= 0; }
 
     evenement(forcer = null) {
         if (!forcer && this.departsEnAttente) return this.ficheDeparts();
         if (!forcer && this.prochaineReunion <= 0) return this.reunionChef();
         if (!forcer && !this.incident && this.prochainIncident <= 0) return this.alerteChef();
+        if (!forcer && this.syndicatDemande()) return this.a_syndicat();
+        if (!forcer && this.assembleePrete()) return this.a_assemblee();
+        if (!forcer && this.prochaineSection <= 0 && this.sectionAProposer()) return this.a_section_service(this.sectionAProposer().id);
         this.prochainEvenement = 65 + this.rng() * 35;
         const f = this.faits;
         const possibles = Object.entries(this.evenements()).filter(([id, e]) =>

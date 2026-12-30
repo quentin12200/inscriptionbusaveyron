@@ -32,7 +32,7 @@ function dessinerPlan(zones, choisir) {
             stroke: z.n ? '#ff8a90' : '#ffd23f',
             ...(z.n ? {} : { 'stroke-dasharray': '5 4' })
         }));
-        g.append(creer('text', { x: x + l / 2, y: y + h / 2 - 2 }, z.court));
+        g.append(creer('text', { x: x + l / 2, y: y + h / 2 - 2 }, z.section ? `★ ${z.court}` : z.court));
         g.append(creer('text', { x: x + l / 2, y: y + h / 2 + 12, class: 'compte' }, `${z.n} / ${z.effectif}`));
         g.addEventListener('click', () => choisir(z.id));
         svg.append(g);
@@ -111,12 +111,14 @@ export class Interface {
     objectifs(partie, niveau, heure) {
         const liste = partie.objectifs();
         const part = Math.round(100 * partie.adherents / EFFECTIF);
-        const cle = JSON.stringify([partie.niveau, partie.jour, liste, part, partie.infos, partie.annee, partie.faits.section, partie.composition, partie.retraites]);
+        const cle = JSON.stringify([partie.niveau, partie.jour, liste, part, partie.infos, partie.annee, partie.faits.section, partie.composition, partie.retraites, partie.faits.syndicat, Object.keys(partie.sections).length]);
         if (cle === this.cleObjectifs) return;
         this.cleObjectifs = cle;
         $('niveau-titre').textContent = `${partie.niveau}. ${niveau.titre}`;
         $('niveau-heure').textContent = `${partie.annee > 1 ? `An ${partie.annee} · ` : ''}J${partie.jour} · ${heure}`;
-        $('effectif').textContent = `${EFFECTIF} salarié·es · ${part} % syndiqué·es${partie.faits.section ? ` · ${partie.infos} % informé·es` : ''}${partie.retraites ? ` · ${partie.retraites} à la retraite` : ''}${partie.externe ? `\nMobilisé·es : ${partie.composition}` : ''}`;
+        const nbSections = Object.keys(partie.sections).length;
+        const organisation = partie.faits.syndicat ? `★ Syndicat CGT Korvane${nbSections ? ` · ${nbSections} section${nbSections > 1 ? 's' : ''}` : ''}\n` : (partie.faits.section ? 'Section CGT\n' : '');
+        $('effectif').textContent = `${organisation}${EFFECTIF} salarié·es · ${part} % syndiqué·es${partie.faits.section ? ` · ${partie.infos} % informé·es` : ''}${partie.retraites ? ` · ${partie.retraites} à la retraite` : ''}${partie.externe ? `\nMobilisé·es : ${partie.composition}` : ''}`;
         $('liste-objectifs').replaceChildren(...liste.map((o) => el('li', o.fait ? 'fait' : '', o.texte)));
     }
 

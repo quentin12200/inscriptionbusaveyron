@@ -259,6 +259,7 @@ function demarrer() {
         rendu.flou = reglages.flou;
         rendu.halo = reglages.halo;
         soleil.castShadow = reglages.ombres;
+        foule.detailler(reglages.persos);
         pluie.objet.visible = reglages.pluie;
         fumee.m.visible = tracts.m.visible = confettis.m.visible = reglages.particules;
         redimensionner();
@@ -1325,6 +1326,7 @@ function demarrer() {
             if (etat.manif) foule.accorder(voulu);
             else foule.venir(voulu, ZONES);
         }
+        foule.chasubler(cartes, Math.max(0, partie.adherents - 1 - partie.invites.length - cartes.size));
         foule.avancer(dt, etat.vitesse);
         majAmbiance(dt, false);
         majCamera(dt);
@@ -1384,7 +1386,9 @@ function demarrer() {
                     mesure.lent = 0;
                     if (reglages.fine) { reglages.fine = false; ui.message('Image allégée pour rester fluide (voir Réglages).'); }
                     else if (reglages.ombres) { reglages.ombres = false; ui.message('Ombres coupées pour rester fluide (voir Réglages).'); }
-                    else refletsAlleges = true;
+                    else if (!refletsAlleges) refletsAlleges = true;
+                    // Une seule fois : si on les recoche, ils restent
+                    else if (reglages.persos && !mesure.persosCoupes) { mesure.persosCoupes = true; reglages.persos = false; ui.message('Personnages simplifiés pour rester fluide (voir Réglages).'); }
                     for (const c of document.querySelectorAll('[data-effet]')) c.checked = reglages[c.dataset.effet];
                     appliquerReglages();
                 }
@@ -1398,23 +1402,42 @@ function demarrer() {
 }
 
 // Le point de vue est choisi sur l’accueil et gardé dans l’adresse
-const vueUL = new URLSearchParams(location.search).get('vue') === 'ul';
-if (vueUL) {
-    document.body.classList.add('vue-ul');
-    for (const bloc of document.querySelectorAll('[data-vue]')) bloc.hidden = bloc.dataset.vue !== 'ul';
+const demandee = new URLSearchParams(location.search).get('vue');
+const vue = demandee === 'ul' || demandee === 'ud' ? demandee : null;
+if (vue) {
+    document.body.classList.add(`vue-${vue}`);
+    for (const bloc of document.querySelectorAll('[data-vue]')) bloc.hidden = bloc.dataset.vue !== vue;
     $('vue-korvane').removeAttribute('aria-current');
-    $('vue-ul').setAttribute('aria-current', 'page');
+    $(`vue-${vue}`).setAttribute('aria-current', 'page');
     $('barre-ul').hidden = false;
     $('barre-korvane').hidden = true;
     for (const id of ['b-syndicat', 'b-plan']) $(id).hidden = true;
-    $('b-actions').innerHTML = '📋 La semaine <kbd>R</kbd>';
+    $('b-actions').innerHTML = `📋 ${vue === 'ud' ? 'Le mois' : 'La semaine'} <kbd>R</kbd>`;
     $('chargement').textContent = 'Ouverture du local…';
+}
+
+// Les jauges du haut portent les mots du point de vue
+function nommerJauges({ hud, periode }) {
+    $('u-libres').parentElement.title = `Camarades libres ${periode.cette}`;
+    for (const [id, [long, court, titre]] of [['u-debout', hud.debout], ['u-bases', hud.bases]]) {
+        const jauge = $(id).parentElement;
+        jauge.title = titre;
+        const etiq = jauge.querySelector('.etiq'), debut = document.createElement('span');
+        debut.className = 'long';
+        debut.textContent = long;
+        etiq.replaceChildren(debut, court);
+    }
+    $('u-rap').parentElement.title = hud.rapport;
 }
 
 // Un court délai laisse s'afficher l'écran d'accueil avant la construction
 requestAnimationFrame(() => setTimeout(async () => {
     try {
-        if (vueUL) (await import('./ul-vue.js')).demarrerUL();
+        if (vue) {
+            const scenario = vue === 'ud' ? (await import('./ud-donnees.js')).SCENARIO_UD : (await import('./ul-donnees.js')).SCENARIO_UL;
+            nommerJauges(scenario);
+            (await import('./ul-vue.js')).demarrerUL(scenario);
+        }
         else demarrer();
     } catch (e) {
         console.error(e);

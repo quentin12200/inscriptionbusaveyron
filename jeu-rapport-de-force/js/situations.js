@@ -7,7 +7,7 @@ const CONVENTION = 'La convention collective ou un accord d’entreprise peut aj
 export const SITUATIONS = [
     // ---------- À Korvane ----------
     {
-        id: 'sit-reunion', lieu: 'korvane', qui: 'Élodie', de: 'Bureaux', titre: 'Des hurlements en réunion',
+        id: 'sit-reunion', lieu: 'korvane', qui: 'Manon', de: 'Bureaux', titre: 'Des hurlements en réunion',
         entend: '« Il m’a traitée d’incapable devant tout le service. »',
         ecouter: ['La laisser raconter, et demander qui était là', 'Lui dire que c’est un coup de colère, ça passera', 'Aller trouver le chef tout de suite'],
         frein: '« Ce sera ma parole contre la sienne. »',

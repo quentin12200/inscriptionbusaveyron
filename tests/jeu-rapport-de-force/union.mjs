@@ -1,5 +1,6 @@
 // Les règles de l'union locale : joue des années entières avec des façons de faire différentes.
 import { Union } from '../../jeu-rapport-de-force/js/ul.js';
+import { SCENARIO_UD } from '../../jeu-rapport-de-force/js/ud-donnees.js';
 
 let fautes = 0;
 const verifier = (vrai, quoi) => { console.log(`${vrai ? '✔' : '✘'} ${quoi}`); if (!vrai) fautes++; };
@@ -90,5 +91,35 @@ verifier(Union.restaurer(JSON.parse(JSON.stringify(s.exporter()))).rapport === s
 const semaines = new Set();
 for (const a = new Union(); !a.fini; a.clore()) for (const d of a.demandes()) if (d.id.startsWith('sit-')) semaines.add(d.id);
 verifier(semaines.size === 5, 'les cinq situations de permanence passent dans l’année');
+
+// ---------- L’union départementale : les mêmes règles, un autre territoire ----------
+console.log('  Union départementale');
+const ud = () => new Union(SCENARIO_UD);
+const bilansUD = Object.fromEntries(Object.keys(STRATEGIES).map((s) => [s, jouer(s, ud())]));
+// Ici, « implanter » commence par les manques du département
+const vers = ud();
+while (!vers.fini) {
+    const ouManque = (d) => (SCENARIO_UD.demandes.find((x) => x.id === d.id).entreprise ? 1 : 0);
+    for (const d of vers.demandes().sort((a, b) => ouManque(b) - ouManque(a))) if (!vers.decider(d.id, 'accompagner')) vers.decider(d.id, 'faire');
+    vers.clore();
+}
+bilansUD.implanter = vers;
+for (const [s, x] of Object.entries(bilansUD)) console.log(`  ${s.padEnd(12)} ${resume(x)}`);
+verifier(bilansUD.accompagner.rapport > bilansUD.faire.rapport && bilansUD.faire.rapport > bilansUD.laisser.rapport, 'UD : aider à faire renforce plus que faire à la place, qui renforce plus que laisser');
+verifier(bilansUD.accompagner.debout > bilansUD.faire.debout, 'UD : accompagner fait tenir debout plus d’unions locales');
+verifier(bilansUD.implanter.implantations >= 2 && bilansUD.faire.implantations === 0, 'UD : les manques se comblent en accompagnant');
+verifier(new Set(Object.values(bilansUD).map((x) => x.congres().titre)).size === 3, 'UD : les trois fins du congrès sont possibles');
+const tout = ud();
+let jamais = true;
+while (!tout.fini) {
+    if (tout.demandes().length * 2 <= tout.disponibles) jamais = false;
+    for (const d of tout.demandes()) if (!tout.decider(d.id, 'accompagner')) tout.decider(d.id, 'faire');
+    tout.clore();
+}
+verifier(jamais, 'UD : chaque mois, tout accompagner est impossible');
+const ids = SCENARIO_UD.demandes.map((d) => d.id);
+verifier(new Set(ids).size === ids.length && SCENARIO_UD.demandes.every((d) => (!d.syndicat || tout.syndicat(d.syndicat)) && (!d.entreprise || tout.entreprises.some((e) => e.id === d.entreprise))), 'UD : chaque demande désigne une union locale ou un manque qui existe');
+verifier(Union.restaurer(JSON.parse(JSON.stringify(bilansUD.hasard.exporter())), SCENARIO_UD).rapport === bilansUD.hasard.rapport, 'UD : une partie se reprend à l’identique');
+verifier(tout.fiche('congres-ud').sousTexte.includes('ce mois-ci') && /Mois 1|Unions locales/.test(JSON.stringify(ud().clore()) + tout.congres().lignes.map((l) => l.nom)), 'UD : les mots sont ceux du département');
 
 process.exit(fautes ? 1 : 0);

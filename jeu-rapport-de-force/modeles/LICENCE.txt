@@ -1,0 +1,4 @@
+Personnages : « Ultimate Modular Males » et « Ultimate Modular Women » de Quaternius (https://quaternius.com).
+Licence CC0 1.0 (domaine public) : https://creativecommons.org/publicdomain/zero/1.0/
+
+Fichiers préparés pour le jeu : un seul maillage en couleurs de sommets, cinq animations gardées, compression meshopt.

@@ -62,6 +62,19 @@ try {
     await passer();
     console.log('✔ la partie démarre');
 
+    // Sur une machine lente comme celle-ci, le jeu peut déjà les avoir coupés : on les redemande pour le contrôle
+    await page.waitForFunction(() => window.__jeu.foule.figures, null, { timeout: 120000 });
+    await page.evaluate(() => window.__jeu.foule.detailler(true));
+    await page.waitForFunction(() => window.__jeu.foule.joueur.figure, null, { timeout: 120000 });
+    const tenues = await page.evaluate(() => {
+        const f = window.__jeu.foule;
+        return { detailles: [...f.detailles].filter((a) => a.figure).length, remi: f.joueur.chasuble, chefs: f.agents.filter((a) => a.type === 'chef' && a.chasuble).length };
+    });
+    if (tenues.detailles < 5) throw new Error('les personnages détaillés manquent');
+    if (!tenues.remi || tenues.chefs) throw new Error('le chasuble CGT n’est pas sur les bonnes personnes');
+    await page.evaluate(() => window.__jeu.foule.detailler(false));
+    console.log('✔ les personnages détaillés arrivent, Rémi en chasuble CGT');
+
     const avant = await page.evaluate(() => window.__jeu.foule.joueur.z);
     await page.keyboard.down('ArrowUp'); await page.waitForTimeout(4000); await page.keyboard.up('ArrowUp');
     if (Math.abs(await page.evaluate(() => window.__jeu.foule.joueur.z) - avant) < 0.5) throw new Error('le personnage n’avance pas');
@@ -181,6 +194,34 @@ try {
     await page.tap('#b-continuer');
     await page.waitForTimeout(800);
     if (!await page.evaluate(() => window.__jeu.union.fini)) throw new Error('union locale : la reprise ne retrouve pas l’année');
+
+    // ---------- L'union départementale ----------
+    const enregistreUL = await page.evaluate(() => localStorage.getItem('rapport-de-force-ul'));
+    await page.goto(`http://localhost:${serveur.address().port}/jeu-rapport-de-force/?vue=ud`);
+    await page.waitForFunction(() => window.jeuPret, null, { timeout: 240000 });
+    await page.tap('#b-commencer');
+    await page.waitForTimeout(800);
+    await passer();
+    const premier = await page.evaluate(() => window.__jeu.union.demandes()[0].qui);
+    await page.evaluate((nom) => {
+        const j = window.__jeu, ag = j.gens.get(nom);
+        ag.x = ag.aller[0]; ag.z = ag.aller[1];
+        Object.assign(j.foule.joueur, { x: ag.x + 0.9, z: ag.z + 0.9, vx: 0, vz: 0 });
+    }, premier);
+    await page.waitForFunction(() => document.getElementById('b-agir').textContent.includes('Écouter'), null, { timeout: 60000 });
+    await page.tap('#b-agir');
+    await page.waitForTimeout(800);
+    await toucher('accompagner');
+    if (await page.evaluate(() => window.__jeu.union.libres) !== 1) throw new Error('union départementale : la demande n’est pas prise en compte');
+    await page.tap('#b-actions');
+    await page.waitForTimeout(800);
+    await toucher('clore');
+    await page.waitForTimeout(800);
+    if (!(await page.textContent('#f-genre')).includes('Le mois')) throw new Error('union départementale : le bilan n’est pas celui du mois');
+    await passer();
+    if (await page.evaluate(() => window.__jeu.union.semaine) !== 2) throw new Error('union départementale : le mois ne passe pas');
+    if (await page.evaluate(() => localStorage.getItem('rapport-de-force-ul')) !== enregistreUL) throw new Error('union départementale : la sauvegarde de l’union locale a été touchée');
+    console.log('✔ l’union départementale se joue et garde sa propre partie');
     if (await page.evaluate(() => localStorage.getItem('rapport-de-force-partie')) !== korvane) throw new Error('l’union locale a touché la partie de Korvane');
     console.log('✔ l’union locale se reprend, sans toucher à la partie de Korvane');
 } catch (e) {

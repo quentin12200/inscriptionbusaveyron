@@ -331,3 +331,54 @@ DEMANDES.push(...SITUATIONS.filter((x) => x.lieu === 'ul').map((x) => ({
     ],
     report: { rapport: -1, suite: `${x.qui} n’est pas revenu·e.` }
 })));
+
+// Tout ce qui distingue ce point de vue d’un autre : les règles et l’écran sont communs
+export const SCENARIO_UL = {
+    vue: 'ul', sigle: 'UL', syndicats: SYNDICATS, entreprises: ENTREPRISES, demandes: DEMANDES, intro: INTRO,
+    semaines: SEMAINES, camarades: CAMARADES, rapportDepart: 32, cartesParPoint: 4,
+    periode: { nom: 'Semaine', le: 'la semaine', cette: 'cette semaine', suivante: 'Semaine suivante' },
+    ou: 'sur la ville',
+    nouveauDebout: 'Le syndicat tient debout, et propose un·e camarade pour aider les autres.',
+    conseil: 'À la permanence, tu reçois toi-même : cela ne prend pas de camarade.',
+    refaire: 'Refaire l’année autrement',
+    apres: 'L’année est finie',
+    territoire: (u) => ({
+        titre: 'Valmerande : la CGT sur le territoire',
+        texte: `Environ 10 000 habitants. ${u.syndicats.length} syndicats CGT, ${u.adherents} syndiqué·es. La CGT est la première organisation de la ville, mais elle n’est pas partout.`
+    }),
+    niveaux: ['pas de CGT', 'des premiers contacts', 'la CGT y est'],
+    congres: {
+        seuils: [5, 2],
+        titres: ['Une union locale plus forte', 'Une année tenue', 'Une union locale essoufflée'],
+        textes: [
+            'Au congrès, les délégué·es arrivent nombreux et nombreuses. Des syndicats qui appelaient à l’aide proposent des candidat·es pour la commission exécutive.',
+            'Au congrès, le bilan est discuté franchement. Quelques syndicats ont grandi ; d’autres attendent encore beaucoup de l’union locale.',
+            'Au congrès, la salle est clairsemée. L’année s’est passée à courir après l’urgence, et plusieurs syndicats attendent toujours qu’on vienne.'
+        ],
+        etiquette: 'Le congrès de l’union locale',
+        debout: 'Syndicats debout', bases: 'Nouvelles bases', basesSur: 'entreprises sans CGT au départ'
+    },
+    hud: {
+        debout: ['Syndicats ', 'debout', 'Syndicats qui tiennent debout'],
+        bases: ['Nouvelles ', 'bases', 'Nouvelles bases : entreprises où la CGT est entrée'],
+        rapport: 'Rapport de force sur la ville'
+    },
+    // Qui est toujours là, et à quelle place ; la première personne fait le point avec Rémi
+    residents: [{ nom: 'Martine', place: 'martine' }, { nom: 'Josiane', place: 'josiane' }],
+    lieu: {
+        enseigne: 'UNION LOCALE CGT · VALMERANDE', accueil: 'PERMANENCE', accent: '#8f3b36',
+        affiches: [['ÉLECTIONS CSE', -5.1], ['SALAIRES', -3.7], ['RETRAITES', 3.7], ['SERVICE PUBLIC', 5.1]],
+        plan: {
+            titre: 'VALMERANDE',
+            legende: '● tient debout   ◐ a besoin d’aide   ○ fragile   ■ sans CGT au départ',
+            // Où se trouve chaque base sur le plan (en points de l’image), et son nom court
+            bases: {
+                korvane: [150, 140, 'Korvane'], ribelle: [120, 390, 'Ribelle'], tilleuls: [360, 120, 'Tilleuls'], grandval: [880, 420, 'Grandval'],
+                belvedere: [610, 110, 'Belvédère'], retraites: [500, 300, 'Retraité·es'], cheminots: [300, 300, 'Cheminots'], energie: [830, 130, 'Énergie'],
+                mairie: [500, 220, 'Mairie'], hopital: [690, 270, 'Hôpital'], poste: [400, 420, 'La Poste'], ehpad: [880, 260, 'Glycines'],
+                collecte: [240, 480, 'Collecte'], carriere: [90, 260, 'Rocheblave'], domicile: [650, 390, 'Aide à domicile'],
+                quaivert: [200, 215, 'Quaivert'], maurel: [760, 500, 'Maurel'], phonea: [560, 490, 'Phonéa']
+            }
+        }
+    }
+};

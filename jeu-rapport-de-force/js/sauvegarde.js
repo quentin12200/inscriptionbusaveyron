@@ -17,19 +17,21 @@ export function effacer() {
     try { localStorage.removeItem(CLE); } catch { /* idem */ }
 }
 
-// L’union locale a sa propre sauvegarde : elle ne touche jamais à celle de Korvane
-const CLE_UL = 'rapport-de-force-ul';
-export const sauvegardeUL = {
-    enregistrer(donnees) {
-        try { localStorage.setItem(CLE_UL, JSON.stringify({ version: VERSION, ...donnees })); } catch { /* stockage indisponible */ }
-    },
-    lire() {
-        try {
-            const d = JSON.parse(localStorage.getItem(CLE_UL));
-            return d?.version === VERSION && Array.isArray(d.journal) ? d : null;
-        } catch { return null; }
-    },
-    effacer() {
-        try { localStorage.removeItem(CLE_UL); } catch { /* idem */ }
-    }
-};
+// L’union locale et l’union départementale ont chacune leur sauvegarde : elles ne touchent jamais à celle de Korvane
+export function sauvegardeDe(vue) {
+    const cle = `rapport-de-force-${vue}`;
+    return {
+        enregistrer(donnees) {
+            try { localStorage.setItem(cle, JSON.stringify({ version: VERSION, ...donnees })); } catch { /* stockage indisponible */ }
+        },
+        lire() {
+            try {
+                const d = JSON.parse(localStorage.getItem(cle));
+                return d?.version === VERSION && Array.isArray(d.journal) ? d : null;
+            } catch { return null; }
+        },
+        effacer() {
+            try { localStorage.removeItem(cle); } catch { /* idem */ }
+        }
+    };
+}

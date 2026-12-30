@@ -15,20 +15,7 @@ export const PLACES = {
     salle: [[-2.4, 1.8], [2.6, 1.6], [4.6, -1.4], [0.2, 4.2], [4.2, 3.8]]
 };
 
-// Où se trouve chaque base sur le plan de la ville (en points de l’image)
-const SUR_LE_PLAN = {
-    korvane: [150, 140], ribelle: [120, 390], tilleuls: [360, 120], grandval: [880, 420], belvedere: [610, 110],
-    retraites: [500, 300], cheminots: [300, 300], energie: [830, 130], mairie: [500, 220], hopital: [690, 270],
-    poste: [400, 420], ehpad: [880, 260], collecte: [240, 480], carriere: [90, 260], domicile: [650, 390],
-    quaivert: [200, 215], maurel: [760, 500], phonea: [560, 490]
-};
-const NOMS_COURTS = {
-    korvane: 'Korvane', ribelle: 'Ribelle', tilleuls: 'Tilleuls', grandval: 'Grandval', belvedere: 'Belvédère', retraites: 'Retraité·es',
-    cheminots: 'Cheminots', energie: 'Énergie', mairie: 'Mairie', hopital: 'Hôpital', poste: 'La Poste', ehpad: 'Glycines',
-    collecte: 'Collecte', carriere: 'Rocheblave', domicile: 'Aide à domicile', quaivert: 'Quaivert', maurel: 'Maurel', phonea: 'Phonéa'
-};
-
-function dessinerPlan(g, union) {
+function dessinerPlan(g, union, plan) {
     g.fillStyle = '#efe8d8'; g.fillRect(0, 0, 1024, 600);
     // La rivière et les grandes rues
     g.strokeStyle = '#a9c6d8'; g.lineWidth = 34; g.lineCap = 'round';
@@ -38,30 +25,30 @@ function dessinerPlan(g, union) {
         g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke();
     }
     g.fillStyle = '#9d0a14'; g.font = '900 40px "Arial Narrow", Impact, sans-serif'; g.textAlign = 'left';
-    g.fillText('VALMERANDE', 24, 52);
+    g.fillText(plan.titre, 24, 52);
     g.textAlign = 'center'; g.font = '700 21px Arial, sans-serif';
-    const nommer = (id, x, y) => {
-        g.lineWidth = 5; g.strokeStyle = '#efe8d8'; g.strokeText(NOMS_COURTS[id], x, y + 37);
-        g.fillStyle = '#2a2620'; g.fillText(NOMS_COURTS[id], x, y + 37);
+    const nommer = (nom, x, y) => {
+        g.lineWidth = 5; g.strokeStyle = '#efe8d8'; g.strokeText(nom, x, y + 37);
+        g.fillStyle = '#2a2620'; g.fillText(nom, x, y + 37);
     };
     for (const s of union.syndicats) {
-        const [x, y] = SUR_LE_PLAN[s.id];
+        const [x, y, nom] = plan.bases[s.id];
         g.beginPath(); g.arc(x, y, 15, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
         if (s.autonomie >= 1) {
             g.beginPath(); g.moveTo(x, y); g.arc(x, y, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * (s.autonomie >= 2 ? 2 : 1)); g.closePath();
             g.fillStyle = '#d5101d'; g.fill();
         }
         g.beginPath(); g.arc(x, y, 15, 0, Math.PI * 2); g.lineWidth = 4; g.strokeStyle = '#9d0a14'; g.stroke();
-        nommer(s.id, x, y);
+        nommer(nom, x, y);
     }
     for (const e of union.entreprises) {
-        const [x, y] = SUR_LE_PLAN[e.id];
+        const [x, y, nom] = plan.bases[e.id];
         g.fillStyle = ['#b9b5ab', '#ffcc33', '#d5101d'][e.niveau]; g.fillRect(x - 15, y - 15, 30, 30);
         g.setLineDash(e.niveau < 2 ? [7, 5] : []); g.lineWidth = 4; g.strokeStyle = '#2a2620'; g.strokeRect(x - 15, y - 15, 30, 30); g.setLineDash([]);
-        nommer(e.id, x, y);
+        nommer(nom, x, y);
     }
     g.textAlign = 'left'; g.font = '600 19px Arial, sans-serif'; g.fillStyle = '#2a2620';
-    g.fillText('● tient debout   ◐ a besoin d’aide   ○ fragile   ■ sans CGT au départ', 24, 584);
+    g.fillText(plan.legende, 24, 584);
 }
 
 function parquet() {
@@ -83,7 +70,7 @@ function parquet() {
     return t;
 }
 
-export function construireLocal(scene) {
+export function construireLocal(scene, lieu) {
     const colliders = [];
     const solide = (x0, x1, z0, z1) => colliders.push({ x0, x1, z0, z1, h: 2 });
     const decor = new Lot(), lueurs = new Lot();
@@ -96,8 +83,8 @@ export function construireLocal(scene) {
 
     // ----- Murs : haut au fond, coupés sur les côtés pour qu’on voie dedans -----
     decor.boite(0, 1.8, -7.15, 18.6, 3.6, 0.3, '#d8cdb8');
-    decor.boite(0, 0.5, -6.98, 18, 1, 0.05, '#8f3b36');
-    for (const x of [-9.15, 9.15]) { decor.boite(x, 0.65, 0, 0.3, 1.3, 14.6, '#cabfa9'); decor.boite(x, 1.33, 0, 0.36, 0.08, 14.6, '#8f3b36'); }
+    decor.boite(0, 0.5, -6.98, 18, 1, 0.05, lieu.accent);
+    for (const x of [-9.15, 9.15]) { decor.boite(x, 0.65, 0, 0.3, 1.3, 14.6, '#cabfa9'); decor.boite(x, 1.33, 0, 0.36, 0.08, 14.6, lieu.accent); }
     for (const x of [-5.1, 5.1]) decor.boite(x, 0.2, 7.15, 8.1, 0.4, 0.3, '#cabfa9');
     solide(-9.6, 9.6, -7.6, -6.95);
     solide(-9.6, -8.95, -7.6, 7.6);
@@ -125,10 +112,10 @@ export function construireLocal(scene) {
     decor.boite(0, 1.92, -6.99, 5.4, 3.22, 0.06, '#4a3a2c');
     scene.add(plan);
 
-    const enseigne = panneau('UNION LOCALE CGT · VALMERANDE', { couleur: '#ffffff', fond: '#c5121f', lueur: false, taille: 0.42 });
+    const enseigne = panneau(lieu.enseigne, { couleur: '#ffffff', fond: '#c5121f', lueur: false, taille: 0.42 });
     enseigne.position.set(0, 3.86, -6.9);
     scene.add(enseigne);
-    [['ÉLECTIONS CSE', -5.1], ['SALAIRES', -3.7], ['RETRAITES', 3.7], ['SERVICE PUBLIC', 5.1]].forEach(([titre, x]) => {
+    lieu.affiches.forEach(([titre, x]) => {
         const f = feuille(titre, { w: 0.9, h: 1.2 });
         f.position.set(x, 1.95, -6.9);
         scene.add(f);
@@ -163,7 +150,7 @@ export function construireLocal(scene) {
     lueurs.boite(-6.39, 1.02, 0.6, 0.01, 0.34, 0.56, '#7fb4e8');
     decor.boite(-6.1, 0.83, 1.8, 0.34, 0.06, 0.46, '#f4efe2');
     chaise(-5.35, 1.2, -Math.PI / 2);
-    const perm = panneau('PERMANENCE', { couleur: '#f4efe2', fond: '#2b3040', lueur: false, taille: 0.3 });
+    const perm = panneau(lieu.accueil, { couleur: '#f4efe2', fond: '#2b3040', lueur: false, taille: 0.3 });
     perm.position.set(-7.4, 2.5, 1.2);
     perm.rotation.y = Math.PI / 5;
     scene.add(perm);
@@ -206,7 +193,7 @@ export function construireLocal(scene) {
         colliders,
         // Le plan au mur suit l’état du territoire
         majPlan(union) {
-            dessinerPlan(toile.getContext('2d'), union);
+            dessinerPlan(toile.getContext('2d'), union, lieu.plan);
             texturePlan.needsUpdate = true;
         }
     };

@@ -109,7 +109,14 @@ kbd {
     overflow: hidden;
     backdrop-filter: blur(6px);
 }
-#replier { width: 100%; border: 0; border-radius: 0; background: none; display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; font-size: 0.85rem; text-align: left; }
+#replier { width: 100%; border: 0; border-radius: 0; background: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 0.85rem; text-align: left; }
+#niveau-titre { flex: 1; }
+#niveau-compte { color: var(--jaune); white-space: nowrap; }
+#replier .chevron { font-size: 1.1rem; line-height: 1; transition: transform 0.15s; }
+#replier[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
+/* Replié : il ne reste qu’une petite étiquette */
+#objectifs.replie, body.vue-ul #objectifs.replie, body.vue-ud #objectifs.replie { width: auto; max-width: 62vw; }
+#objectifs.replie #niveau-heure { display: none; }
 #niveau-heure { color: var(--doux); font-weight: 500; white-space: nowrap; }
 #liste-objectifs { list-style: none; padding: 0 10px 9px; font-size: 0.8rem; line-height: 1.35; }
 #liste-objectifs li { padding: 2px 0 2px 20px; position: relative; }
@@ -252,7 +259,7 @@ body.tactile .aide kbd { display: inline-block; }
 #f-etapes li.actif { border-color: var(--jaune); color: var(--jaune); }
 #f-etapes li.fait::before { content: "✓ "; }
 .sous { font-size: 0.85rem; color: var(--doux); }
-.carte dl { display: grid; grid-template-columns: minmax(90px, auto) 1fr; gap: 5px 12px; font-size: 0.88rem; margin-bottom: 10px; }
+.carte dl { display: grid; grid-template-columns: fit-content(46%) minmax(0, 1fr); gap: 5px 12px; font-size: 0.88rem; margin-bottom: 10px; }
 .carte dt { font-weight: 800; }
 .carte label { display: flex; gap: 10px; align-items: center; padding: 7px 0; cursor: pointer; }
 .carte label input { width: 19px; height: 19px; accent-color: var(--rouge); }

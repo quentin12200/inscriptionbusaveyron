@@ -94,8 +94,10 @@ export function creerHote({ ui, foule, etat, partie, pret, chefPres, rondes, ent
         p.aDeux = true; // certains choix se font ensemble
         g.finEnvoyee = false;
         const z = ZONES.find((x) => x.id === g.camarade.zone);
-        if (!g.avatar) g.avatar = foule.ajouterPilote('camarade', z.x, z.z);
-        else g.avatar.but = { x: z.x, z: z.z, yaw: 0 };
+        if (!g.avatar) {
+            g.avatar = foule.ajouterPilote('camarade', z.x, z.z);
+            foule.incarner(g.avatar, g.camarade.nom);
+        } else g.avatar.but = { x: z.x, z: z.z, yaw: 0 };
         g.liaison.envoyer({ t: 'bienvenue', nom: g.camarade.nom, zone: g.camarade.zone });
         envoyerEtat([g]);
         if (!nouveau) ui.message(`👥 ${g.camarade.nom} est avec vous.`, 'bien');

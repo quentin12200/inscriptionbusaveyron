@@ -199,7 +199,7 @@ export const VIE = {
                 this.faute(6);
                 return {
                     genre: 'action', titre: 'Les syndiqué·es ne s’y retrouvent pas',
-                    texte: '« Des statuts écrits sans nous ? Ce serait le syndicat de Rémi, pas le nôtre. »',
+                    texte: '« Des statuts écrits sans nous ? Ce serait le syndicat d’une seule personne, pas le nôtre. »',
                     choix: [{ id: 'consulter', label: 'Reprendre à plusieurs, avec l’union départementale et la fédération' }, { id: 'non', label: 'Laisser pour l’instant' }],
                     suite: ([d]) => d === 'consulter' ? this.assembleeConstitutive() : null
                 };
@@ -270,8 +270,7 @@ export const VIE = {
         const z = ZONES.find((x) => x.id === id);
         this.sectionsProposees[id] = true;
         this.prochaineSection = 75;
-        const creer = () => {
-            const [anime] = this.melanger(this.camarades(3, id));
+        const nommer = (anime) => {
             const vote = this.voter(0.92);
             this.sections[id] = anime;
             this.infos = 100;
@@ -280,6 +279,20 @@ export const VIE = {
                 genre: 'action', titre: `Section ${z.nom}`, vote,
                 texte: `La section est créée. ${anime} l’anime, avec celles et ceux qui veulent s’y mettre. Elle reste rattachée au syndicat CGT Korvane.`,
                 choix: [{ id: 'ok', label: 'Continuer' }]
+            };
+        };
+        // Seul, l’assemblée choisit. À deux, les noms se proposent et il faut être d’accord
+        const creer = () => {
+            if (!this.aDeux) return nommer(this.melanger(this.camarades(3, id))[0]);
+            const noms = [...new Set([...(id === 'montage' ? ['Rémi'] : []), ...this.camarades(3, id)])];
+            const nom = (c) => noms[Number(c.slice(1))];
+            return {
+                genre: 'action',
+                titre: `Section ${z.nom} : qui prend la tête ?`,
+                texte: 'Les syndiqué·es du service désignent la personne qui anime. Proposez un nom : il faut être d’accord.',
+                choix: noms.map((n, i) => ({ id: `n${i}`, label: n })).concat({ id: 'non', label: 'Laisser pour l’instant' }),
+                aValider: ([c]) => (c === 'non' ? null : `${nom(c)} anime la section ${z.nom}`),
+                suite: ([c]) => (c === 'non' ? null : nommer(nom(c)))
             };
         };
         return {

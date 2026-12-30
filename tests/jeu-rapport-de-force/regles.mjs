@@ -3,7 +3,7 @@ import { Partie } from '../../jeu-rapport-de-force/js/jeu.js';
 import { PERSONNES, FREINS, VOISINS, PROBLEMES, ZONES, EFFECTIF } from '../../jeu-rapport-de-force/js/donnees.js';
 import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
 import { jouer, jouerSur } from './bot.mjs';
-import { Camarade, ficheAEnvoyer, nettoyerNom } from '../../jeu-rapport-de-force/js/duo.js';
+import { Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee } from '../../jeu-rapport-de-force/js/duo.js';
 import { hasard } from '../../jeu-rapport-de-force/js/jeu.js';
 
 let echecs = 0;
@@ -246,6 +246,45 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
         if (!p.fin) finies--;
     }
     verifier(finies === 60 && !fausses, `60 parties à deux vont au bout, les comptes restent justes (${finies}, ${fausses})`);
+}
+
+// ---------- À deux : la démocratie ----------
+{
+    const { p } = deux();
+    verifier(seDecideADeux(p, 'section') && !seDecideADeux(p, 'syndiquer') && !seDecideADeux(p, 'tract') && seDecideADeux(p, 's:montage'), 'à deux : les assemblées demandent un accord, le reste non');
+    p.niveau = 2;
+    verifier(assembleesPossibles(p).includes('section') && tenirAssemblee(p, 'tract') === null && tenirAssemblee(p, 'inconnue') === null, 'seules les assemblées possibles se tiennent');
+    let issue;
+    suivreAssemblee(p.a_ag(), (f) => { issue = f; }).suite(['non']);
+    verifier(issue === undefined || issue === null, 'une assemblée levée ne décide rien');
+}
+{
+    const { p } = deux();
+    Object.assign(p, { niveau: 3, interne: 60 });
+    Object.assign(p.faits, { section: true, syndicat: true });
+    p.zones.maintenance = 20;
+    p.aDeux = true;
+    const demandes = [];
+    let fin, reponse;
+    const accord = (question, oui, non) => { demandes.push(question); reponse = { oui, non }; return { titre: 'attente', choix: [] }; };
+    let f = suivreAssemblee(p.a_section_service('maintenance'), (x) => { fin = x; }, accord);
+    f = f.suite(['ag']);
+    verifier(f.titre.includes('qui prend la tête') && f.choix.some((c) => c.label === 'Alice'), 'à deux, on propose qui prend la tête, l’invité·e de son service compris');
+    f.suite([f.choix[0].id]);
+    verifier(demandes[0].includes('anime la section') && !p.sections.maintenance, 'rien n’est décidé sans l’accord de l’autre');
+    const encore = reponse.non();
+    verifier(encore.titre.includes('qui prend la tête') && encore.sousTexte.includes('Pas d’accord') && !p.sections.maintenance, 'sans accord, on revient aux noms');
+    const alice = encore.choix.find((c) => c.label === 'Alice');
+    encore.suite([alice.id]);
+    reponse.oui();
+    verifier(p.sections.maintenance === 'Alice' && fin?.titre.startsWith('Section'), 'd’accord : la personne proposée anime la section');
+    verifier(!('aDeux' in p.exporter()), 'jouer à deux ne s’enregistre pas avec la partie');
+}
+{
+    const p = new Partie(5);
+    Object.assign(p.faits, { section: true, syndicat: true });
+    const f = p.a_section_service('montage').suite(['ag']);
+    verifier(f.titre.startsWith('Section') && !!p.sections.montage, 'seul, l’assemblée choisit comme avant');
 }
 
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');

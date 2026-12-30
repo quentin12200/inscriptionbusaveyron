@@ -6,10 +6,84 @@ import { ZONES } from './donnees.js';
 export const nettoyerNom = (nom) => String(nom ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Camarade';
 export const zoneConnue = (id) => (ZONES.some((z) => z.id === id) ? id : 'montage');
 
+// ---------- La démocratie : à deux, une assemblée ne se tient que si l'on est d'accord ----------
+const ASSEMBLEES = {
+    section: 'Créer la section syndicale',
+    syndiquer: 'AG : campagne de syndicalisation',
+    syndicat: 'Créer le syndicat CGT Korvane',
+    assemblee: 'Assemblée des syndiqué·es',
+    cahier: 'AG : le cahier revendicatif',
+    elections: 'AG : la campagne des élections du CSE',
+    ag: 'Assemblée générale',
+    debrayage: 'AG : débrayage d’une heure',
+    piquet: 'AG : piquet de grève',
+    reconductible: 'AG : grève reconductible',
+    blocage: 'AG : blocage des livraisons',
+    signature: 'AG : signer ou non l’accord'
+};
+const zoneDeSection = (id) => (id.startsWith('s:') ? ZONES.find((z) => z.id === id.slice(2)) : null);
+
+// « s:montage » : la section d'un service. Avant la section, proposer la carte autour de soi n'est pas une AG
+export function seDecideADeux(partie, id) {
+    if (zoneDeSection(id)) return true;
+    return Object.hasOwn(ASSEMBLEES, id) && (id !== 'syndiquer' || !!partie.faits.section);
+}
+
+export const titreAssemblee = (id) => (zoneDeSection(id) ? `La section ${zoneDeSection(id).nom}` : ASSEMBLEES[id]);
+
+// Celles que l'on peut proposer en ce moment
+export function assembleesPossibles(partie) {
+    const actions = partie.listeActions().filter((a) => !a.bloque && !a.fini && a.niveau <= partie.niveau && seDecideADeux(partie, a.id)).map((a) => a.id);
+    return actions.concat(ZONES.filter((z) => partie.sectionPossible(z)).map((z) => `s:${z.id}`));
+}
+
+export function tenirAssemblee(partie, id) {
+    if (!assembleesPossibles(partie).includes(id)) return null;
+    const z = zoneDeSection(id);
+    return z ? partie.a_section_service(z.id) : partie.action(id);
+}
+
+// Les syndiqué·es réclament parfois une assemblée d'eux-mêmes. Même ordre que Partie.evenement()
+export function assembleeAttendue(partie) {
+    if (partie.departsEnAttente || partie.bilans.length || partie.rivalPret || partie.prochaineReunion <= 0 || (!partie.incident && partie.prochainIncident <= 0)) return null;
+    if (partie.syndicatDemande()) return 'syndicat';
+    if (partie.assembleePrete()) return 'assemblee';
+    if (partie.prochaineSection <= 0 && partie.sectionAProposer()) return `s:${partie.sectionAProposer().id}`;
+    return null;
+}
+
+// Pas d'accord : les syndiqué·es en reparleront plus tard
+export function reporterAssemblee(partie, id) {
+    const z = zoneDeSection(id);
+    if (z) { partie.sectionsProposees[z.id] = true; partie.prochaineSection = 75; }
+    else if (id === 'syndicat') partie.syndicatPropose = true;
+    else if (id === 'assemblee') partie.prochaineAssemblee = 60;
+}
+
+// Suit une assemblée d'une fenêtre à l'autre : « issue » reçoit sa conclusion et le vote,
+// ou rien si elle se sépare sans avoir décidé. « collectif » : les noms y restent ceux qui sont écrits.
+// Certains choix (qui prend la tête) passent d’abord par « accord(question, oui, non) »
+export function suivreAssemblee(fiche, issue, accord = null) {
+    let vote = null;
+    const suivre = (f) => {
+        if (!f) { issue(null); return null; }
+        vote = f.vote || vote;
+        const suite = f.suite;
+        if (!suite) { issue(f, vote); return { ...f, collectif: true }; }
+        const avancer = (ids) => suivre(suite(ids));
+        return { ...f, collectif: true, suite: (ids) => {
+            const question = accord && f.aValider?.(ids);
+            if (!question) return avancer(ids);
+            return accord(question, () => avancer(ids), () => suivre({ ...f, sousTexte: 'Pas d’accord pour ce nom. Parlez-en, puis proposez à nouveau.' }));
+        } };
+    };
+    return suivre(fiche);
+}
+
 // Une fiche telle qu'elle part sur l'autre appareil : du texte, sans les règles.
-// Ce que « dit » Rémi, c'est l'invité qui le dit
+// Dans une conversation, ce que « dit » Rémi, c'est l'invité qui le dit
 export function ficheAEnvoyer(fiche, nom) {
-    const dire = (t) => (typeof t === 'string' ? t.replace(/Rémi/g, () => nom) : t);
+    const dire = (t) => (typeof t === 'string' && !fiche.collectif ? t.replace(/Rémi/g, () => nom) : t);
     const { genre, etape, multiple, vote } = fiche;
     return {
         genre: genre || 'action', etape, multiple, vote,

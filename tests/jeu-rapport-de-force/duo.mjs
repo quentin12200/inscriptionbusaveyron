@@ -163,6 +163,84 @@ try {
     }
     console.log('✔ l’invité consulte le syndicat et le plan');
 
+    // La démocratie : une assemblée ne se tient que si les deux sont d'accord
+    await fermerTout(hote);
+    await fermerTout(invite);
+    await hote.evaluate(() => Object.assign(window.__jeu.partie, { niveau: 2, prochainEvenement: 1e9, prochaineReunion: 1e9, prochainIncident: 1e9, prochaineSection: 1e9, prochaineAssemblee: 1e9, syndicatPropose: true }));
+    await attendre(invite, () => window.__jeu.partie.niveau === 2);
+    const fiche = (page, t) => attendre(page, (x) => window.__jeu.ui.fiche?.titre === x, t);
+    const menu = async (page, id) => { await page.tap('#b-actions'); await choisirDans(page, id); };
+
+    await menu(hote, 'section');
+    await fiche(hote, 'En attente d’Alice');
+    await fiche(invite, 'Rémi convoque une assemblée');
+    await photo(invite, '7-invite-convocation');
+    await choisirDans(invite, 'non');
+    await fiche(hote, 'Alice préfère attendre');
+    if (await hote.evaluate(() => window.__jeu.partie.faits.section)) throw new Error('la section est créée malgré le refus');
+    await fermerTout(hote);
+    await menu(hote, 'section');
+    await fiche(invite, 'Rémi convoque une assemblée');
+    await choisirDans(invite, 'oui');
+    await attendre(hote, () => window.__jeu.partie.faits.section);
+    await invite.waitForTimeout(2000);
+    await fermerTout(hote);
+    await fermerTout(invite);
+    console.log('✔ une assemblée de l’hôte attend l’accord de l’invité');
+
+    await attendre(invite, () => window.__jeu.partie.faits.section);
+    await menu(invite, 'ag:ag');
+    await fiche(hote, 'Alice propose une assemblée');
+    await photo(hote, '8-hote-proposition');
+    await choisirDans(hote, 'non');
+    await attendre(invite, () => window.__jeu.ui.fiche?.texte.includes('préfère attendre'));
+    await fermerTout(invite);
+    await menu(invite, 'ag:ag');
+    await fiche(hote, 'Alice propose une assemblée');
+    await choisirDans(hote, 'oui');
+    await fiche(hote, 'Alice anime l’assemblée');
+    await choisirDans(invite, 'bilan');
+    await fiche(hote, 'La parole circule');
+    await fermerTout(hote);
+    await fermerTout(invite);
+    console.log('✔ l’invité propose une assemblée : l’hôte accepte ou non, et l’invité l’anime');
+
+    // Qui prend la tête d'une section : les deux doivent être d'accord
+    await hote.evaluate(() => { const p = window.__jeu.partie; Object.assign(p.faits, { syndicat: true }); Object.assign(p, { interne: 120, adherents: 60 }); Object.assign(p.zones, { montage: 20, maintenance: 20 }); });
+    await hote.tap('#b-plan');
+    await choisirDans(hote, 's-montage');
+    await choisirDans(invite, 'oui');
+    await choisirDans(hote, 'ag');
+    const alice = await hote.evaluate(async () => { for (;;) { const c = window.__jeu.ui.fiche?.choix.find((x) => x.label === 'Alice'); if (c) return c.id; await new Promise((ok) => setTimeout(ok, 200)); } });
+    await choisirDans(hote, alice);
+    await fiche(invite, 'Rémi propose un nom');
+    await photo(invite, '9-invite-nom');
+    await choisirDans(invite, 'non');
+    await attendre(hote, () => window.__jeu.ui.fiche?.sousTexte.includes('Pas d’accord'));
+    if (await hote.evaluate(() => window.__jeu.partie.sections.montage)) throw new Error('la section a un nom sans accord');
+    await choisirDans(hote, alice);
+    await fiche(invite, 'Rémi propose un nom');
+    await choisirDans(invite, 'oui');
+    await attendre(hote, () => window.__jeu.partie.sections.montage === 'Alice');
+    await invite.waitForTimeout(2000);
+    await fermerTout(hote);
+    await fermerTout(invite);
+
+    await attendre(invite, () => window.__jeu.partie.sections.montage === 'Alice');
+    await menu(invite, 'ag:s:maintenance');
+    await choisirDans(hote, 'oui');
+    await choisirDans(invite, 'ag');
+    await attendre(invite, () => window.__jeu.ui.fiche?.titre.includes('qui prend la tête'));
+    const nom = await invite.evaluate(() => window.__jeu.ui.fiche.choix[0]);
+    await choisirDans(invite, nom.id);
+    await fiche(hote, 'Alice propose un nom');
+    await choisirDans(hote, 'oui');
+    await attendre(hote, (n) => window.__jeu.partie.sections.maintenance === n, nom.label);
+    await invite.waitForTimeout(2000);
+    await fermerTout(hote);
+    await fermerTout(invite);
+    console.log('✔ qui prend la tête d’une section : rien sans l’accord des deux, dans les deux sens');
+
     const troisieme = await ouvrir('troisième');
     await troisieme.goto(lien);
     await attendre(troisieme, () => window.jeuPret);

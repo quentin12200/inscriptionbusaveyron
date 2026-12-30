@@ -176,7 +176,7 @@ export class Partie {
     // ---------- Sauvegarde ----------
 
     exporter() {
-        const { rng, personnes, evenementsVus, competences, annonces, effets, ...reste } = this;
+        const { rng, personnes, evenementsVus, competences, annonces, effets, aDeux, ...reste } = this;
         return {
             ...reste,
             effectif: EFFECTIF,

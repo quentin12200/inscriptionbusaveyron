@@ -204,7 +204,7 @@ export const CAMPAGNE = {
             choix: [
                 { id: 'tous', label: 'Chaque service fait sa campagne, et des binômes vont là où il n’y a personne', detail: 'Tout le monde a une tâche.' },
                 { id: 'presents', label: 'Chacun·e dans son service, et c’est tout', detail: 'Les services sans syndiqué·es attendront.' },
-                { id: 'seul', label: '« Pas la peine de voter, je m’en occupe. »', detail: 'Rémi fait le tour tout seul.' },
+                { id: 'seul', label: '« Pas la peine de voter, je m’en occupe. »', detail: 'Une seule personne fait tout le tour.' },
                 { id: 'non', label: 'Pas encore' }
             ],
             suite: ([c]) => {

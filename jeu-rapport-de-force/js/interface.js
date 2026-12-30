@@ -154,6 +154,18 @@ export class Interface {
         if (!this.fiche && this.file.length) this.ouvrir(...this.file.shift());
     }
 
+    // Une fenêtre qui attendait une réponse laisse la place, qu’elle soit affichée ou encore dans la file
+    remplacer(ancienne, neuve) {
+        if (this.fiche && this.fiche === ancienne) {
+            if (neuve) { this.fiche = neuve; this.afficher(); } else this.fermer();
+            return;
+        }
+        const i = this.file.findIndex(([f]) => f === ancienne);
+        if (i < 0) this.ouvrir(neuve);
+        else if (neuve) this.file[i][0] = neuve;
+        else this.file.splice(i, 1);
+    }
+
     choisir(ids) {
         const f = this.fiche;
         if (!f) return;

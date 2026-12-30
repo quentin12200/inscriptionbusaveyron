@@ -7,7 +7,9 @@ Le jeu sert à la formation à la syndicalisation. À deux, on voit que le syndi
 - Au départ, l'hôte choisit « Jouer à deux » et envoie un lien. Une seule personne invitée.
 - L'invité·e est un·e syndiqué·e de base de Korvane : un prénom, un service. Sa carte compte.
 - Il ou elle parle aux collègues, répond aux demandes des syndiqué·es, fait campagne dans les services.
-- Les décisions de la section (actions, assemblées, élections, négociation) restent sur l'écran de l'hôte.
+- Démocratie : une assemblée (et la signature d'un accord) ne se tient que si les deux sont d'accord. Chacun peut la proposer ; qui la propose l'anime.
+- Qui prend la tête d'une section : un nom proposé, l'autre accepte ou non. Seules les personnes du service sont proposées.
+- Les autres actions (tracts, collecte, manifestation, campagne) se lancent chez l'hôte.
 - Version de test seulement, jusqu'à validation.
 
 ## Comment

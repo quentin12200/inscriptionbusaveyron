@@ -16,6 +16,7 @@ import { reglages, memoriser, tactile, modeste } from './reglages.js';
 import { creerManche } from './manche.js';
 import { creerHote } from './hote.js';
 import { creerInvite } from './invite.js';
+import { seDecideADeux, assembleeAttendue, reporterAssemblee } from './duo.js';
 
 const $ = (id) => document.getElementById(id);
 const rouge = new THREE.Color(0.75, 0.04, 0.05);
@@ -393,7 +394,7 @@ function demarrer() {
     $('b-plan').addEventListener('click', (e) => {
         e.currentTarget.blur();
         if (invite) { invite.plan(); return; }
-        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.fichePlan());
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(planADeux(partie.fichePlan()));
     });
     $('b-actions').addEventListener('click', (e) => { e.currentTarget.blur(); menuActions(); });
     $('b-agir').addEventListener('click', (e) => { e.currentTarget.blur(); agir(); });
@@ -687,8 +688,43 @@ function demarrer() {
         }
         etat.repere = null;
         const enReunion = ['syndicat', 'assemblee', 'ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
-        if (enReunion) { foule.rassembler(foule.joueur.x, foule.joueur.z); etat.rassemble = true; }
-        ui.ouvrir(partie.action(id), () => { if (etat.rassemble) { foule.defiler(); etat.rassemble = false; } });
+        const tenir = () => {
+            if (enReunion) { foule.rassembler(foule.joueur.x, foule.joueur.z); etat.rassemble = true; }
+            return partie.action(id);
+        };
+        // À deux, une assemblée attend l’accord de l’autre
+        let fiche = hote?.actif && seDecideADeux(partie, id) ? hote.convoquer(id, tenir) : tenir();
+        if (id === 'nego') fiche = negoADeux(fiche);
+        ui.ouvrir(fiche, () => { if (etat.rassemble) { foule.defiler(); etat.rassemble = false; } });
+    }
+
+    // Créer la section d’un service depuis le plan : la même règle
+    function planADeux(fiche) {
+        const suite = fiche.suite;
+        fiche.suite = ([id]) => {
+            if (!id.startsWith('s-') || !hote?.actif) return suite([id]);
+            return hote.convoquer(`s:${id.slice(2)}`, () => partie.a_section_service(id.slice(2)));
+        };
+        return fiche;
+    }
+
+    // À la table, seule la signature passe par l’assemblée : la même règle encore
+    function negoADeux(fiche) {
+        if (!fiche?.suite) return fiche;
+        const suite = fiche.suite;
+        fiche.suite = (ids) => (ids[0] === 'signer' && hote?.actif
+            ? hote.convoquer('signature', () => suite(ids))
+            : negoADeux(suite(ids)));
+        return fiche;
+    }
+
+    // Les syndiqué·es réclament une assemblée : à deux, on s’accorde d’abord
+    function evenement() {
+        const id = hote?.actif && assembleeAttendue(partie);
+        if (!id) return partie.evenement();
+        const p = partie;
+        const tenir = () => (id === 'syndicat' ? p.a_syndicat() : id === 'assemblee' ? p.a_assemblee() : p.a_section_service(id.slice(2)));
+        return hote.convoquer(id, tenir, () => reporterAssemblee(p, id));
     }
 
     // Effets visuels demandés par les règles
@@ -806,7 +842,7 @@ function demarrer() {
                 etat.repere = null;
                 ui.ouvrir(niveau, partie.niveau === 5 ? revenirDevantLaDirection : null);
             } else if (partie.evenementPret() && !etat.manif) {
-                ui.ouvrir(partie.evenement());
+                ui.ouvrir(evenement());
             }
         }
         for (const a of partie.annonces.splice(0)) {

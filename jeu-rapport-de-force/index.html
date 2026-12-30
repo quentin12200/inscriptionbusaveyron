@@ -231,8 +231,25 @@
                 <button type="button" class="principal" id="b-commencer" disabled>Commencer</button>
                 <button type="button" class="principal" id="b-rejoindre" disabled hidden>Rejoindre la partie</button>
                 <button type="button" id="b-inviter" data-vue="korvane" disabled>👥 Jouer à plusieurs</button>
+                <button type="button" id="b-auto" data-vue="korvane">🎲 Mode automatique</button>
                 <a class="bouton" href="../index.html">Retour au site</a>
             </div>
+        </div>
+    </div>
+
+    <div id="auto" class="voile" hidden role="dialog" aria-modal="true" aria-labelledby="auto-titre">
+        <div class="carte large">
+            <h2 id="auto-titre">Mode automatique</h2>
+            <p>Règle deux Rémi. Les parties se jouent toutes seules, et tu compares ce que ça change.</p>
+            <div id="auto-reglages"></div>
+            <div class="f-boutons">
+                <button type="button" class="principal" id="auto-lancer">Lancer les parties</button>
+                <button type="button" id="auto-fermer">Fermer</button>
+            </div>
+            <p id="auto-etat" role="status"></p>
+            <div id="auto-resultats"></div>
+            <div id="auto-recit"></div>
+            <p class="sous">Ces chiffres sortent des règles du jeu, pas de statistiques réelles : ils servent à discuter, pas à prouver.</p>
         </div>
     </div>
 
@@ -263,5 +280,6 @@
     }, 12000);
     </script>
     <script type="module" src="js/main.js"></script>
+    <script type="module" src="js/auto-vue.js"></script>
 </body>
 </html>

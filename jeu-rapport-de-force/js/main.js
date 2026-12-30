@@ -391,7 +391,8 @@ function demarrer() {
     $('b-recommencer').addEventListener('click', () => recommencer());
     $('b-courrier').addEventListener('click', (e) => {
         e.currentTarget.blur();
-        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.ficheBoite());
+        // Chez l’invité, la partie est remplacée à chaque nouvelle de l’hôte : le message se lit dans la partie du moment
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir({ ...partie.ficheBoite(), suite: ([id]) => partie.ficheCourrier(id) });
     });
     $('b-syndicat').addEventListener('click', (e) => {
         e.currentTarget.blur();
@@ -1304,7 +1305,8 @@ function demarrer() {
     function image(maintenant) {
         const brut = (maintenant - dernier) / 1000;
         dernier = maintenant;
-        if (etat.pause) return;
+        // Derrière la fenêtre du mode automatique, inutile de dessiner la ville : le calcul va plus vite
+        if (etat.pause || !$('auto').hidden) return;
         const dt = Math.min(0.05, Math.max(0.001, brut));
         temps.value += dt;
         const t = temps.value;

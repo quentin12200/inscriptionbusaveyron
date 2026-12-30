@@ -40,6 +40,44 @@ for (const style of ['patient', 'frontal', 'hasard']) {
 verifier(resultats.patient.victoire >= N * 0.95, 'la patience mène à la victoire');
 verifier(resultats.frontal.victoire < resultats.patient.victoire, 'foncer réussit moins bien');
 
+// ---------- La formation de Rémi : une base, puis la pratique ----------
+{
+    const p = new Partie(3);
+    const qui = () => p.personne(p.accessibles()[0].id);
+    const sans = p.chance(qui());
+    for (let i = 0; i < 40; i++) p.pratiquer('impliquer');
+    verifier(p.savoir.impliquer > 0.2 && p.savoir.impliquer <= 0.3, `sans formation, on apprend sur le tas, mais pas bien loin (${p.savoir.impliquer.toFixed(2)})`);
+    const q = new Partie(3);
+    verifier(q.action('parcours').choix.find((c) => c.id === 'renforcer').bloque.includes('S’impliquer'), 'le parcours commence par « S’impliquer »');
+    q.action('parcours').suite(['impliquer']);
+    verifier(q.savoir.impliquer === 0 && q.action('parcours') === null, 'pendant le stage, rien n’est encore acquis');
+    for (let i = 0; i < 10; i++) q.avancer(5);
+    const base = q.savoir.impliquer;
+    const formee = q.chance(q.personne(q.accessibles()[0].id));
+    verifier(Math.abs(base - 0.4) < 1e-9 && formee > sans, `au retour : une première base (${base}), et les collègues écoutent mieux`);
+    const marches = [base];
+    for (let i = 0; i < 6; i++) { q.pratiquer('impliquer'); marches.push(q.savoir.impliquer); }
+    const pas = marches.slice(1).map((v, i) => v - marches[i]);
+    verifier(pas.every((d, i) => d > 0 && (!i || d < pas[i - 1])) && marches.at(-1) < 1, 'la pratique ancre la formation, petit à petit');
+    q.faits.section = false;
+    const choix = q.action('parcours').choix;
+    verifier(choix.find((c) => c.id === 'campagne').bloque.includes('section') && choix.find((c) => c.id === 'mandat').bloque.includes('élections'), 'la campagne attend la section, le mandat attend l’élection');
+    const conv = q.personne(q.accessibles()[0].id);
+    const avecRemi = q.chance(conv);
+    q.invitee = true;
+    verifier(q.chance(conv) < avecRemi, 'un camarade invité ne profite pas de la formation de Rémi');
+    q.invitee = false;
+    q.savoir.renforcer = 1;
+    q.suivies.push('renforcer');
+    verifier(q.entendreFrein(conv).choix.length === 2, 'bien formé, Rémi écarte une fausse piste');
+    q.savoir.renforcer = 0;
+    verifier(q.entendreFrein(conv).choix.length === 3, 'sans la formation, les trois pistes restent');
+    const table = (m) => { const t = new Partie(3); Object.assign(t, { confiance: 80, opinion: 60, interne: 300, externe: 350, caisse: 8000, voix: 55, adherents: 120, tours: 3 }); t.savoir.mandat = m; return t.offre().score; };
+    verifier(table(1) > table(0.4) && table(0.4) > table(0), 'à la table, le mandat se sent d’autant plus qu’il est maîtrisé');
+    const r = Partie.restaurer(q.exporter());
+    verifier(r.suivies.includes('impliquer') && r.savoir.impliquer === q.savoir.impliquer, 'la sauvegarde garde ce que Rémi a appris');
+}
+
 // ---------- Sauvegarde : reprendre ne change rien ----------
 const avancer = (p, pas) => {
     const derouler = (s) => { let n = 0; while (s && s.suite && ++n < 20) { const ids = s.choix.filter((c) => !c.bloque).map((c) => c.id); s = s.suite(s.multiple ? ids.slice(0, s.multiple.min + 1) : [ids[0]]); } };

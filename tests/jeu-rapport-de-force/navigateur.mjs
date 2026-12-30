@@ -62,6 +62,9 @@ try {
     await passer();
     console.log('✔ la partie démarre');
 
+    // Sur une machine lente comme celle-ci, le jeu peut déjà les avoir coupés : on les redemande pour le contrôle
+    await page.waitForFunction(() => window.__jeu.foule.figures, null, { timeout: 120000 });
+    await page.evaluate(() => window.__jeu.foule.detailler(true));
     await page.waitForFunction(() => window.__jeu.foule.joueur.figure, null, { timeout: 120000 });
     const tenues = await page.evaluate(() => {
         const f = window.__jeu.foule;
@@ -69,6 +72,7 @@ try {
     });
     if (tenues.detailles < 5) throw new Error('les personnages détaillés manquent');
     if (!tenues.remi || tenues.chefs) throw new Error('le chasuble CGT n’est pas sur les bonnes personnes');
+    await page.evaluate(() => window.__jeu.foule.detailler(false));
     console.log('✔ les personnages détaillés arrivent, Rémi en chasuble CGT');
 
     const avant = await page.evaluate(() => window.__jeu.foule.joueur.z);

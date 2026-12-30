@@ -1387,7 +1387,8 @@ function demarrer() {
                     if (reglages.fine) { reglages.fine = false; ui.message('Image allégée pour rester fluide (voir Réglages).'); }
                     else if (reglages.ombres) { reglages.ombres = false; ui.message('Ombres coupées pour rester fluide (voir Réglages).'); }
                     else if (!refletsAlleges) refletsAlleges = true;
-                    else if (reglages.persos) { reglages.persos = false; ui.message('Personnages simplifiés pour rester fluide (voir Réglages).'); }
+                    // Une seule fois : si on les recoche, ils restent
+                    else if (reglages.persos && !mesure.persosCoupes) { mesure.persosCoupes = true; reglages.persos = false; ui.message('Personnages simplifiés pour rester fluide (voir Réglages).'); }
                     for (const c of document.querySelectorAll('[data-effet]')) c.checked = reglages[c.dataset.effet];
                     appliquerReglages();
                 }

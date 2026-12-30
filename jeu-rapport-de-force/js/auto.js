@@ -2,6 +2,7 @@
 // Un « profil » dit comment Rémi s'y prend. Le mode automatique du jeu et les tests s'en servent.
 
 import { Partie, hasard } from './jeu.js';
+import { PARCOURS } from './parcours.js';
 
 // temps : on va voir un·e collègue un tour sur `temps` (1 = à chaque fois)
 export const PROFILS = {
@@ -16,13 +17,14 @@ const ORDRE = ['section', 'cahier', 'elections', 'syndicat', 'debrayage', 'pique
 
 export function simuler(graine, profil, { partie = new Partie(graine), observer = null, toursMax = 1500 } = {}) {
     const p = partie, r = hasard(graine * 7 + 1);
-    const { hasard: auPetitBonheur = false, approche, temps = 1, suivi, collectif, formeCamarades } = profil;
+    const { hasard: auPetitBonheur = false, approche, temps = 1, suivi, collectif, formeCamarades, formations = [] } = profil;
     const ecoute = approche === 'ecoute';
     let tours = 0, evenements = 0;
 
     const choisir = (s) => {
         const libres = s.choix.filter((c) => !c.bloque).map((c) => c.id);
         const auHasard = () => [libres[Math.floor(r() * libres.length)]];
+        if (s.titre === 'Me former') return [formations.find((x) => libres.includes(x)) || 'non'];
         if (s.multiple) {
             const pref = Object.keys(p.entendus);
             const tri = [...libres].sort((a, b) => (pref.includes(b) - pref.includes(a)) || (r() - 0.5));
@@ -80,6 +82,8 @@ export function simuler(graine, profil, { partie = new Partie(graine), observer 
         const forme = trouver('formation');
         if (forme && !a && p.aFormer('impliquer') + p.aFormer('mandat') > 0 && (formeCamarades || p.formes.impliquer < 4)) a = forme;
         if (carte && p.adherents < vise) a = carte;
+        // Les stages choisis pour Rémi, dès qu'ils sont ouverts
+        if (!a && !p.stage && formations.some((x) => !p.manqueStage(x))) a = trouver('parcours');
         if (!a && p.confiance < (approche === 'direct' ? 35 : 45)) a = trouver('ag') || trouver('promesses');
         if (!a && p.niveau >= 3 && p.caisse < (p.niveau === 5 ? 9000 : 2500)) a = trouver('collecte');
         if (!a && p.confiance < 60) a = actions.find((x) => (suivi && x.id === 'promesses') || x.id === 'ag');
@@ -94,4 +98,59 @@ export function simuler(graine, profil, { partie = new Partie(graine), observer 
         observer?.(p, tours, !!monte);
     }
     return { p, tours, evenements };
+}
+
+// ---------- Ce que le mode automatique montre ----------
+
+export const ISSUES = { victoire: 'Victoire', compromis: 'Compromis', essoufflement: 'Essoufflement', encours: 'Pas terminé' };
+
+// Des totaux sur plusieurs parties, que l'on ajoute une à une pour ne pas figer l'écran
+export function bilanVide() { return { parties: 0, issues: { victoire: 0, compromis: 0, essoufflement: 0, encours: 0 }, adherents: 0, voix: 0, rapport: 0, jour: 0 }; }
+
+export function ajouterPartie(bilan, graine, profil) {
+    const { p } = simuler(graine, profil);
+    bilan.parties++;
+    bilan.issues[p.fin?.type || 'encours']++;
+    bilan.adherents += p.adherents;
+    bilan.voix += p.voix;
+    bilan.rapport += p.rapport;
+    bilan.jour += p.jour;
+    return bilan;
+}
+
+export function moyennes(b) {
+    const m = (v) => Math.round(v / (b.parties || 1));
+    return {
+        issues: Object.fromEntries(Object.entries(b.issues).map(([id, n]) => [id, Math.round(100 * n / (b.parties || 1))])),
+        adherents: m(b.adherents), voix: m(b.voix), rapport: m(b.rapport), jour: m(b.jour)
+    };
+}
+
+const ETAPES = [
+    ['section', (p) => p.faits.section, () => 'La section syndicale est créée.'],
+    ['cahier', (p) => p.faits.cahier, () => 'Le cahier revendicatif est adopté en assemblée.'],
+    ['elus', (p) => p.faits.elus, (p) => `Élections du CSE : ${p.voix} % des voix, ${p.faits.elus} élu·es.`],
+    ['syndicat', (p) => p.faits.syndicat, () => 'Le syndicat CGT Korvane est créé.'],
+    ['ul', (p) => p.faits.ul, () => 'L’union locale est appelée.'],
+    ['debrayage', (p) => p.faits.debrayage, () => 'Débrayage voté : les machines s’arrêtent.'],
+    ['piquet', (p) => p.faits.piquet, () => 'Un piquet tient devant l’entrée.'],
+    ['manif', (p) => p.faits.manif, () => 'Manifestation en ville.'],
+    ['reconductible', (p) => p.faits.reconductible, () => 'Grève reconductible.'],
+    ...[10, 20, 50, 100, 250].map((n) => [`cartes${n}`, (p) => p.adherents >= n, () => `${n} syndiqué·es.`])
+];
+
+// Le récit d'une partie : ce qui s'est passé, dans l'ordre
+export function recit(graine, profil) {
+    const lignes = [], vus = new Set();
+    let stages = 0;
+    const noter = (texte) => lignes.push(texte);
+    const { p } = simuler(graine, profil, {
+        observer: (x) => {
+            for (const s of x.suivies.slice(stages)) noter(`Rémi revient de «\u00a0${PARCOURS[s].nom}\u00a0».`);
+            stages = x.suivies.length;
+            for (const [id, vrai, texte] of ETAPES) if (!vus.has(id) && vrai(x)) { vus.add(id); noter(texte(x)); }
+        }
+    });
+    noter(p.fin ? `Fin\u00a0: ${ISSUES[p.fin.type].toLowerCase()}, au jour ${p.jour}.` : 'La partie ne se termine pas.');
+    return lignes;
 }

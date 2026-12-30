@@ -43,6 +43,18 @@ try {
             await page.waitForTimeout(500);
         }
     };
+    // Le mode automatique : on règle deux Rémi, les parties se jouent seules
+    await page.tap('#b-auto');
+    await page.check('#auto-reglages input[data-stage="1-renforcer"]');
+    await page.selectOption('#auto-reglages select[data-reglage="0-approche"]', { label: 'Il propose tout de suite' });
+    await page.tap('#auto-lancer');
+    await page.waitForSelector('#auto-recit ol li', { timeout: 240000 });
+    const comparaison = await page.evaluate(() => [...document.querySelectorAll('#auto-resultats tr')].map((tr) => [...tr.children].map((c) => c.textContent)));
+    if (comparaison[0].join() !== ',Rémi A,Rémi B' || !comparaison.some(([nom, a, b]) => nom === 'Victoire' && a !== b)) throw new Error(`le mode automatique ne compare pas : ${JSON.stringify(comparaison)}`);
+    await page.tap('#auto-fermer');
+    if (await page.isVisible('#auto') || !await page.isVisible('#accueil')) throw new Error('le mode automatique ne se referme pas sur l’accueil');
+    console.log('✔ le mode automatique joue les parties et compare deux Rémi');
+
     // Dans l'histoire de départ, on peut revenir en arrière sans rien perdre
     const toucher = async (id) => { await page.tap(`#f-choix button[data-id="${id}"]`); await page.waitForTimeout(600); };
     await page.evaluate(() => localStorage.setItem('rapport-de-force-partie', 'ancienne partie'));

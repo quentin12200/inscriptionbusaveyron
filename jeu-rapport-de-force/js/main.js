@@ -1304,7 +1304,8 @@ function demarrer() {
     function image(maintenant) {
         const brut = (maintenant - dernier) / 1000;
         dernier = maintenant;
-        if (etat.pause) return;
+        // Derrière la fenêtre du mode automatique, inutile de dessiner la ville : le calcul va plus vite
+        if (etat.pause || !$('auto').hidden) return;
         const dt = Math.min(0.05, Math.max(0.001, brut));
         temps.value += dt;
         const t = temps.value;

@@ -1,5 +1,6 @@
 // Les règles du jeu, vérifiées sans écran sur des centaines de parties. Échoue (code 1) au premier défaut.
 import { Partie } from '../../jeu-rapport-de-force/js/jeu.js';
+import { SITUATIONS } from '../../jeu-rapport-de-force/js/situations.js';
 import { PERSONNES, FREINS, VOISINS, PROBLEMES, ZONES, EFFECTIF } from '../../jeu-rapport-de-force/js/donnees.js';
 import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
 import { jouer, jouerSur } from './bot.mjs';
@@ -246,6 +247,45 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
         if (!p.fin) finies--;
     }
     verifier(finies === 60 && !fausses, `60 parties à deux vont au bout, les comptes restent justes (${finies}, ${fausses})`);
+}
+
+// ---------- Les dix situations ----------
+{
+    const korvane = SITUATIONS.filter((s) => s.lieu === 'korvane'), ul = SITUATIONS.filter((s) => s.lieu === 'ul');
+    verifier(korvane.length === 5 && ul.length === 5 && new Set(SITUATIONS.map((s) => s.id)).size === 10, 'dix situations : cinq à Korvane, cinq à la permanence');
+    const p = new Partie(3);
+    p.avancer(200);
+    verifier(!p.situation, 'pas de situation tant qu’on est seul à l’atelier');
+    Object.assign(p, { niveau: 2, interne: 40, adherents: 10, confiance: 60, prochaineSituation: 1 });
+    p.faits.section = true;
+    p.prochaineDemande = p.prochainIncident = p.prochainEvenement = p.prochaineReunion = 1e9;
+    p.avancer(2);
+    const action = p.listeActions().find((a) => a.id === `d:${p.situation?.id}`);
+    verifier(!!action && action.urgent && p.retards() === 0, 'une situation arrive dans le menu, en priorité');
+    const jouerSituation = (partie, reponses) => {
+        let f = partie.action(`d:${partie.situation.id}`);
+        for (const r of reponses) f = f.suite([r]);
+        return f;
+    };
+    const avant = { adherents: p.adherents, id: p.situation.id };
+    let f = p.action(`d:${p.situation.id}`);
+    verifier(f.etape === 1 && f.choix.length === 4 && f.suite(['non']) === null && p.situation.id === avant.id, 'on peut répondre plus tard');
+    f = jouerSituation(p, ['oui', 'oui', 'oui']);
+    verifier(!p.situation && p.adherents > avant.adherents && !f.lignes && f.sousTexte.includes('Code du travail'), 'bien accompagné : la personne prend sa carte');
+    const vues = new Set([avant.id]);
+    for (let i = 0; i < 4; i++) {
+        p.prochaineSituation = 1;
+        p.avancer(2);
+        vues.add(p.situation.id);
+        const confiance = p.confiance, cartes = p.adherents;
+        f = jouerSituation(p, ['esquive', 'esquive', 'esquive']);
+        verifier(p.confiance < confiance && p.adherents <= cartes && f.lignes.length === 3, `mal répondu : la confiance baisse, et le jeu dit ce qui aurait aidé (${f.titre})`);
+    }
+    p.prochaineSituation = 1;
+    p.avancer(2);
+    verifier(vues.size === 5 && !p.situation, 'chaque situation de Korvane vient une fois');
+    const reprise = Partie.restaurer(JSON.parse(JSON.stringify(p.exporter())));
+    verifier(reprise.situationsVues.length === 5, 'les situations vues sont gardées');
 }
 
 // ---------- Jusqu’à quatre : Rémi et trois camarades ----------

@@ -74,4 +74,21 @@ let refuse = false;
 try { Union.restaurer({ journal: [['inconnue', 'faire']] }); } catch { refuse = true; }
 verifier(refuse, 'une sauvegarde abîmée est refusée');
 
+// La permanence : les situations sans CSE, une à une
+const s = new Union();
+const salaire = s.demandes().find((d) => d.id === 'sit-salaire');
+verifier(!!salaire && salaire.permanence, 'une situation attend à la permanence la première semaine');
+const jouerFiche = (union, id, reponses) => { let f = union.fiche(id); for (const r of reponses) f = f.suite([r]); return f; };
+const rapport = s.rapport, libres = s.libres;
+const fin = jouerFiche(s, 'sit-salaire', ['oui', 'oui', 'oui']);
+verifier(s.choix['sit-salaire'] === 'bien' && s.libres === libres && s.rapport > rapport && fin.sousTexte.includes('L3242-1'), 'bien répondre renforce, sans prendre de camarade');
+const mauvais = new Union();
+const avant = mauvais.rapport;
+jouerFiche(mauvais, 'sit-salaire', ['esquive', 'esquive', 'oui']);
+verifier(mauvais.choix['sit-salaire'] === 'mal' && mauvais.rapport < avant, 'mal répondre affaiblit');
+verifier(Union.restaurer(JSON.parse(JSON.stringify(s.exporter()))).rapport === s.rapport, 'une situation traitée se reprend à l’identique');
+const semaines = new Set();
+for (const a = new Union(); !a.fini; a.clore()) for (const d of a.demandes()) if (d.id.startsWith('sit-')) semaines.add(d.id);
+verifier(semaines.size === 5, 'les cinq situations de permanence passent dans l’année');
+
 process.exit(fautes ? 1 : 0);

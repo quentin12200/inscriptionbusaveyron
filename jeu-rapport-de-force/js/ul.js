@@ -149,7 +149,7 @@ export class Union {
         const texte = {
             'Une union locale plus forte': 'Au congrès, les délégué·es arrivent nombreux et nombreuses. Des syndicats qui appelaient à l’aide proposent des candidat·es pour la commission exécutive.',
             'Une année tenue': 'Au congrès, le bilan est discuté franchement. Quelques syndicats ont grandi ; d’autres attendent encore beaucoup de l’union locale.',
-            'Une union locale essoufflée': 'Au congrès, la salle est clairsemée. Les mêmes camarades ont couru partout, et plusieurs syndicats attendent toujours qu’on vienne.'
+            'Une union locale essoufflée': 'Au congrès, la salle est clairsemée. L’année s’est passée à courir après l’urgence, et plusieurs syndicats attendent toujours qu’on vienne.'
         }[titre];
         return {
             genre: 'congres',

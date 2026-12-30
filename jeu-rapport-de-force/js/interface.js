@@ -11,7 +11,7 @@ function el(balise, classe, texte) {
     return e;
 }
 
-const GENRES = { histoire: 'L’histoire de Rémi', dialogue: 'Conversation', patron: 'La direction réagit', bien: 'Bonne nouvelle', niveau: 'Nouvelle étape', plan: 'Le terrain', nego: 'La table', fin: 'Fin de partie', action: 'Ensemble' };
+const GENRES = { histoire: 'L’histoire de Rémi', dialogue: 'Conversation', patron: 'La direction réagit', bien: 'Bonne nouvelle', niveau: 'Nouvelle étape', plan: 'Le terrain', nego: 'La table', fin: 'Fin de partie', action: 'Ensemble', demande: 'Une demande', bilan: 'La semaine', congres: 'Le congrès de l’union locale' };
 
 // Le plan dessiné : rouge pointillé là où personne n’a sa carte, plus soutenu quand la section grandit
 function dessinerPlan(zones, choisir) {
@@ -160,7 +160,7 @@ export class Interface {
         const f = this.fiche;
         const voile = $('fenetre');
         voile.hidden = false;
-        voile.classList.toggle('centre', ['histoire', 'niveau', 'nego', 'fin', 'plan'].includes(f.genre) || !!f.multiple);
+        voile.classList.toggle('centre', ['histoire', 'niveau', 'nego', 'fin', 'plan', 'bilan', 'congres'].includes(f.genre) || !!f.multiple);
         $('f-genre').textContent = GENRES[f.genre] || '';
         $('f-titre').textContent = f.titre;
         // Les trois temps de la conversation : écouter, renseigner, proposer

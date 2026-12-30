@@ -27,6 +27,25 @@ export const ENTREPRISES = [
     { id: 'phonea', nom: 'Centre d’appels Phonéa' }
 ];
 
+// L’arrivée de Rémi, avant la première semaine
+export const INTRO = [
+    {
+        titre: 'De l’autre côté du bureau',
+        texte: 'Il y a un an, Rémi poussait la porte de l’union locale pour demander de l’aide. Depuis, le syndicat CGT Korvane existe.\n\nSur proposition de son syndicat, le congrès l’a élu à la commission exécutive de l’union locale.',
+        suivant: 'Et l’union locale, c’est quoi ?'
+    },
+    {
+        titre: 'L’union locale',
+        texte: 'Elle réunit les syndicats CGT d’un même territoire, quel que soit le métier. Ici, à Valmerande : environ 10 000 habitants, quinze syndicats, et des entreprises où la CGT n’est pas.',
+        lignes: [
+            { nom: 'Martine', texte: 'la secrétaire générale.' },
+            { nom: 'Josiane', texte: 'à la permanence, pour qui pousse la porte.' },
+            { nom: 'La commission exécutive', texte: 'des camarades proposé·es par les syndicats. Rémi en est.' }
+        ],
+        suivant: 'Entrer au local'
+    }
+];
+
 export const SEMAINES = 4;
 export const CAMARADES = 3;
 

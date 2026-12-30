@@ -43,6 +43,20 @@ try {
             await page.waitForTimeout(500);
         }
     };
+    // Dans l'histoire de départ, on peut revenir en arrière sans rien perdre
+    const toucher = async (id) => { await page.tap(`#f-choix button[data-id="${id}"]`); await page.waitForTimeout(600); };
+    await page.evaluate(() => localStorage.setItem('rapport-de-force-partie', 'ancienne partie'));
+    await page.tap('#b-commencer');
+    await page.waitForTimeout(1000);
+    const premiere = await page.textContent('#f-titre');
+    await toucher('suite');
+    await toucher('retour');
+    if (await page.textContent('#f-titre') !== premiere) throw new Error('« Page précédente » ne revient pas');
+    await toucher('retour');
+    if (!await page.isVisible('#accueil')) throw new Error('on ne revient pas à l’accueil');
+    if (await page.evaluate(() => localStorage.getItem('rapport-de-force-partie')) !== 'ancienne partie') throw new Error('revenir en arrière a effacé la partie enregistrée');
+    console.log('✔ l’histoire permet de revenir en arrière, sans rien effacer');
+
     await page.tap('#b-commencer');
     await page.waitForTimeout(1000);
     await passer();
@@ -65,6 +79,61 @@ try {
         await passer();
     }
     console.log('✔ le syndicat, le plan et les repères s’ouvrent');
+
+    // ---------- L'union locale ----------
+    await page.tap('#b-pause');
+    await page.tap('#b-accueil');
+    await page.waitForFunction(() => window.jeuPret, null, { timeout: 240000 });
+    await page.tap('#vue-ul');
+    await page.waitForURL(/vue=ul/);
+    await page.waitForFunction(() => window.jeuPret, null, { timeout: 240000 });
+    const korvane = await page.evaluate(() => localStorage.getItem('rapport-de-force-partie'));
+    if (!korvane || korvane === 'ancienne partie') throw new Error('la partie de Korvane n’est pas enregistrée');
+    await page.tap('#b-commencer');
+    await page.waitForTimeout(800);
+    await toucher('retour');
+    if (!await page.isVisible('#accueil')) throw new Error('union locale : on ne revient pas à l’accueil');
+    await page.tap('#b-commencer');
+    await page.waitForTimeout(800);
+    await passer();
+    console.log('✔ l’union locale démarre');
+
+    // Le rond sous le pouce fait avancer Rémi
+    const depart = await page.evaluate(() => window.__jeu.foule.joueur.z);
+    const rond = await page.locator('#manche').boundingBox();
+    await page.mouse.move(rond.x + rond.width / 2, rond.y + rond.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(rond.x + rond.width / 2, rond.y + 4);
+    await page.waitForTimeout(3000);
+    await page.mouse.up();
+    if (depart - await page.evaluate(() => window.__jeu.foule.joueur.z) < 0.5) throw new Error('union locale : le rond ne fait pas avancer');
+
+    // Toute une année : on écoute chaque demande, puis on clôt la semaine
+    for (let semaine = 1; semaine <= 4; semaine++) {
+        const attente = await page.evaluate(() => window.__jeu.union.enAttente().map((d) => d.qui));
+        for (const qui of attente) {
+            await page.evaluate((nom) => { const j = window.__jeu, ag = j.gens.get(nom); ag.x = ag.aller[0]; ag.z = ag.aller[1]; Object.assign(j.foule.joueur, { x: ag.x + 0.9, z: ag.z + 0.9, vx: 0, vz: 0 }); }, qui);
+            await page.waitForFunction(() => !document.querySelector('#b-agir').hidden, null, { timeout: 30000 });
+            await page.tap('#b-agir');
+            await page.waitForSelector('#f-choix button', { timeout: 30000 });
+            await passer();
+        }
+        await page.tap('#b-actions');
+        await toucher('clore');
+        await toucher('ok');
+        if (semaine < 4) await passer();
+    }
+    if (!(await page.textContent('#f-titre')).startsWith('Le congrès')) throw new Error('union locale : pas de congrès au bout de quatre semaines');
+    await toucher('ok');
+    console.log('✔ une année entière à l’union locale, jusqu’au congrès');
+
+    await page.reload();
+    await page.waitForFunction(() => window.jeuPret, null, { timeout: 240000 });
+    await page.tap('#b-continuer');
+    await page.waitForTimeout(800);
+    if (!await page.evaluate(() => window.__jeu.union.fini)) throw new Error('union locale : la reprise ne retrouve pas l’année');
+    if (await page.evaluate(() => localStorage.getItem('rapport-de-force-partie')) !== korvane) throw new Error('l’union locale a touché la partie de Korvane');
+    console.log('✔ l’union locale se reprend, sans toucher à la partie de Korvane');
 } catch (e) {
     echec = e.message;
 }

@@ -12,6 +12,8 @@ import { construireAtelier, ATELIER } from './atelier.js';
 import { construireEntrepot, ENTREPOT } from './entrepot.js';
 import { construireCour } from './cour.js';
 import { Son } from './son.js';
+import { reglages, memoriser, tactile, modeste } from './reglages.js';
+import { creerManche } from './manche.js';
 
 const $ = (id) => document.getElementById(id);
 const rouge = new THREE.Color(0.75, 0.04, 0.05);
@@ -24,15 +26,7 @@ function echec(message) {
     c.textContent = message;
 }
 
-const tactile = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (tactile) document.body.classList.add('tactile');
-const modeste = tactile || Math.min(window.innerWidth, window.innerHeight) < 600 || (navigator.hardwareConcurrency || 8) <= 4;
-
-// ---------- Réglages (mémorisés sur l'appareil) ----------
-
-const reglages = { reflets: true, flou: true, halo: true, ombres: !modeste, pluie: true, particules: true, fine: !modeste, son: true };
-try { Object.assign(reglages, JSON.parse(localStorage.getItem('rapport-de-force') || '{}')); } catch { /* stockage indisponible */ }
-const memoriser = () => { try { localStorage.setItem('rapport-de-force', JSON.stringify(reglages)); } catch { /* idem */ } };
 
 function demarrer() {
     let renderer;
@@ -313,7 +307,7 @@ function demarrer() {
         $('pause').hidden = !etat.pause;
         son.suspendre(etat.pause);
         touches.clear();
-        lacherManche();
+        manche.lacher();
         if (etat.pause) $('b-reprendre').focus();
     }
     window.addEventListener('keydown', (e) => {
@@ -341,7 +335,7 @@ function demarrer() {
         // La barre d'espace ne doit pas « cliquer » le bouton resté sélectionné
         if (e.code === 'Space' && !ui.fiche && !ui.panneau && etat.lance) e.preventDefault();
     });
-    window.addEventListener('blur', () => { touches.clear(); lacherManche(); });
+    window.addEventListener('blur', () => { touches.clear(); manche.lacher(); });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) basculerPause(true);
         son.suspendre(document.hidden || etat.pause);
@@ -373,33 +367,7 @@ function demarrer() {
         setTimeout(() => { atelier.sirene(); son.sirene(); }, 350);
     }
 
-    // Le manche : on pousse le pouce dans la direction voulue, plus ou moins fort
-    const manche = { x: 0, y: 0, id: null };
-    const base = $('manche'), pommeau = base.firstElementChild;
-    function incliner(e) {
-        const r = base.getBoundingClientRect(), rayon = r.width / 2;
-        let x = (e.clientX - r.left - rayon) / rayon, y = (e.clientY - r.top - rayon) / rayon;
-        const l = Math.hypot(x, y);
-        if (l > 1) { x /= l; y /= l; }
-        manche.x = x; manche.y = y;
-        pommeau.style.transform = `translate(${x * rayon * 0.55}px, ${y * rayon * 0.55}px)`;
-    }
-    function lacherManche() {
-        manche.x = manche.y = 0; manche.id = null;
-        pommeau.style.transform = '';
-        base.classList.remove('tenu');
-    }
-    base.addEventListener('pointerdown', (e) => {
-        if (manche.id !== null) return;
-        e.preventDefault();
-        manche.id = e.pointerId;
-        base.setPointerCapture(e.pointerId);
-        base.classList.add('tenu');
-        incliner(e);
-    });
-    base.addEventListener('pointermove', (e) => { if (e.pointerId === manche.id) incliner(e); });
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) base.addEventListener(ev, (e) => { if (e.pointerId === manche.id) lacherManche(); });
-    base.addEventListener('contextmenu', (e) => e.preventDefault());
+    const manche = creerManche($('manche'));
     let glisse = null;
     $('scene').addEventListener('pointerdown', (e) => { glisse = { id: e.pointerId, x: e.clientX }; $('scene').setPointerCapture(e.pointerId); });
     $('scene').addEventListener('pointermove', (e) => {
@@ -435,10 +403,27 @@ function demarrer() {
             b.textContent = 'Effacer la partie enregistrée et recommencer ?';
             return;
         }
-        effacer();
         entrer();
         $('b-commencer').blur();
         raconter(0);
+    });
+
+    // Revenu de l’histoire à l’accueil : les boutons reprennent leur état
+    const boutonNeuf = { texte: '' };
+    function revenirAccueil() {
+        const b = $('b-commencer');
+        delete b.dataset.sur;
+        b.textContent = boutonNeuf.texte;
+        etat.lance = false;
+        $('accueil').hidden = false;
+        $('hud').hidden = true;
+    }
+    $('b-accueil').addEventListener('click', () => {
+        sauvegarder();
+        etat.oublier = true;
+        const url = new URL(location.href);
+        url.searchParams.delete('graine');
+        location.replace(url);
     });
 
     // ---------- Sauvegarde : on reprend là où on s’était arrêté ----------
@@ -459,6 +444,7 @@ function demarrer() {
         $('b-commencer').textContent = 'Nouvelle partie';
         $('b-commencer').classList.remove('principal');
     }
+    boutonNeuf.texte = $('b-commencer').textContent;
 
     // Seulement aux moments sûrs : ni au milieu d’un choix, ni pendant la manif
     function sauvegarder() {
@@ -522,9 +508,17 @@ function demarrer() {
             const page = PROLOGUE[k];
             return {
                 genre: 'histoire', titre: page.titre, texte: page.texte, lignes: page.lignes, sousTexte: page.sousTexte,
-                choix: [{ id: 'suite', label: page.suivant }].concat(k === 0 ? { id: 'passer', label: 'Passer l’histoire' } : []),
+                choix: [{ id: 'suite', label: page.suivant }, { id: 'retour', label: k ? '← Page précédente' : '← Retour à l’accueil' }]
+                    .concat(k === 0 ? { id: 'passer', label: 'Passer l’histoire' } : []),
                 suite: ([c]) => {
+                    if (c === 'retour') {
+                        if (k) return fiche(k - 1);
+                        revenirAccueil();
+                        return null;
+                    }
                     if (c === 'suite' && k + 1 < PROLOGUE.length) return fiche(k + 1);
+                    // L’ancienne partie n’est effacée qu’ici, une fois l’histoire quittée pour de bon
+                    effacer();
                     setTimeout(ouvrirNiveau1, 0);
                     return null;
                 }
@@ -1218,12 +1212,27 @@ function demarrer() {
     window.__jeu = { get partie() { return partie; }, foule, etat, ui, renderer, scene, camera, lancer, menuActions, LIEUX, monde, son };
 }
 
-try {
-    // Un court délai laisse s'afficher l'écran d'accueil avant la construction
-    requestAnimationFrame(() => setTimeout(() => {
-        try { demarrer(); } catch (e) { console.error(e); if (!$('chargement').dataset.erreur) echec('Le jeu n’a pas pu démarrer : ' + e.message); }
-    }, 30));
-} catch (e) {
-    console.error(e);
-    echec('Le jeu n’a pas pu démarrer : ' + e.message);
+// Le point de vue est choisi sur l’accueil et gardé dans l’adresse
+const vueUL = new URLSearchParams(location.search).get('vue') === 'ul';
+if (vueUL) {
+    document.body.classList.add('vue-ul');
+    for (const bloc of document.querySelectorAll('[data-vue]')) bloc.hidden = bloc.dataset.vue !== 'ul';
+    $('vue-korvane').removeAttribute('aria-current');
+    $('vue-ul').setAttribute('aria-current', 'page');
+    $('barre-ul').hidden = false;
+    $('barre-korvane').hidden = true;
+    for (const id of ['b-syndicat', 'b-plan']) $(id).hidden = true;
+    $('b-actions').innerHTML = '📋 La semaine <kbd>R</kbd>';
+    $('chargement').textContent = 'Ouverture du local…';
 }
+
+// Un court délai laisse s'afficher l'écran d'accueil avant la construction
+requestAnimationFrame(() => setTimeout(async () => {
+    try {
+        if (vueUL) (await import('./ul-vue.js')).demarrerUL();
+        else demarrer();
+    } catch (e) {
+        console.error(e);
+        if (!$('chargement').dataset.erreur) echec('Le jeu n’a pas pu démarrer : ' + e.message);
+    }
+}, 30));

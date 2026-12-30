@@ -238,7 +238,7 @@ body.tactile .aide kbd { display: inline-block; }
 .carte p { line-height: 1.5; margin-bottom: 10px; }
 .genre { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--rouge); font-weight: 800; margin-bottom: 4px !important; }
 .genre:empty, .sous:empty { display: none; }
-#f-texte { white-space: pre-line; }
+#f-texte, #f-sous { white-space: pre-line; }
 .jauge.verrou { opacity: 0.55; }
 .jauge.adherents .trait i { background: var(--jaune); }
 #f-etapes { display: flex; gap: 6px; list-style: none; margin: 0 0 10px; padding: 0; counter-reset: etape; }
@@ -361,3 +361,22 @@ body.tactile .aide kbd { display: inline-block; }
 #f-plan text.compte { font-size: 10px; font-weight: 400; }
 
 .bulle.nom.chef { background: #7a0d14; border-color: #ff6b6b; color: #fff; }
+
+/* ---------- Choix du point de vue ---------- */
+.vues { display: flex; gap: 8px; margin: 0 0 14px; }
+.vues a { flex: 1; text-align: center; text-decoration: none; color: var(--texte); font-weight: 800; padding: 9px 8px; border: 1px solid var(--bord); border-radius: 10px; }
+.vues a small { display: block; font-weight: 400; font-size: 0.75rem; color: var(--doux); }
+.vues a[aria-current="page"] { border-color: var(--rouge); background: rgba(227, 18, 31, 0.28); }
+.vues a:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
+@media (max-height: 500px) { .vues { margin-bottom: 6px; } .vues a { padding: 4px 8px; } .vues a small { display: none; } }
+
+/* À l’union locale, sur petit écran, la liste ne garde que les prénoms pour laisser voir le local */
+@media (max-width: 640px), (max-height: 500px) {
+    #liste-objectifs .sujet { display: none; }
+    body.vue-ul #objectifs { width: min(150px, 45vw); }
+}
+
+/* Les boutons de l'accueil restent sous le pouce, même quand le texte défile */
+#accueil .f-boutons { position: sticky; bottom: -20px; margin: 6px -22px -20px; padding: 10px 22px 20px; background: rgb(15, 14, 24); z-index: 1; }
+@media (max-width: 640px) { #accueil .f-boutons { bottom: -15px; margin: 6px -16px -15px; padding: 10px 16px 15px; } }
+@media (max-height: 500px) { #accueil .f-boutons { bottom: -12px; margin: 6px -16px -12px; padding: 8px 16px 12px; } }

@@ -18,11 +18,29 @@
     </script>
 </head>
 <body>
-    <canvas id="scene" aria-label="Vue en trois dimensions de la ville"></canvas>
+    <canvas id="scene" aria-label="Vue en trois dimensions du jeu"></canvas>
     <div id="bulles" aria-hidden="true"></div>
 
     <div id="hud" hidden>
-        <div class="barre">
+        <div class="barre" id="barre-ul" hidden>
+            <div class="jauge adherents" title="Camarades libres cette semaine">
+                <span class="etiq">Libres</span><strong id="u-libres">0</strong>
+            </div>
+            <div class="jauge" title="Syndiqué·es à la CGT sur le territoire">
+                <span class="etiq">Syndiqués</span><strong id="u-adh">0</strong>
+            </div>
+            <div class="jauge" title="Syndicats qui tiennent debout">
+                <span class="etiq"><span class="long">Syndicats </span>debout</span><strong id="u-debout">0</strong>
+            </div>
+            <div class="jauge" title="Nouvelles bases : entreprises où la CGT est entrée">
+                <span class="etiq"><span class="long">Nouvelles </span>bases</span><strong id="u-bases">0</strong>
+            </div>
+            <div class="jauge rapport" title="Rapport de force sur la ville">
+                <span class="etiq">Rapport<span class="long"> de force</span></span><strong id="u-rap">0 %</strong>
+                <span class="trait"><i id="t-u-rap" style="background: linear-gradient(90deg, #9d0a14, #e3121f, #ffcc33)"></i></span>
+            </div>
+        </div>
+        <div class="barre" id="barre-korvane">
             <div class="jauge" title="Salarié·es mobilisé·es">
                 <span class="etiq">Mobilisés</span><strong id="j-mob">0</strong>
             </div>
@@ -95,6 +113,7 @@
                 <button type="button" class="principal" id="b-reprendre">Reprendre</button>
                 <button type="button" class="b-son-texte">🔊 Couper le son</button>
                 <button type="button" id="b-recommencer">Recommencer la partie</button>
+                <button type="button" id="b-accueil">Retour à l’accueil</button>
                 <a class="bouton" href="../index.html">Retour au site</a>
             </div>
         </div>
@@ -149,6 +168,11 @@
             <button type="button" id="b-son-accueil" class="b-son-coin" aria-label="Couper le son">🔊</button>
             <p class="genre">Un jeu sur la lutte syndicale</p>
             <h1>Rapport <span>de force</span></h1>
+            <nav class="vues" aria-label="Choisir son point de vue">
+                <a href="./" id="vue-korvane" aria-current="page">Chez Korvane<small>Dans l’entreprise</small></a>
+                <a href="?vue=ul" id="vue-ul">L’union locale<small>Sur le territoire</small></a>
+            </nav>
+            <div data-vue="korvane">
             <p>Tu es <strong>Rémi</strong>, opérateur chez <strong>Korvane Industries</strong>, à Valmerande (500 salariés). Au nom de la compétitivité, le droit n’y est plus respecté. Seul, tu n’obtiendras rien. À plusieurs, tout change.</p>
             <ul class="aide">
                 <li><strong>Se déplacer</strong> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches ; le rond sous le pouce gauche sur téléphone.</li>
@@ -158,6 +182,16 @@
                 <li><strong>Agir ensemble</strong> : <kbd>R</kbd> ou le bouton « Actions ».</li>
                 <li><strong>Tourner la vue</strong> : glisser à la souris ou au doigt.</li>
             </ul>
+            </div>
+            <div data-vue="ul" hidden>
+            <p>Tu es <strong>Rémi</strong>, élu à la commission exécutive de l’<strong>union locale CGT</strong> de Valmerande. Quinze syndicats, des demandes chaque semaine, et jamais assez de monde pour tout faire.</p>
+            <ul class="aide">
+                <li><strong>Se déplacer</strong> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches ; le rond sous le pouce gauche sur téléphone.</li>
+                <li><strong>Écouter</strong> : <kbd>Espace</kbd> près d’une personne marquée d’un «&nbsp;!&nbsp;».</li>
+                <li><strong>La semaine</strong> : <kbd>R</kbd> ou le bouton « La semaine » pour voir le territoire et la clore.</li>
+                <li><strong>Quatre semaines</strong>, puis le congrès de l’union locale.</li>
+            </ul>
+            </div>
             <p id="chargement" role="status">Construction de la ville…</p>
             <div class="f-boutons">
                 <button type="button" class="principal" id="b-continuer" disabled hidden>Reprendre</button>

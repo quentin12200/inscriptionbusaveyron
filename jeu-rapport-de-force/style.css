@@ -109,7 +109,14 @@ kbd {
     overflow: hidden;
     backdrop-filter: blur(6px);
 }
-#replier { width: 100%; border: 0; border-radius: 0; background: none; display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; font-size: 0.85rem; text-align: left; }
+#replier { width: 100%; border: 0; border-radius: 0; background: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 0.85rem; text-align: left; }
+#niveau-titre { flex: 1; }
+#niveau-compte { color: var(--jaune); white-space: nowrap; }
+#replier .chevron { font-size: 1.1rem; line-height: 1; transition: transform 0.15s; }
+#replier[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
+/* Replié : il ne reste qu’une petite étiquette */
+#objectifs.replie, body.vue-ul #objectifs.replie, body.vue-ud #objectifs.replie { width: auto; max-width: 62vw; }
+#objectifs.replie #niveau-heure { display: none; }
 #niveau-heure { color: var(--doux); font-weight: 500; white-space: nowrap; }
 #liste-objectifs { list-style: none; padding: 0 10px 9px; font-size: 0.8rem; line-height: 1.35; }
 #liste-objectifs li { padding: 2px 0 2px 20px; position: relative; }

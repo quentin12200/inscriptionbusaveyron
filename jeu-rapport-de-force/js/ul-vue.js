@@ -253,6 +253,7 @@ export function demarrerUL() {
             return li;
         }));
         $('effectif').textContent = '';
+        ui.majRepli(1);
     }
 
     const projection = new THREE.Vector3();

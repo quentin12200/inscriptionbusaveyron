@@ -1,6 +1,7 @@
 // Interface : jauges, objectifs, fenêtres de dialogue et de vote, réglages.
 
 import { ORGANISATION, REPERES, PRINCIPES, EFFECTIF } from './donnees.js';
+import { reglages, memoriser } from './reglages.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -65,15 +66,29 @@ export class Interface {
         this.listeOrga($('liste-orga'), ORGANISATION);
         this.listeOrga($('liste-dates'), REPERES);
         $('liste-principes').append(...PRINCIPES.map((t) => el('li', null, t)));
+        // Le choix de la personne est gardé sur l’appareil
         $('replier').addEventListener('click', () => {
-            const ouvert = $('liste-objectifs').hidden;
-            $('liste-objectifs').hidden = !ouvert;
-            $('effectif').hidden = !ouvert;
-            $('replier').setAttribute('aria-expanded', ouvert);
+            reglages.objectifs = $('liste-objectifs').hidden;
+            memoriser();
+            this.majRepli();
         });
         for (const b of document.querySelectorAll('[data-fermer]')) b.addEventListener('click', () => this.fermerPanneau());
         $('b-reglages').addEventListener('click', () => this.ouvrirPanneau('reglages'));
         $('b-reperes').addEventListener('click', () => this.ouvrirPanneau('reperes'));
+    }
+
+    // Tant que rien n’a été choisi, sur un petit écran le panneau se ferme à partir de la section
+    majRepli(niveau = this.niveauVu || 1) {
+        this.niveauVu = niveau;
+        const petit = window.matchMedia('(max-width: 640px), (max-height: 500px)').matches;
+        const ouvert = reglages.objectifs ?? !(petit && niveau >= 2);
+        $('liste-objectifs').hidden = !ouvert;
+        $('effectif').hidden = !ouvert;
+        $('replier').setAttribute('aria-expanded', ouvert);
+        $('objectifs').classList.toggle('replie', !ouvert);
+        const points = [...$('liste-objectifs').children];
+        $('niveau-compte').textContent = `${points.filter((li) => li.classList.contains('fait')).length}/${points.length}`;
+        $('niveau-compte').hidden = ouvert;
     }
 
     listeOrga(dl, lignes) {
@@ -146,6 +161,7 @@ export class Interface {
         const organisation = partie.faits.syndicat ? `★ Syndicat CGT Korvane${nbSections ? ` · ${nbSections} section${nbSections > 1 ? 's' : ''}` : ''}\n` : (partie.faits.section ? 'Section CGT\n' : '');
         $('effectif').textContent = `${organisation}${EFFECTIF} salarié·es · ${part} % syndiqué·es${partie.faits.section ? ` · ${partie.infos} % informé·es` : ''}${partie.retraites ? ` · ${partie.retraites} à la retraite` : ''}\n${partie.composition}${suivi ? `\n${suivi}` : ''}`;
         $('liste-objectifs').replaceChildren(...liste.map((o) => el('li', o.fait ? 'fait' : '', o.texte)));
+        this.majRepli(partie.niveau);
     }
 
     message(texte, ton = 'info') {

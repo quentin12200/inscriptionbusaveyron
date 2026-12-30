@@ -5,6 +5,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hasard } from './jeu.js';
+import { PERSONNES } from './donnees.js';
+import { Figures, choisirModele } from './figures.js';
+import { textureChasuble } from './chasuble.js';
 import { POSTES, ORIENTATIONS } from './monde.js';
 
 const ROUGES = ['#e11d2a', '#c5121f', '#f0343f', '#b80f1b', '#d91e2a'];
@@ -19,18 +22,24 @@ const CHEVEUX = ['#1c1410', '#3b2618', '#6e4a28', '#a98445', '#111114', '#8c8c90
 function modele(detail) {
     const seg = detail === 'haut' ? 8 : 5;
     const morceaux = [];
-    const piece = (geo, partie, teinte) => {
+    // « toile » : la pièce est peinte avec la toile du chasuble, à ses propres coordonnées ou à un point fixe
+    const piece = (geo, partie, teinte, toile = false) => {
         const g = geo.index ? geo.toNonIndexed() : geo;
         const n = g.attributes.position.count;
-        const info = new Float32Array(n * 2);
-        for (let i = 0; i < n; i++) { info[i * 2] = partie; info[i * 2 + 1] = teinte; }
-        g.setAttribute('aInfo', new THREE.BufferAttribute(info, 2));
+        const uv = g.attributes.uv;
+        const info = new Float32Array(n * 4);
+        for (let i = 0; i < n; i++) {
+            info[i * 4] = partie; info[i * 4 + 1] = teinte;
+            info[i * 4 + 2] = toile === true ? uv.getX(i) : toile ? toile[0] : -1;
+            info[i * 4 + 3] = toile === true ? uv.getY(i) : toile ? toile[1] : -1;
+        }
+        g.setAttribute('aInfo', new THREE.BufferAttribute(info, 4));
         g.deleteAttribute('uv');
         morceaux.push(g);
     };
     const capsule = (r, l, x, y, z) => { const g = new THREE.CapsuleGeometry(r, l, detail === 'haut' ? 3 : 1, seg); g.translate(x, y, z); return g; };
     const boite = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; };
-    // Teintes : 0 veste, 1 pantalon, 2 peau, 3 cheveux, 4 chaussures, 5 bande claire, 6 casque, 7 yeux
+    // Teintes : 0 veste, 1 pantalon, 2 peau, 3 cheveux, 4 chaussures, 6 casque, 7 yeux
     for (const [x, partie] of [[-0.115, 1], [0.115, 2]]) {
         piece(capsule(0.092, 0.62, x, 0.5, 0), partie, 1);
         piece(boite(0.16, 0.11, 0.28, x, 0.065, 0.05), partie, 4);
@@ -52,11 +61,10 @@ function modele(detail) {
         piece(capsule(0.056, 0.2, x, 1.0, 0), avant, 0);
         piece(new THREE.SphereGeometry(0.062, seg, detail === 'haut' ? 6 : 4).translate(x, 0.83, 0), avant, 2);
     }
-    // Chasuble : deux bandes claires
-    for (const y of [1.12, 1.22]) {
-        const bande = new THREE.CylinderGeometry(0.222, 0.222, 0.038, seg + 2, 1, true);
-        bande.scale(1, 1, 0.7); bande.translate(0, y, 0); piece(bande, 7, 5);
-    }
+    // Le chasuble CGT : un tour de corps et deux bretelles
+    const chasuble = new THREE.CylinderGeometry(0.224, 0.228, 0.42, 16, 1, true, -Math.PI / 2);
+    chasuble.scale(1, 1, 0.72); chasuble.translate(0, 1.2, 0); piece(chasuble, 7, 0, true);
+    for (const x of [-0.12, 0.12]) piece(boite(0.07, 0.1, 0.3, x, 1.445, 0), 7, 0, [0.5, 0.97]);
     const casque = new THREE.SphereGeometry(0.182, seg + 2, detail === 'haut' ? 5 : 3, 0, Math.PI * 2, 0, Math.PI * 0.5);
     casque.translate(0, 1.775, 0); piece(casque, 8, 6);
     piece(boite(0.4, 0.028, 0.4, 0, 1.775, 0.02), 8, 6);
@@ -64,7 +72,7 @@ function modele(detail) {
 }
 
 const DECLARATIONS = /* glsl */`
-attribute vec2 aInfo;
+attribute vec4 aInfo;
 attribute vec4 iPos;
 attribute vec4 iAnim;
 attribute vec3 iVeste;
@@ -73,6 +81,7 @@ attribute vec3 iPeau;
 attribute vec3 iPoil;
 attribute vec2 iPlus;
 varying vec3 vTeinte;
+varying vec2 vToile;
 vec3 tourneX(vec3 p, float a, vec3 pivot) {
     p -= pivot;
     float c = cos(a), s = sin(a);
@@ -119,23 +128,25 @@ void poser(inout vec3 p, inout vec3 n) {
     p = vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c) + iPos.xyz;
     n = vec3(n.x * c + n.z * s, n.y, -n.x * s + n.z * c);
     float t = aInfo.y;
+    vToile = aInfo.zw;
     vTeinte = t < 0.5 ? iVeste : t < 1.5 ? iBas : t < 2.5 ? iPeau : t < 3.5 ? iPoil
-        : t < 4.5 ? vec3(0.015) : t < 5.5 ? vec3(0.72, 0.74, 0.7) : t < 6.5 ? vec3(0.85, 0.62, 0.05) : vec3(0.008);
+        : t < 4.5 ? vec3(0.015) : t < 6.5 ? vec3(0.85, 0.62, 0.05) : vec3(0.008);
 }
 `;
 
 function materiauPersonnage() {
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
     m.onBeforeCompile = (s) => {
+        s.uniforms.uToile = { value: textureChasuble() };
         s.vertexShader = s.vertexShader
             .replace('#include <common>', '#include <common>\n' + DECLARATIONS)
             .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(normal);\nvec3 posee = vec3(position);\nposer(posee, objectNormal);')
             .replace('#include <begin_vertex>', 'vec3 transformed = posee;');
         s.fragmentShader = s.fragmentShader
-            .replace('#include <common>', '#include <common>\nvarying vec3 vTeinte;')
-            .replace('#include <color_fragment>', 'diffuseColor.rgb *= vTeinte;')
+            .replace('#include <common>', '#include <common>\nvarying vec3 vTeinte;\nvarying vec2 vToile;\nuniform sampler2D uToile;')
+            .replace('#include <color_fragment>', 'vec4 toile = texture2D(uToile, vToile);\ndiffuseColor.rgb *= vToile.x < -0.5 ? vTeinte : toile.rgb;')
             // Léger éclairage propre pour que les silhouettes restent lisibles la nuit
-            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vTeinte * 0.09;');
+            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.09;');
     };
     m.customProgramCacheKey = () => 'personnage';
     return m;
@@ -292,7 +303,7 @@ class Drapeaux {
 // ---------- La foule ----------
 
 export class Foule {
-    constructor(scene, { capacite = 1100, detail = 'haut', temps, repousser, graine = 3 }) {
+    constructor(scene, { capacite = 1100, detail = 'haut', temps, repousser, graine = 3, bureau = false }) {
         this.capacite = capacite;
         this.repousser = repousser;
         this.rng = hasard(graine);
@@ -340,7 +351,13 @@ export class Foule {
         this.sloganJusqua = 0;
         this.mode = 'cortege';
         this.centre = { x: 0, z: 0 };
+        this.scene = scene;
+        this.bureau = bureau;
+        this.detailles = new Set();
+        this.figures = this.chargement = null;
+        this.chefs = 0;
         this.joueur = this.creer('joueur', -27, 88);
+        this.incarner(this.joueur, 'Rémi');
     }
 
     tirer(l) { return l[Math.floor(this.rng() * l.length)]; }
@@ -369,19 +386,59 @@ export class Foule {
     }
 
     habiller(ag, type) {
+        ag.rouge = type === 'joueur' || type === 'suiveur';
         const c = new THREE.Color();
-        let gilet = 0;
-        if (type === 'joueur') { c.set('#ff1626'); gilet = 1; ag.taille = 1.06; this.a.iPlus.setY(ag.i, 0); }
-        else if (type === 'camarade') { c.set('#ff7a1a'); gilet = 1; ag.taille = 1.06; this.a.iPlus.setY(ag.i, 0); }
+        if (type === 'joueur') { c.set('#ff1626'); ag.taille = 1.06; this.a.iPlus.setY(ag.i, 0); }
+        else if (type === 'camarade') { c.set('#ff7a1a'); ag.taille = 1.06; this.a.iPlus.setY(ag.i, 0); }
         else if (type === 'chef') { c.set('#1b2a4a'); ag.taille = 1.12; this.a.iPlus.setY(ag.i, 0); }
         else if (type === 'suiveur') {
             const sombre = ag.alea < 0.16;
             c.set(sombre ? this.tirer(SOMBRES) : this.tirer(ROUGES));
-            gilet = sombre || ag.alea2 < 0.4 ? 1 : 0;
         } else { c.set(this.tirer(GRIS)); }
         this.a.iVeste.setXYZ(ag.i, c.r, c.g, c.b);
-        this.a.iPlus.setX(ag.i, gilet);
         this.a.iVeste.needsUpdate = this.a.iPlus.needsUpdate = true;
+        this.vetir(ag, type === 'joueur' || type === 'camarade' || type === 'suiveur');
+    }
+
+    // Le chasuble CGT
+    vetir(ag, oui) {
+        ag.chasuble = oui;
+        if (this.a.iPlus.getX(ag.i) === (oui ? 1 : 0)) return;
+        this.a.iPlus.setX(ag.i, oui ? 1 : 0);
+        this.a.iPlus.needsUpdate = true;
+    }
+
+    // Dans le cortège, seul·es les syndiqué·es le portent : les collègues qui ont leur carte,
+    // puis « anonymes » personnes parmi les autres
+    chasubler(cartes, anonymes) {
+        for (const ag of this.suiveurs) this.vetir(ag, ag.id ? cartes.has(ag.id) : anonymes-- > 0);
+    }
+
+    // Donne à un agent un personnage détaillé, s’ils sont chargés ; sinon il garde sa silhouette
+    incarner(ag, prenom, options = {}) {
+        if (!ag) return;
+        ag.prenom = prenom;
+        ag.role = options.chef ? 'chef' : 'personne';
+        const modele = choisirModele(prenom, { bureau: this.bureau, ...options });
+        if (ag.figure && modele !== ag.modele) { this.figures.retirer(ag.figure); ag.figure = null; }
+        ag.modele = modele;
+        this.detailles.add(ag);
+    }
+
+    // Les modèles arrivent après le début de la partie ; on peut aussi les couper pour soulager l’appareil
+    detailler(oui) {
+        this.voulu = oui;
+        if (oui && !this.chargement) {
+            this.chargement = new Figures(this.scene).charger()
+                .then((f) => { this.figures = f; })
+                .catch((e) => console.warn('Personnages détaillés indisponibles :', e.message));
+        }
+        if (!oui) {
+            for (const ag of this.detailles) {
+                if (ag.figure) this.figures.retirer(ag.figure);
+                ag.figure = null;
+            }
+        }
     }
 
     // Salarié·es et passants qui ne sont pas (encore) mobilisé·es
@@ -404,6 +461,7 @@ export class Foule {
         ag.yawPoste = ORIENTATIONS[id];
         ag.yaw = ag.yawPoste ?? 0;
         this.nommes.set(id, ag);
+        this.incarner(ag, PERSONNES.find((p) => p.id === id).nom);
         return ag;
     }
 
@@ -512,6 +570,7 @@ export class Foule {
         if (!this.chef) {
             this.chef = this.creer('chef', x + 1.3, z);
             if (!this.chef) return;
+            this.incarner(this.chef, 'chef', { chef: 1 });
         }
         Object.assign(this.chef, { x: x + 1.3, z, yaw: -Math.PI / 2 });
     }
@@ -527,6 +586,7 @@ export class Foule {
     ajouterRonde(points) {
         const ag = this.creer('chef', points[0][0], points[0][1]);
         if (!ag) return null;
+        this.incarner(ag, `chef ${++this.chefs}`, { chef: this.chefs % 2 ? 1 : 2 });
         ag.ronde = points;
         ag.etape = 1;
         return ag;
@@ -565,6 +625,7 @@ export class Foule {
             ag.libre = ag.poste = false;
             ag.maison = place;
             this.habiller(ag, 'suiveur');
+            this.vetir(ag, false);
             this.soutiens.push(ag);
             manque--;
         }
@@ -788,7 +849,12 @@ export class Foule {
             a.travail = (a.travail || 0) + ((auPoste ? 1 : 0) - (a.travail || 0)) * Math.min(1, dt * 4);
             if (a.travail > 0.05) a.phase += dt * (2.6 + a.alea * 1.8);
             this.a.iPos.setXYZW(a.i, a.x, a.type === 'joueur' ? 0.01 : 0, a.z, a.yaw);
-            this.a.iAnim.setXYZW(a.i, a.phase, a.marche, a.poing > 0.05 ? a.poing : -a.travail, a.taille);
+            // Un personnage détaillé remplace la silhouette, qui est réduite à rien
+            if (a.modele && this.voulu && this.figures) {
+                a.figure ||= this.figures.creer(a.modele);
+                this.figures.animer(a.figure, a, dt);
+            }
+            this.a.iAnim.setXYZW(a.i, a.phase, a.marche, a.poing > 0.05 ? a.poing : -a.travail, a.figure ? 0 : a.taille);
         }
         this.a.iPos.needsUpdate = this.a.iAnim.needsUpdate = true;
 

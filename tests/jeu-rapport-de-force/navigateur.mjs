@@ -62,6 +62,15 @@ try {
     await passer();
     console.log('✔ la partie démarre');
 
+    await page.waitForFunction(() => window.__jeu.foule.joueur.figure, null, { timeout: 120000 });
+    const tenues = await page.evaluate(() => {
+        const f = window.__jeu.foule;
+        return { detailles: [...f.detailles].filter((a) => a.figure).length, remi: f.joueur.chasuble, chefs: f.agents.filter((a) => a.type === 'chef' && a.chasuble).length };
+    });
+    if (tenues.detailles < 5) throw new Error('les personnages détaillés manquent');
+    if (!tenues.remi || tenues.chefs) throw new Error('le chasuble CGT n’est pas sur les bonnes personnes');
+    console.log('✔ les personnages détaillés arrivent, Rémi en chasuble CGT');
+
     const avant = await page.evaluate(() => window.__jeu.foule.joueur.z);
     await page.keyboard.down('ArrowUp'); await page.waitForTimeout(4000); await page.keyboard.up('ArrowUp');
     if (Math.abs(await page.evaluate(() => window.__jeu.foule.joueur.z) - avant) < 0.5) throw new Error('le personnage n’avance pas');

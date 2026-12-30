@@ -190,6 +190,7 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
             if (!a) {
                 const ag = foule.ajouterPilote('camarade', x, z);
                 if (!ag) continue;
+                foule.incarner(ag, nettoyerNom(nom));
                 autres.set(num, a = { ag });
             }
             Object.assign(a, { nom: nettoyerNom(nom), present: true });
@@ -203,12 +204,15 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
     function recevoir(m) {
         if (m.t === 'attente') { if (!entre) dire('Connecté. Rémi n’a pas encore lancé la partie : patiente un instant.'); return; }
         if (m.t === 'refus') { dire('La partie est complète : quatre joueurs. On réessaie…'); return; }
-        if (m.t === 'bienvenue') { moi.nom = nettoyerNom(m.nom); moi.zone = zoneConnue(m.zone); pret = true; return; }
+        if (m.t === 'bienvenue') { moi.nom = nettoyerNom(m.nom); foule.incarner(foule.joueur, moi.nom); moi.zone = zoneConnue(m.zone); pret = true; return; }
         if (m.t === 'etat') { coupe = false; recevoirEtat(m); return; }
         if (!entre) return;
         if (m.t === 'parole') { entendre(m.texte, m.de); return; }
         if (m.t === 'pos') {
-            if (!remi) remi = foule.meneur = foule.ajouterPilote('camarade', m.x, m.z);
+            if (!remi) {
+                remi = foule.meneur = foule.ajouterPilote('camarade', m.x, m.z);
+                foule.incarner(remi, 'Rémi');
+            }
             remi.but = { x: m.x, z: m.z, yaw: m.yaw };
             placer(Array.isArray(m.autres) ? m.autres : []);
             rondes.forEach((r, i) => {

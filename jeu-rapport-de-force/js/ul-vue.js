@@ -52,7 +52,7 @@ export function demarrerUL(scenario) {
     const local = construireLocal(scene, scenario.lieu);
     const repousser = fabriquerCollisions(local.colliders);
     const temps = { value: 0 };
-    const foule = new Foule(scene, { capacite: 60, detail: modeste ? 'bas' : 'haut', temps, repousser });
+    const foule = new Foule(scene, { capacite: 60, detail: modeste ? 'bas' : 'haut', temps, repousser, bureau: true });
     const joueur = foule.joueur;
     Object.assign(joueur, { x: PLACES.entree[0], z: PLACES.entree[1] - 0.4, yaw: Math.PI });
 
@@ -68,6 +68,7 @@ export function demarrerUL(scenario) {
         const p = PLACES[place];
         const ag = installer(p.x, p.z, p.yaw);
         foule.habiller(ag, 'suiveur');
+        foule.incarner(ag, nom);
         gens.set(nom, ag);
     }
     foule.poster(6.9, -4.9, Math.PI);
@@ -87,18 +88,20 @@ export function demarrerUL(scenario) {
             if (RESIDENTS.includes(d.qui) || attendues.has(d.qui)) continue;
             const type = d.permanence ? 'permanence' : 'salle';
             const place = PLACES[type][places[type]++ % PLACES[type].length];
-            if (!d.faite) attendues.set(d.qui, place);
+            // Qui pousse la porte de la permanence sans syndicat n’a pas (encore) de chasuble
+            if (!d.faite) attendues.set(d.qui, [...place, !d.permanence || !!d.syndicat]);
         }
         for (const [nom, ag] of gens) {
             if (RESIDENTS.includes(nom) || attendues.has(nom) || ag.parti) continue;
             partir(ag);
         }
         let file = 0;
-        for (const [nom, [x, z]] of attendues) {
+        for (const [nom, [x, z, syndique]] of attendues) {
             let ag = gens.get(nom);
-            if (!ag) { ag = installer(PARC.x, PARC.z, 0); gens.set(nom, ag); }
+            if (!ag) { ag = installer(PARC.x, PARC.z, 0); foule.incarner(ag, nom); gens.set(nom, ag); }
             if (ag.parti !== false) Object.assign(ag, { x: PLACES.entree[0] + (file % 3 - 1) * 0.6, z: PLACES.entree[1] - 0.2 - file * 0.25 });
             file++;
+            foule.vetir(ag, syndique);
             Object.assign(ag, { parti: false, aller: [x, z], sortie: 0, route: 0 });
         }
     }
@@ -382,11 +385,12 @@ export function demarrerUL(scenario) {
         son.activer(reglages.son);
         majBoutonSon();
         jour.castShadow = reglages.ombres;
+        foule.detailler(reglages.persos);
         redimensionner();
     }
     for (const c of document.querySelectorAll('[data-effet]')) {
         // Seuls ces réglages ont un effet à l’intérieur du local
-        if (!['ombres', 'fine', 'son'].includes(c.dataset.effet)) { c.parentElement.hidden = true; continue; }
+        if (!['ombres', 'persos', 'fine', 'son'].includes(c.dataset.effet)) { c.parentElement.hidden = true; continue; }
         c.checked = reglages[c.dataset.effet];
         c.addEventListener('change', () => { reglages[c.dataset.effet] = c.checked; memoriser(); appliquerReglages(); });
     }

@@ -259,6 +259,7 @@ function demarrer() {
         rendu.flou = reglages.flou;
         rendu.halo = reglages.halo;
         soleil.castShadow = reglages.ombres;
+        foule.detailler(reglages.persos);
         pluie.objet.visible = reglages.pluie;
         fumee.m.visible = tracts.m.visible = confettis.m.visible = reglages.particules;
         redimensionner();
@@ -1325,6 +1326,7 @@ function demarrer() {
             if (etat.manif) foule.accorder(voulu);
             else foule.venir(voulu, ZONES);
         }
+        foule.chasubler(cartes, Math.max(0, partie.adherents - 1 - partie.invites.length - cartes.size));
         foule.avancer(dt, etat.vitesse);
         majAmbiance(dt, false);
         majCamera(dt);
@@ -1384,7 +1386,8 @@ function demarrer() {
                     mesure.lent = 0;
                     if (reglages.fine) { reglages.fine = false; ui.message('Image allégée pour rester fluide (voir Réglages).'); }
                     else if (reglages.ombres) { reglages.ombres = false; ui.message('Ombres coupées pour rester fluide (voir Réglages).'); }
-                    else refletsAlleges = true;
+                    else if (!refletsAlleges) refletsAlleges = true;
+                    else if (reglages.persos) { reglages.persos = false; ui.message('Personnages simplifiés pour rester fluide (voir Réglages).'); }
                     for (const c of document.querySelectorAll('[data-effet]')) c.checked = reglages[c.dataset.effet];
                     appliquerReglages();
                 }

@@ -490,3 +490,23 @@ export const ZONES = [
 // Dans quel service travaille chaque personne
 export const zoneDe = (p) => p.id === 'fatou' ? 'nettoyage' : p.id === 'said' ? 'gardiennage'
     : ({ atelier: 'montage', cour: 'maintenance', logistique: 'logistique', bureaux: 'bureaux' })[p.zone] || null;
+
+// Ce que les syndiqué·es proposent en assemblée. « zone » : d'où vient l'idée
+export const PROPOSITIONS = [
+    { id: 'permanence', zone: 'nuit', titre: 'Une permanence à la prise de poste de nuit',
+      pitch: '« Qu’on nous voie, à nos heures, et à date fixe. »', fait: 'La permanence tient sa première soirée. La nuit n’est plus oubliée.', effet: { confiance: 4 }, infos: true },
+    { id: 'journal', zone: 'montage', titre: 'Un journal du syndicat, écrit par les syndiqué·es',
+      pitch: '« Chaque service raconte ce qu’il vit, avec ses mots. »', fait: 'Le premier numéro circule d’un poste à l’autre. On s’y reconnaît.', effet: { confiance: 3, opinion: 3 }, infos: true },
+    { id: 'questionnaire', zone: 'bureaux', titre: 'Un questionnaire sur la charge de travail',
+      pitch: '« Anonyme, et les résultats reviennent à tout le monde. »', fait: 'Les réponses affluent. Le sujet n’est plus une affaire privée.', effet: { confiance: 3, interne: 8 }, cartes: 3 },
+    { id: 'egalite', zone: 'logistique', titre: 'Un collectif pour l’égalité entre les femmes et les hommes',
+      pitch: '« Salaires, promotions, vestiaires : on regarde poste par poste. »', fait: 'Le collectif compare les situations et prépare des demandes précises.', effet: { confiance: 4, opinion: 3 } },
+    { id: 'accueil', zone: 'maintenance', titre: 'Accueillir chaque nouvel·le syndiqué·e et proposer une formation',
+      pitch: '« Une carte et puis plus rien, c’est comme ça qu’on perd du monde. »', fait: 'Chaque nouveau a un parrain ou une marraine, et une date de formation.', effet: { confiance: 3 }, cartes: 2, forme: true },
+    { id: 'repas', zone: 'nettoyage', titre: 'Un repas partagé ouvert à tous les métiers du site',
+      pitch: '« Se parler avant d’avoir un problème. »', fait: 'Des gens qui se croisaient sans se voir restent à table. La caisse de solidarité se remplit.', effet: { confiance: 4, caisse: 300 } },
+    { id: 'isole', zone: 'gardiennage', titre: 'Recenser les situations de travail isolé',
+      pitch: '« Si je tombe à trois heures du matin, qui le sait ? »', fait: 'La liste est portée au CSE. La direction doit répondre.', effet: { confiance: 3, opinion: 2, pression: -2 } },
+    { id: 'comptes', zone: 'montage', titre: 'Présenter les comptes et à quoi sert la cotisation',
+      pitch: '« C’est notre argent : on veut le voir et en décider. »', fait: 'Les comptes sont lus et discutés. La confiance se voit.', effet: { confiance: 4, caisse: 150 }, cartes: 2 }
+];

@@ -471,6 +471,15 @@ export class Foule {
         Object.assign(this.chef, { x: x + 1.3, z, yaw: -Math.PI / 2 });
     }
 
+    // Un chef qui fait sa ronde, d’un point à l’autre
+    ajouterRonde(points) {
+        const ag = this.creer('chef', points[0][0], points[0][1]);
+        if (!ag) return null;
+        ag.ronde = points;
+        ag.etape = 1;
+        return ag;
+    }
+
     // Les syndiqué·es accourent et l’entourent
     faireBloc(x, z, nombre, victime) {
         const moi = this.nommes.get(victime);
@@ -636,8 +645,23 @@ export class Foule {
                 if (d > 0.25) { vx = dx / d * Math.min(1.1, d * 2); vz = dz / d * Math.min(1.1, d * 2); }
                 const ex = a.x - j.x, ez = a.z - j.z, e = Math.hypot(ex, ez);
                 if (e < 1.2 && e > 0.01) { vx += ex / e * (1.2 - e) * 2.2; vz += ez / e * (1.2 - e) * 2.2; }
+            } else if (a.ronde) {
+                const [cx, cz] = a.ronde[a.etape];
+                const dx = cx - a.x, dz = cz - a.z, d = Math.hypot(dx, dz);
+                if (d < 0.8) a.etape = (a.etape + 1) % a.ronde.length;
+                else { vx = dx / d * 1.5; vz = dz / d * 1.5; }
             } else if (a.type === 'nomme') {
                 if (t < a.poingJusqua) poingVoulu = 1;
+                // Au rendez-vous à l’écart, ou de retour à son poste
+                const [bx, bz] = a.aller || POSTES[a.id];
+                const dx = bx - a.x, dz = bz - a.z, d = Math.hypot(dx, dz);
+                a.enRoute = d > 0.5;
+                if (a.enRoute) {
+                    vx = dx / d * 3.2; vz = dz / d * 3.2;
+                    // Bloqué·e par une machine : on finit le trajet d’un coup
+                    a.route = (a.route || 0) + dt;
+                    if (a.route > 14) { a.x = bx; a.z = bz; }
+                } else a.route = 0;
                 const ex = j.x - a.x, ez = j.z - a.z;
                 // On lève la tête quand Rémi approche, sinon on reste à son travail
                 a.occupe = Math.hypot(ex, ez) >= 6;
@@ -678,12 +702,12 @@ export class Foule {
                 a.vx += (vx - a.vx) * liss;
                 a.vz += (vz - a.vz) * liss;
                 const v = Math.hypot(a.vx, a.vz);
-                if (v > 0.05 && a.type !== 'nomme') {
+                if (v > 0.05 && (a.type !== 'nomme' || a.enRoute)) {
                     a.x += a.vx * dt; a.z += a.vz * dt;
                     this.repousser(a, 0.33);
                 }
                 let yawVoulu = a.yaw;
-                if (a.type === 'nomme') yawVoulu = a.yawVoulu ?? a.yaw;
+                if (a.type === 'nomme') yawVoulu = a.enRoute && v > 0.5 ? Math.atan2(a.vx, a.vz) : (a.yawVoulu ?? a.yaw);
                 else if (a.poste && v <= 0.5) yawVoulu = a.yawPoste;
                 else if (v > 0.5) yawVoulu = Math.atan2(a.vx, a.vz);
                 else if (a.type === 'suiveur') yawVoulu = a.bloc ? Math.atan2(a.bloc.x - a.x, a.bloc.z - a.z) : Math.atan2(j.x - a.x, j.z - a.z);

@@ -84,12 +84,12 @@ export class Interface {
     objectifs(partie, niveau, heure) {
         const liste = partie.objectifs();
         const part = Math.round(100 * partie.adherents / EFFECTIF);
-        const cle = JSON.stringify([partie.niveau, partie.jour, liste, part, partie.infos, partie.annee, partie.faits.section]);
+        const cle = JSON.stringify([partie.niveau, partie.jour, liste, part, partie.infos, partie.annee, partie.faits.section, partie.composition]);
         if (cle === this.cleObjectifs) return;
         this.cleObjectifs = cle;
         $('niveau-titre').textContent = `${partie.niveau}. ${niveau.titre}`;
         $('niveau-heure').textContent = `${partie.annee > 1 ? `An ${partie.annee} · ` : ''}J${partie.jour} · ${heure}`;
-        $('effectif').textContent = `${EFFECTIF} salarié·es · ${part} % syndiqué·es${partie.faits.section ? ` · ${partie.infos} % informé·es` : ''}`;
+        $('effectif').textContent = `${EFFECTIF} salarié·es · ${part} % syndiqué·es${partie.faits.section ? ` · ${partie.infos} % informé·es` : ''}${partie.externe ? `\nMobilisé·es : ${partie.composition}` : ''}`;
         $('liste-objectifs').replaceChildren(...liste.map((o) => el('li', o.fait ? 'fait' : '', o.texte)));
     }
 

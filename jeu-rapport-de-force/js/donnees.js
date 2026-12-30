@@ -3,7 +3,7 @@
 
 export const ENTREPRISE = 'Korvane Industries';
 export const VILLE = 'Valmerande';
-export const EFFECTIF = 180;
+export const EFFECTIF = 500;
 
 export const PROBLEMES = {
     salaire: { nom: 'Salaire' },
@@ -173,7 +173,7 @@ export const FORMATIONS = {
 export const PROLOGUE = [
     {
         titre: 'Korvane Industries, Valmerande',
-        texte: 'Rémi est opérateur à l’atelier de montage depuis huit ans. Il aime son métier : des pompes qui sortent de ses mains et qui tourneront des années.\n\nKorvane emploie 180 personnes. Il y a un an, un groupe financier a racheté l’entreprise. Depuis, un mot revient à toutes les réunions : « compétitivité ».',
+        texte: 'Rémi est opérateur à l’atelier de montage depuis huit ans. Il aime son métier : des pompes qui sortent de ses mains et qui tourneront des années.\n\nKorvane emploie 500 personnes. Il y a un an, un groupe financier a racheté l’entreprise. Depuis, un mot revient à toutes les réunions : « compétitivité ».',
         suivant: 'Et puis ?'
     },
     {

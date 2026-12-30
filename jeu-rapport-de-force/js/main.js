@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { Partie, hasard } from './jeu.js';
-import { NIVEAUX, PROLOGUE, SLOGANS, MOTS, DANGERS } from './donnees.js';
+import { NIVEAUX, PROLOGUE, SLOGANS, MOTS } from './donnees.js';
 import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART } from './monde.js';
 import { Foule, Banderole } from './foule.js';
 import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
@@ -212,7 +212,7 @@ function demarrer() {
     const demande = new URLSearchParams(location.search).get('graine');
     if (demande) graine = parseInt(demande, 10) || graine;
     let partie = new Partie(graine);
-    const foule = new Foule(scene, { capacite: 1100, detail: modeste ? 'bas' : 'haut', temps, repousser });
+    const foule = new Foule(scene, { capacite: 1400, detail: modeste ? 'bas' : 'haut', temps, repousser });
 
     const etat = {
         lance: false, pause: false, yaw: 0, vitesse: 0, elan: 0, manif: null, repere: null, rassemble: false,
@@ -558,7 +558,7 @@ function demarrer() {
             genre: 'action',
             titre: 'Que fait-on ?',
             sousTexte: prochaine ? `Prochaine compétence : ${prochaine.nom.toLowerCase()}, à ${prochaine.seuil} syndiqué·es (${partie.adherents}/${prochaine.seuil}).` : 'Toutes les compétences sont débloquées.',
-            texte: `Niveau ${partie.niveau} · Mobilisé·es : ${partie.mobilises} · Syndiqué·es : ${partie.adherents}`,
+            texte: `Niveau ${partie.niveau} · Mobilisé·es : ${partie.mobilises}${partie.externe ? ` (${partie.composition})` : ''} · Syndiqué·es : ${partie.adherents}`,
             choix: visibles.map((a) => ({
                 id: a.id, label: a.nom, bloque: a.bloque,
                 detail: a.lieu && distance(LIEUX[a.lieu]) > 8 ? `${a.detail} → Je t’y guide.` : a.detail
@@ -744,7 +744,7 @@ function demarrer() {
         if (dangers.length) return dangers.reduce((m, d) => (distance(d) < distance(m) ? d : m));
         const restants = partie.objectifs().filter((o) => !o.fait);
         const faits = partie.faits;
-        const besoinGens = partie.niveau < 4 ? restants.some((o) => o.texte.startsWith('Mobiliser')) : partie.mobilises < 300;
+        const besoinGens = partie.niveau < 4 ? restants.some((o) => o.texte.startsWith('Mobiliser')) : restants.some((o) => o.texte.startsWith('Mobiliser'));
         if (partie.niveau === 5) return LIEUX.direction;
         if (partie.niveau === 4) {
             if (!faits.ul) return LIEUX.ul;

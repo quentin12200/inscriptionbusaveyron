@@ -14,7 +14,7 @@ export const VIE = {
         return {
             genre: 'action',
             titre: 'Tractage : sur quel sujet ?',
-            texte: remontes.length ? 'Voici ce que font remonter les salarié·es que tu as écouté·es.' : 'Personne n’a encore été écouté. Va voir les collègues : le sujet du tract vient d’eux.',
+            texte: (this.riposte ? 'Après la réunion du chef, on repart au contact. ' : '') + remontes.length ? 'Voici ce que font remonter les salarié·es que tu as écouté·es.' : 'Personne n’a encore été écouté. Va voir les collègues : le sujet du tract vient d’eux.',
             choix: remontes.map(([id, n]) => ({
                 id, label: `${nom(id)} · remonté ${n} fois`,
                 detail: `${(this.remontees[id] || []).slice(-3).join(', ')}${id === this.dernierTract ? ' · déjà le sujet du dernier tract' : ''}`
@@ -27,6 +27,11 @@ export const VIE = {
 
     distribuer(sujet) {
         this.delais.tract = 28;
+        const riposte = this.riposte;
+        if (riposte) {
+            this.riposte = false;
+            this.changer({ confiance: sujet === 'general' ? 3 : 7, pression: -4 });
+        }
         const max = Math.max(0, ...Object.values(this.entendus));
         const poids = sujet === 'general' ? 0.6 : (this.entendus[sujet] === max ? 1.25 : 1) * (sujet === this.dernierTract ? 0.8 : 1);
         let venus = this.entier(1, 3) + Math.floor(this.confiance / 22) + (this.faits.cahier ? 2 : 0) + Math.floor(this.adherents / 5);
@@ -39,7 +44,7 @@ export const VIE = {
         this.pression = Math.max(0, this.pression - 1);
         const r = REVENDICATIONS.find((x) => x.id === sujet);
         return this.info(r ? `Tract : ${r.nom.toLowerCase()}` : 'Tract : la CGT',
-            r ? 'Le tract parle de ce que les collègues ont dit eux-mêmes. On le lit jusqu’au bout.' : 'Le tract passe de main en main, mais beaucoup le plient sans le lire.',
+            riposte ? 'On répond au chef dans le tract, puis de vive voix, porte après porte. Sa version ne tient plus.' : r ? 'Le tract parle de ce que les collègues ont dit eux-mêmes. On le lit jusqu’au bout.' : 'Le tract passe de main en main, mais beaucoup le plient sans le lire.',
             this.interne > avant ? `${this.interne - avant} personne(s) de plus.` : 'Tout le monde qui pouvait venir à ce stade est là.');
     },
 
@@ -153,11 +158,93 @@ export const VIE = {
     },
 
     // ---------- La tournée sécurité ----------
+    // ---------- Au-delà du minimum légal, quand un·e salarié·e sur deux est syndiqué·e ----------
+    a_heures() {
+        const f = this.faits;
+        return {
+            genre: 'action',
+            titre: 'Négocier au-delà de la loi',
+            texte: `${this.adherents} syndiqué·es sur ${EFFECTIF} : la direction ne peut plus faire comme si de rien n’était. La loi ne fixe qu’un minimum (24 heures de délégation par mois pour un·e élu·e titulaire à cette taille) : un accord peut prévoir mieux.`,
+            sousTexte: 'Des clauses plus favorables que la loi sont permises par accord (articles L2315-2 et L2141-10 du Code du travail).',
+            choix: [
+                !f.heuresElus && { id: 'elus', label: 'Des heures en plus pour nos élu·es', detail: 'Plus de temps sur le terrain : l’information passe mieux.' },
+                !f.heuresCamarade && { id: 'camarade', label: 'Des heures pour un·e camarade sans mandat', detail: 'Choisi·e par les syndiqué·es : une personne de plus pour aller voir les collègues.' },
+                { id: 'non', label: 'Plus tard' }
+            ].filter(Boolean),
+            suite: ([c]) => {
+                if (c === 'non') return null;
+                f[c === 'elus' ? 'heuresElus' : 'heuresCamarade'] = true;
+                this.jour += 2;
+                this.changer({ confiance: 5, pression: -2 });
+                return this.info('Accord signé', c === 'elus'
+                    ? 'Les élu·es obtiennent des heures en plus du minimum légal. Ça se négocie, et ça se défend.'
+                    : 'Un·e camarade sans mandat obtient des heures pour le syndicat, en plus de ce que prévoit la loi. Le mandat vient des syndiqué·es, et on leur rend des comptes.');
+            }
+        };
+    },
+
+    a_rp() {
+        return {
+            genre: 'action',
+            titre: 'Représentants de proximité',
+            texte: `Rien n’oblige Korvane à en avoir. Mais avec ${this.voix} % des voix et ${this.adherents} syndiqué·es, la CGT pèse assez pour les obtenir : un ou une par service, au plus près du travail, avec des heures pour le faire.`,
+            sousTexte: 'Les représentants de proximité sont mis en place par accord d’entreprise, qui fixe leur nombre, leur rôle et leurs heures (article L2313-7 du Code du travail).',
+            choix: [
+                { id: 'exiger', label: 'Les exiger à la table de négociation', detail: 'Dans l’accord : nombre, attributions santé et sécurité, heures.' },
+                { id: 'non', label: 'Plus tard' }
+            ],
+            suite: ([c]) => {
+                if (c !== 'exiger') return null;
+                this.faits.rp = true;
+                this.jour += 2;
+                this.changer({ confiance: 5, pression: -2 });
+                return this.info('Accord signé', 'La direction n’en voulait pas. Chaque service a maintenant quelqu’un à qui parler, qui fait remonter.');
+            }
+        };
+    },
+
+    // ---------- La contre-attaque : le chef réunit les salarié·es ----------
+    reunionChef() {
+        this.prochaineReunion = 150;
+        this.prochainEvenement = Math.max(this.prochainEvenement, 30);
+        return {
+            genre: 'patron',
+            titre: 'Le chef réunit tout le monde',
+            texte: `« La CGT, ce sont des manipulateurs. Ils se servent de vous. » Dans la salle, ${this.adherents} personne(s) ont leur carte, sur ${EFFECTIF}.`,
+            sousTexte: 'Que faites-vous ?',
+            choix: [
+                { id: 'faits', label: 'Répondre calmement, faits et textes à l’appui', detail: 'Ce qu’on a demandé, obtenu, et qui décide chez nous.' },
+                { id: 'question', label: 'Laisser les collègues l’interroger', detail: 'Leurs questions pèsent plus lourd que nos phrases.' },
+                { id: 'colere', label: 'Crier plus fort que lui', detail: 'Ça soulage. Ça convainc rarement.' }
+            ],
+            suite: ([c]) => this.issueReunion(c)
+        };
+    },
+
+    issueReunion(choix) {
+        // Plus il y a de cartes dans la salle, moins son discours passe
+        const chances = 0.2 + Math.min(0.55, this.adherents / 180) + (this.confiance - 60) * 0.006 + (this.infos >= 80 ? 0.08 : -0.05)
+            + Math.min(0.12, this.relais.length * 0.04) + { faits: 0.18, question: 0.15, colere: -0.2 }[choix];
+        if (this.rng() < chances) {
+            this.changer({ confiance: 3, pression: -2 });
+            const [titre, texte] = this.adherents >= 100
+                ? ['Le chef se fait huer', 'La salle gronde avant la fin de sa phrase. Il range ses notes et s’en va sous les huées.']
+                : this.adherents >= 30
+                    ? ['Le chef se fait huer au fond', 'Des « hou ! » partent de plusieurs rangs. « Manipulés ? C’est nous, la CGT ! » La réunion tourne court.']
+                    : ['Le chef n’est pas suivi', 'Un silence, puis une voix : « Et mes heures, on en parle ? » Il écourte la réunion.'];
+            return this.info(titre, texte, this.cartes(1 + this.adherents / 40).trim() || 'Plus il y aura de syndiqué·es, moins ce discours passera.');
+        }
+        this.riposte = true;
+        this.delais.tract = 0;
+        this.changer({ confiance: -7, interne: -6, pression: 4 });
+        return this.info('Le chef a marqué des points', 'Des collègues repartent en baissant les yeux. « Et si c’était vrai ? »', 'Rien n’est perdu : il faut repartir tracter, et parler avec chacun·e.');
+    },
+
     a_tournee() {
         return {
             genre: 'action',
             titre: 'Tournée sécurité avec la CSSCT',
-            texte: `Korvane compte ${EFFECTIF} salarié·es. La commission santé, sécurité et conditions de travail (CSSCT) n’est obligatoire qu’à partir de 300, sauf décision de l’inspection du travail ou site à risques : vos élu·es l’ont obtenue par accord.\n\n${DANGERS.length} endroits à inspecter. Suis la flèche.`,
+            texte: `Korvane compte ${EFFECTIF} salarié·es : à partir de 300, la commission santé, sécurité et conditions de travail (CSSCT) est obligatoire (article L2315-36). Vos élu·es y siègent.\n\n${DANGERS.length - this.tournee.length} endroits à inspecter. Suis la flèche.`,
             sousTexte: 'Le CSE procède à intervalles réguliers à des inspections en santé, sécurité et conditions de travail (article L2312-13).',
             choix: [{ id: 'go', label: 'Commencer la tournée' }, { id: 'non', label: 'Plus tard' }],
             suite: ([c]) => {
@@ -211,7 +298,8 @@ export const VIE = {
     // ---------- Informer : les syndiqué·es d'abord, puis l'extérieur ----------
     // Après un fait marquant, une partie des syndiqué·es ne sait plus où on en est
     nouvelle(reste = 35) {
-        if (this.faits.section) this.infos = Math.min(this.infos, reste);
+        // Avec des représentant·es de proximité, l’information se perd moins vite
+        if (this.faits.section) this.infos = Math.min(this.infos, this.faits.rp ? Math.max(reste, 60) : reste);
     },
 
     a_informer() {
@@ -227,7 +315,8 @@ export const VIE = {
             ],
             suite: (ids) => {
                 const part = { mail: 0.6, direct: Math.min(0.85, 0.65 + 0.07 * this.relais.length), telephone: 0.6 };
-                const manques = ids.reduce((m, id) => m * (1 - part[id]), 1);
+                // Avec des heures en plus, les élu·es vont voir davantage de monde
+                const manques = ids.reduce((m, id) => m * (1 - part[id]), 1) * (this.faits.heuresElus ? 0.5 : 1);
                 this.infos = Math.max(this.infos, Math.round(100 * (1 - manques)));
                 this.delais.informer = 15;
                 if (ids.length > 1) this.jour += 1;
@@ -247,18 +336,23 @@ export const VIE = {
             choix: [
                 { id: 'ul', label: 'L’union locale', detail: 'Les autres syndicats de la ville l’apprennent.' },
                 { id: 'ud', label: 'L’union départementale', detail: 'Un appui, et l’information circule dans le département.' },
-                { id: 'presse', label: 'La presse locale', detail: 'Porte loin. Mal comprise si la ville ne suit pas encore.' },
+                { id: 'presse', label: 'La presse locale', detail: 'Peut amener des habitant·es. Mal comprise si la ville ne suit pas encore.' },
                 { id: 'facebook', label: `La page Facebook ${qui}`, detail: 'Nos mots, sans intermédiaire.' },
                 { id: 'interne', label: 'Rester en interne cette fois' }
             ],
             suite: (ids) => {
                 if (ids.includes('interne')) return null;
                 const ville = this.niveau >= 4;
-                const effet = { opinion: 0, confiance: 0, externe: 0 };
+                const effet = { opinion: 0, confiance: 0, externe: 0, habitants: 0 };
+                // La presse et Facebook touchent la population : tout de suite en ville, sinon le jour de la manifestation
+                for (const m of ['presse', 'facebook']) if (ids.includes(m) && !this.medias.includes(m)) this.medias.push(m);
                 if (ids.includes('ul')) { effet.confiance += 1; effet.externe += ville ? 8 : 0; }
                 if (ids.includes('ud')) effet.opinion += 2;
-                if (ids.includes('presse')) effet.opinion += this.opinion >= 35 ? 5 : -2;
-                if (ids.includes('facebook')) { effet.opinion += 3; effet.externe += ville ? 5 : 0; }
+                if (ids.includes('presse')) {
+                    effet.opinion += this.opinion >= 35 ? 5 : -2;
+                    effet.habitants += ville && this.opinion >= 35 ? 25 : 0;
+                }
+                if (ids.includes('facebook')) { effet.opinion += 3; effet.habitants += ville ? 12 : 0; }
                 this.delais.communiquer = 30;
                 this.changer(effet);
                 this.effets.push({ type: 'tracts' });
@@ -343,13 +437,15 @@ export const VIE = {
         this.annee++;
         Object.assign(this, {
             niveau: 2, jour: 1, tours: 0, collectes: 0, bonusNego: 0, fin: null, session: null, horloge: 0,
-            interne: Math.min(170, Math.max(this.adherents - 1, Math.round(this.interne * 0.3))),
+            interne: Math.min(Math.round(170 * EFFECTIF / 180), Math.max(this.adherents - 1, Math.round(this.interne * 0.3))),
             externe: 0,
+            habitants: 0,
+            medias: [],
             confiance: { victoire: 62, compromis: 54 }[type] ?? 44,
             opinion: 45,
             caisse: Math.round(this.caisse * 0.5),
             pression: Math.min(12, 2 + 2 * this.annee),
-            infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false,
+            infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80,
             demandesSyndiques: [], demandesVues: [], dernierTract: null,
             prochainEvenement: 80, prochainSpontane: 14, prioriteNego: null
         });
@@ -361,11 +457,5 @@ export const VIE = {
         this.effets = [];
         this.annonces = [];
         for (const p of this.personnes) p.attente = 0;
-    },
-
-    // Ce que la partie donne à lire : l'an passé, l'acquis
-    rappelAcquis() {
-        const noms = new Set(REVENDICATIONS.map((r) => r.nom));
-        return this.acquisNego.filter((t) => [...noms].some((n) => t.includes(n))).slice(-5);
     }
 };

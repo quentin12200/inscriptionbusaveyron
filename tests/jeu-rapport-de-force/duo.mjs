@@ -51,7 +51,8 @@ async function ouvrir(nom) {
     return page;
 }
 
-const LENT = { timeout: 120000 };
+// Sur GitHub, sans carte graphique, charger un troisième jeu à côté des deux autres dépasse 110 s
+const LENT = { timeout: 240000 };
 const attendre = (page, fonction, arg) => page.waitForFunction(fonction, arg, LENT);
 const titre = (page) => page.evaluate(() => window.__jeu.ui.fiche?.titre || '');
 async function fermerTout(page) {
@@ -329,7 +330,7 @@ try {
     }
     console.log('✔ la sauvegarde de l’invité n’est pas touchée');
 } catch (e) {
-    echec = e.message;
+    echec = e.stack || e.message; // la pile dit quelle étape attendait
     for (const [nom, page] of [['hote', hote], ['invite', invite]]) {
         if (process.env.CAPTURES && page) await page.screenshot({ path: path.join(process.env.CAPTURES, `echec-${nom}.png`) }).catch(() => {});
     }

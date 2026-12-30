@@ -3,6 +3,8 @@ import { Partie } from '../../jeu-rapport-de-force/js/jeu.js';
 import { PERSONNES, FREINS, VOISINS, PROBLEMES, ZONES, EFFECTIF } from '../../jeu-rapport-de-force/js/donnees.js';
 import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
 import { jouer, jouerSur } from './bot.mjs';
+import { Camarade, ficheAEnvoyer, nettoyerNom } from '../../jeu-rapport-de-force/js/duo.js';
+import { hasard } from '../../jeu-rapport-de-force/js/jeu.js';
 
 let echecs = 0;
 const verifier = (vrai, texte) => { console.log(`${vrai ? '✔' : '✘'} ${texte}`); if (!vrai) echecs++; };
@@ -156,6 +158,95 @@ const voter = (zones) => {
 const partout = voter(Object.fromEntries(ZONES.map((z) => [z.id, 2])));
 const coin = voter({ montage: 14 });
 verifier(partout.faits.elus > 0 && partout.voix > coin.voix + 10, `présente partout, la CGT fait bien plus de voix (${partout.voix} % contre ${coin.voix} %)`);
+
+// ---------- Jouer à deux ----------
+const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', zone: 'maintenance' }); c.arriver(p); return { p, c }; };
+{
+    const { p, c } = deux();
+    const cartes = p.adherents;
+    c.arriver(p);
+    const reprise = Partie.restaurer(JSON.parse(JSON.stringify(p.exporter())));
+    new Camarade({ nom: 'Alice', zone: 'bureaux' }).arriver(reprise);
+    verifier(cartes === 2 && p.adherents === 2 && reprise.adherents === 2 && reprise.camarade.zone === 'maintenance', 'l’invité·e compte une seule fois, même après reprise');
+    verifier(nettoyerNom('  <b>Zoé</b>\n' + 'x'.repeat(50)).length <= 20 && !nettoyerNom('<i>').includes('<') && nettoyerNom('') === 'Camarade', 'le prénom reçu est nettoyé');
+}
+{
+    const { p, c } = deux();
+    const qui = p.accessibles()[0].id;
+    const chezLui = c.demander(p, { t: 'parler', id: qui });
+    const texte = JSON.stringify(chezLui);
+    verifier(!texte.includes('suite') && chezLui.fiche.choix.length > 1, 'la fenêtre envoyée ne contient que du texte');
+    verifier(c.choisir(p, chezLui.n, ['inconnu']) === null && c.choisir(p, chezLui.n - 1, ['ecouter']) === null && c.choisir(p, chezLui.n, ['ecouter', 'proposer']) === null && !p.personne(qui).ecoute,
+        'un choix qui n’est pas dans la fenêtre est ignoré');
+    const apres = c.choisir(p, chezLui.n, ['ecouter']);
+    verifier(p.personne(qui).ecoute && JSON.stringify(apres).includes('Alice') && !JSON.stringify(apres).includes('Rémi'), 'ce que dit Rémi, c’est l’invité·e qui le dit');
+    // L’hôte et l’invité·e abordent la même personne : elle ne compte qu’une fois
+    p.rng = Object.assign(() => 0, { lire: p.rng.lire, poser: p.rng.poser });
+    const chezHote = p.dialogue(qui);
+    chezHote.suite(['proposer']);
+    const mobilises = p.mobilises;
+    const encore = c.choisir(p, apres.n, ['proposer']);
+    verifier(p.mobilises === mobilises && encore.fiche.texte.includes('déjà'), 'la même personne ne rejoint pas deux fois');
+    const a = p.proposerCarte(p.personne(qui)), b = p.proposerCarte(p.personne(qui));
+    p.personne(qui).frein ||= 'temps';
+    p.conclureAdhesion(p.personne(qui), 2, 'x');
+    const nb = p.adherents;
+    p.conclureAdhesion(p.personne(qui), 2, 'x');
+    verifier(a && b && p.adherents === nb, 'ni prendre deux fois sa carte');
+}
+{
+    const { p, c } = deux();
+    p.demandesSyndiques.push({ id: 'planning', qui: 'Marie', age: 0 });
+    const aHote = p.repondreDemande('planning'), aInvite = c.demander(p, { t: 'demande', id: 'planning' });
+    const repondre = (f) => { let s = f.suite(['oui']); if (s.choix.some((x) => x.id === 'oui')) s = s.suite(['oui']); return s; };
+    repondre(aHote);
+    const confiance = p.confiance, jour = p.jour;
+    let r = c.choisir(p, aInvite.n, ['oui']);
+    if (r.fiche.choix.some((x) => x.id === 'oui')) r = c.choisir(p, r.n, ['oui']);
+    verifier(!p.demandesSyndiques.length && p.confiance === confiance && p.jour === jour, 'une demande ne reçoit qu’une réponse');
+}
+{
+    const { p, c } = deux();
+    p.faits.section = true;
+    p.zoneVisee = 'bureaux';
+    const z = ZONES.find((x) => x.id === 'maintenance');
+    const chezHote = p.sujetZone(z), f = c.demander(p, { t: 'service', id: 'maintenance' });
+    verifier(f.fiche && p.zoneVisee === 'bureaux', 'l’invité·e visite un service sans déplacer le repère de l’hôte');
+    chezHote.suite(['faux1']);
+    const confiance = p.confiance;
+    const attente = c.demander(p, { t: 'service', id: 'maintenance' });
+    verifier(chezHote.suite(['faux1']).titre === 'Déjà fait' && p.confiance === confiance && attente.fiche.texte.includes('Déjà rencontré'), 'un service n’est pas rencontré deux fois de suite');
+    const proche = p.accessibles()[0];
+    const barre = c.demander(p, { t: 'parler', id: proche.id }, { chefPres: () => true });
+    c.choisir(p, barre.n, ['ecart']);
+    verifier(c.rendezVous === proche.id && p.rendezVous === null, 'le rendez-vous de l’invité·e reste le sien');
+}
+{
+    // Des parties entières avec un·e camarade qui agit n’importe comment : rien ne casse
+    let finies = 0, fausses = 0;
+    for (let graine = 1; graine <= 60; graine++) {
+        const { p, c } = (() => { const p = new Partie(graine), c = new Camarade({ nom: 'Alice', zone: 'montage' }); c.arriver(p); return { p, c }; })();
+        const r = hasard(graine * 13), pioche = (l) => l[Math.floor(r() * l.length)];
+        let fiche = null;
+        const avancer = p.avancer.bind(p);
+        p.avancer = (dt) => {
+            avancer(dt);
+            if (p.fin || r() > 0.3) return;
+            if (fiche?.fiche && !fiche.fiche.fin) {
+                const libres = fiche.fiche.choix.filter((x) => !x.bloque).map((x) => x.id);
+                fiche = c.choisir(p, fiche.n, [pioche(libres)]);
+            } else {
+                const t = pioche(['parler', 'demande', 'service']);
+                const id = t === 'parler' ? pioche(p.accessibles())?.id : t === 'demande' ? p.demandesSyndiques[0]?.id : pioche(ZONES).id;
+                fiche = c.demander(p, { t, id }, { chefPres: () => r() < 0.2 });
+            }
+            if (p.adherents > p.interne + 1 || new Set(p.cartesNommees).size !== p.cartesNommees.length) fausses++;
+        };
+        if (jouerSur(p, graine, graine % 2 ? 'patient' : 'hasard')) finies++;
+        if (!p.fin) finies--;
+    }
+    verifier(finies === 60 && !fausses, `60 parties à deux vont au bout, les comptes restent justes (${finies}, ${fausses})`);
+}
 
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');
 process.exit(echecs ? 1 : 0);

@@ -1,0 +1,243 @@
+// Jouer à deux, côté invité : un·e syndiqué·e de base de Korvane. La partie est chez l'hôte ;
+// cet écran en reçoit une copie, et demande à l'hôte de faire ce que l'on choisit.
+
+import { joindre, codeValide } from './reseau.js';
+import { Partie } from './jeu.js';
+import { nettoyerNom, zoneConnue } from './duo.js';
+import { ZONES } from './donnees.js';
+
+const CLE = 'rapport-de-force-moi';
+const $ = (id) => document.getElementById(id);
+
+function identite() {
+    try {
+        const d = JSON.parse(sessionStorage.getItem(CLE));
+        if (d?.cle) return d;
+    } catch { /* première visite */ }
+    return { cle: crypto.getRandomValues(new Uint32Array(2)).join('-'), nom: '', zone: 'montage' };
+}
+
+export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, rondes }) {
+    const moi = identite();
+    let liaison = null, entre = false, visee = null, rdv = null, fenetre = null, abandon = false;
+    let remi = null, effets = [], enPause = false, pret = false;
+    let annee = null; // « graine-année » de la partie affichée
+
+    const dire = (texte) => { $('j-etat').textContent = texte; };
+    const envoyer = (m) => liaison?.envoyer(m);
+
+    // ---------- L'accueil : un prénom, un service ----------
+    for (const bloc of document.querySelectorAll('#accueil .vues, #accueil [data-vue], #b-commencer, #b-continuer, #b-inviter, #b-inviter-pause, #b-recommencer')) bloc.hidden = true;
+    $('bloc-invite').hidden = false;
+    $('b-rejoindre').hidden = false;
+    $('j-nom').value = moi.nom;
+    $('j-zone').replaceChildren(...ZONES.map((z) => new Option(z.nom, z.id)));
+    $('j-zone').value = zoneConnue(moi.zone);
+    if (!codeValide(code)) dire('Ce lien d’invitation est incomplet. Demande à ton camarade de le renvoyer.');
+
+    $('j-nom').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('b-rejoindre').click(); });
+    // La page s’est rechargée pour suivre une nouvelle partie : on rejoint sans rien redemander
+    if (moi.retour) {
+        delete moi.retour;
+        const attendreLaVille = setInterval(() => {
+            if ($('b-rejoindre').disabled) return;
+            clearInterval(attendreLaVille);
+            $('b-rejoindre').click();
+        }, 300);
+    }
+
+    $('b-rejoindre').addEventListener('click', async () => {
+        moi.nom = nettoyerNom($('j-nom').value);
+        moi.zone = zoneConnue($('j-zone').value);
+        try { sessionStorage.setItem(CLE, JSON.stringify(moi)); } catch { /* indisponible */ }
+        $('b-rejoindre').disabled = true;
+        dire('Connexion à la partie…');
+        try {
+            liaison = await joindre(code, {
+                surOuvert: () => envoyer({ t: 'bonjour', nom: moi.nom, zone: moi.zone, cle: moi.cle }),
+                surMessage: recevoir,
+                surCoupure: () => {
+                    fermerFenetre();
+                    if (entre) ui.message('Connexion perdue avec Rémi : on réessaie…', 'patron');
+                    else dire('La partie ne répond pas. Demande à ton camarade de garder son jeu à l’écran. On réessaie…');
+                }
+            });
+        } catch {
+            $('b-rejoindre').disabled = false;
+            dire('Impossible de charger la mise en relation. Vérifie ta connexion, puis réessaie.');
+        }
+    });
+
+    // Sa place, dix fois par seconde
+    setInterval(() => {
+        if (!entre) return;
+        const { x, z, yaw } = foule.joueur;
+        envoyer({ t: 'pos', x, z, yaw });
+    }, 100);
+
+    // ---------- Les fenêtres : écrites chez l'hôte, choisies ici ----------
+    function attente(titre) {
+        abandon = false;
+        fenetre = { genre: 'dialogue', titre, texte: '…', choix: [{ id: 'non', label: 'Fermer' }], suite: () => { abandon = true; envoyer({ t: 'fermer' }); return null; } };
+        return fenetre;
+    }
+
+    function fermerFenetre() {
+        if (ui.fiche && ui.fiche === fenetre) ui.fermer();
+        fenetre = null;
+    }
+
+    function afficher({ n, fiche }) {
+        if (abandon) { abandon = false; return; }
+        if (!fiche) { fermerFenetre(); return; }
+        const f = {
+            ...fiche,
+            suite: (ids) => {
+                if (fiche.fin) { envoyer({ t: 'fermer' }); return null; }
+                envoyer({ t: 'choisir', n, ids });
+                return attente(fiche.titre);
+            }
+        };
+        if (ui.fiche && ui.fiche === fenetre) { ui.fiche = f; ui.afficher(); } else ui.ouvrir(f);
+        fenetre = f;
+    }
+
+    function demander(t, id, titre) {
+        if (ui.bloque) return;
+        envoyer({ t, id });
+        ui.ouvrir(attente(titre));
+    }
+
+    // ---------- Ce qui arrive de l'hôte ----------
+    function recevoir(m) {
+        if (m.t === 'attente') { if (!entre) dire('Connecté. Rémi n’a pas encore lancé la partie : patiente un instant.'); return; }
+        if (m.t === 'refus') { dire('Une autre personne joue déjà avec ce lien. On réessaie…'); return; }
+        if (m.t === 'bienvenue') { moi.nom = nettoyerNom(m.nom); moi.zone = zoneConnue(m.zone); pret = true; return; }
+        if (m.t === 'etat') { recevoirEtat(m); return; }
+        if (!entre) return;
+        if (m.t === 'pos') {
+            if (!remi) remi = foule.meneur = foule.ajouterPilote('camarade', m.x, m.z);
+            remi.but = { x: m.x, z: m.z, yaw: m.yaw };
+            rondes.forEach((r, i) => {
+                const c = m.chefs?.[i];
+                if (c) { r.ag.ronde = null; r.ag.but = { x: c[0], z: c[1], yaw: c[2] }; }
+            });
+            if (m.pause && !enPause) ui.message('Rémi a mis le jeu en pause.');
+            enPause = !!m.pause;
+        } else if (m.t === 'fiche') afficher(m);
+        else if (m.t === 'annonce') ui.message(String(m.texte), m.ton);
+        else if (m.t === 'effet') { if (typeof m.effet?.type === 'string') effets.push(m.effet); }
+        else if (m.t === 'fin') ui.ouvrir({ genre: 'fin', titre: String(m.titre), texte: String(m.texte), sousTexte: 'Quand Rémi relance une année ou une partie, tu y reviens tout seul.', choix: [{ id: 'ok', label: 'Fermer' }] });
+    }
+
+    function recevoirEtat(m) {
+        if (!pret) return;
+        let p;
+        try { p = Partie.restaurer(m.partie); } catch { return; }
+        // Nouvelle partie ou nouvelle année chez l’hôte : la ville se remet à neuf
+        const celle = `${p.graine}-${p.annee}`;
+        if (annee && annee !== celle) {
+            try { sessionStorage.setItem(CLE, JSON.stringify({ ...moi, retour: true })); } catch { /* indisponible */ }
+            location.reload();
+            return;
+        }
+        annee = celle;
+        p.effets = partie().effets;
+        remplacer(p);
+        for (const x of p.personnes) if (x.rejoint) foule.rallier(x.id);
+        rdv = m.rdv || null;
+        etat.manif = m.manif ? { index: 0, etapes: [] } : null;
+        if (entre) return;
+        entre = true;
+        const z = ZONES.find((x) => x.id === moi.zone);
+        Object.assign(foule.joueur, { x: z.x, z: z.z, vx: 0, vz: 0 });
+        // Le décor retrouve ce qui a déjà été gagné
+        for (const t of ['section', 'piquet', 'blocage']) if (p.faits[t]) p.effets.push({ type: t });
+        entrer();
+        ui.ouvrir({
+            genre: 'niveau',
+            titre: `${moi.nom}, syndiqué·e CGT`,
+            texte: `Tu travailles au service ${z.court} chez Korvane. Rémi et toi, vous jouez la même partie : ce que l’un·e fait compte pour les deux.\n\nTu peux aller parler aux collègues, répondre aux demandes des syndiqué·es (bouton « Actions ») et faire campagne dans les services.`,
+            sousTexte: 'Le syndiqué est auteur, acteur et décideur de son syndicat.',
+            choix: [{ id: 'ok', label: 'Aller voir les collègues' }]
+        });
+    }
+
+    // ---------- Ce que l'on peut faire ----------
+    function menu() {
+        if (ui.bloque || !entre) return;
+        const p = partie();
+        const demandes = p.listeActions().filter((a) => a.id.startsWith('d:'));
+        const services = p.faits.section ? ZONES : [];
+        ui.ouvrir({
+            genre: 'action',
+            menu: true,
+            titre: 'Que fais-tu ?',
+            sousTexte: p.faits.section ? 'Touche un service pour y aller.' : 'Les services s’ouvriront avec la section syndicale.',
+            texte: `Mobilisé·es : ${p.mobilises} · Syndiqué·es : ${p.adherents}`,
+            tableau: p.faits.section ? { vie: p.vieSyndicale(), services: ZONES.map((z) => ({ court: z.court, n: p.nombreZone(z.id) })), notes: [] } : null,
+            choix: demandes.map((a) => ({ id: a.id, label: a.nom, detail: a.detail, urgent: a.urgent, groupe: a.urgent ? '🔴 En priorité' : '🤝 Les demandes' }))
+                .concat(services.map((z) => {
+                    const attendre = Math.ceil(p.delais['zone_' + z.id] || 0);
+                    return { id: z.id, label: z.nom, groupe: '📣 Aller voir un service', bloque: attendre ? `Déjà rencontré : à nouveau dans ${attendre} s` : null };
+                }))
+                .concat({ id: 'non', label: 'Fermer', groupe: 'Aussi' }),
+            suite: ([id]) => {
+                if (id.startsWith('d:')) setTimeout(() => demander('demande', id.slice(2), 'La demande d’un·e syndiqué·e'), 0);
+                else viser(id);
+                return null;
+            }
+        });
+    }
+
+    function viser(id) {
+        const z = ZONES.find((x) => x.id === id);
+        if (!z) return;
+        visee = id;
+        ui.message(`Service visé : ${z.nom}. Suis la flèche.`, 'bien');
+    }
+
+    function plan() {
+        if (ui.bloque || !entre) return;
+        const f = partie().fichePlan();
+        f.sousTexte = partie().faits.section ? 'Touche un service pour y aller.' : 'On pourra viser un service avec la section syndicale.';
+        f.choix = f.choix.filter((c) => !c.id.startsWith('s-'));
+        f.suite = ([id]) => { viser(id); return null; };
+        ui.ouvrir(f);
+    }
+
+    return {
+        menu,
+        plan,
+        syndicat() { if (!ui.bloque && entre) ui.ouvrir(partie().ficheSyndicat()); },
+        effets() { return effets.splice(0); },
+        get rendezVous() { return rdv; },
+        get etiquette() { return remi ? { ag: remi, nom: 'Rémi' } : null; },
+        contexte(voisin, distance) {
+            if (!entre) return null;
+            const z = ZONES.find((x) => x.id === visee);
+            if (z && distance(z) < 7) return { texte: `🤝 Aller à la rencontre : ${z.court}`, faire: () => { visee = null; demander('service', z.id, z.nom); } };
+            if (voisin) return { texte: `💬 Parler à ${voisin.nom}`, faire: () => demander('parler', voisin.id, voisin.nom) };
+            return null;
+        },
+        cible(distance) {
+            if (!entre) return null;
+            const p = partie();
+            if (etat.manif && remi) return { x: remi.x, z: remi.z, nom: 'Le cortège' };
+            if (rdv) {
+                const ag = foule.nommes.get(rdv), qui = p.personne(rdv);
+                if (ag && qui && !qui.rejoint) return { x: ag.x, z: ag.z, nom: `Rendez-vous avec ${qui.nom}` };
+            }
+            const z = ZONES.find((x) => x.id === visee);
+            if (z) return { x: z.x, z: z.z, nom: z.nom };
+            let meilleur = null, d = Infinity;
+            for (const x of p.accessibles()) {
+                if (x.attente > 0) continue;
+                const ag = foule.nommes.get(x.id);
+                const dd = distance(ag);
+                if (dd < d) { d = dd; meilleur = { x: ag.x, z: ag.z, nom: x.nom }; }
+            }
+            return meilleur;
+        }
+    };
+}

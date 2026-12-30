@@ -14,6 +14,8 @@ import { construireCour } from './cour.js';
 import { Son } from './son.js';
 import { reglages, memoriser, tactile, modeste } from './reglages.js';
 import { creerManche } from './manche.js';
+import { creerHote } from './hote.js';
+import { creerInvite } from './invite.js';
 
 const $ = (id) => document.getElementById(id);
 const rouge = new THREE.Color(0.75, 0.04, 0.05);
@@ -206,6 +208,9 @@ function demarrer() {
     const demande = new URLSearchParams(location.search).get('graine');
     if (demande) graine = parseInt(demande, 10) || graine;
     let partie = new Partie(graine);
+    // À deux : on héberge la partie, ou bien on la rejoint par un lien
+    const code = new URLSearchParams(location.search).get('rejoindre');
+    let hote = null, invite = null;
     const foule = new Foule(scene, { capacite: 1400, detail: modeste ? 'bas' : 'haut', temps, repousser });
 
     const etat = {
@@ -382,10 +387,12 @@ function demarrer() {
     $('b-recommencer').addEventListener('click', () => recommencer());
     $('b-syndicat').addEventListener('click', (e) => {
         e.currentTarget.blur();
+        if (invite) { invite.syndicat(); return; }
         if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.ficheSyndicat());
     });
     $('b-plan').addEventListener('click', (e) => {
         e.currentTarget.blur();
+        if (invite) { invite.plan(); return; }
         if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.fichePlan());
     });
     $('b-actions').addEventListener('click', (e) => { e.currentTarget.blur(); menuActions(); });
@@ -423,6 +430,7 @@ function demarrer() {
         etat.oublier = true;
         const url = new URL(location.href);
         url.searchParams.delete('graine');
+        url.searchParams.delete('rejoindre');
         location.replace(url);
     });
 
@@ -448,7 +456,7 @@ function demarrer() {
 
     // Seulement aux moments sûrs : ni au milieu d’un choix, ni pendant la manif
     function sauvegarder() {
-        if (!etat.lance || etat.oublier || etat.manif || ui.fiche || partie.fin || partie.effets.length) return;
+        if (invite || !etat.lance || etat.oublier || etat.manif || ui.fiche || partie.fin || partie.effets.length) return;
         const { x, z, yaw } = foule.joueur;
         enregistrer({ partie: partie.exporter(), joueur: { x, z, yaw }, yaw: etat.yaw });
     }
@@ -574,7 +582,8 @@ function demarrer() {
         }
         for (const p of partie.personnes) {
             const ag = foule.nommes.get(p.id);
-            if (ag.type === 'nomme') ag.aller = partie.rendezVous === p.id ? ECARTS[p.zone] || null : null;
+            const attendu = partie.rendezVous === p.id || (hote || invite)?.rendezVous === p.id;
+            if (ag.type === 'nomme') ag.aller = attendu ? ECARTS[p.zone] || null : null;
         }
     }
 
@@ -585,6 +594,7 @@ function demarrer() {
     }
 
     function contexte() {
+        if (invite) return invite.contexte(voisin(), distance);
         const vise = lieuVise();
         if (vise && distance(vise) < 7) return { texte: `🤝 Aller à la rencontre : ${vise.court}`, faire: () => ui.ouvrir(partie.rencontre(vise.id)) };
         if (partie.incident && !partie.incident.bloc && distance(lieuIncident()) < 7) return { texte: '✊ Faire bloc', faire: () => ui.ouvrir(partie.a_bloc()) };
@@ -612,6 +622,7 @@ function demarrer() {
 
     function menuActions() {
         if (ui.bloque || etat.pause || !etat.lance) return;
+        if (invite) { invite.menu(); return; }
         const liste = partie.listeActions();
         // D’abord ce qui presse, puis le possible, rangé par volet. Le reste attend à part
         const possibles = liste.filter((a) => a.niveau <= partie.niveau && !a.fini && !a.bloque);
@@ -684,6 +695,9 @@ function demarrer() {
     function jouerEffets() {
         const j = foule.joueur;
         for (const e of partie.effets.splice(0)) {
+            hote?.relayer({ t: 'effet', effet: e });
+            // La manifestation se suit derrière Rémi : l’invité ne la rejoue pas
+            if (invite && e.type === 'manif') continue;
             switch (e.type) {
                 case 'rejoint': {
                     foule.rallier(e.id);
@@ -753,7 +767,7 @@ function demarrer() {
         }
         etat.incident.depuis += dt;
         // Rémi arrive : les autres ont eu le temps de le rejoindre
-        if (!ui.bloque && etat.incident.depuis > 4 && distance(lieu) < 8) ui.ouvrir(partie.faceAuChef());
+        if (!invite && !ui.bloque && etat.incident.depuis > 4 && distance(lieu) < 8) ui.ouvrir(partie.faceAuChef());
     }
 
     function majManif() {
@@ -779,6 +793,12 @@ function demarrer() {
 
     // ---------- Niveaux, événements, fin ----------
     function progression(dt) {
+        // Chez l’invité rien n’avance ici : tout arrive de l’hôte
+        if (invite) {
+            partie.effets.push(...invite.effets());
+            jouerEffets();
+            return;
+        }
         if (!ui.bloque) {
             partie.avancer(dt);
             const niveau = partie.monterDeNiveau();
@@ -789,7 +809,10 @@ function demarrer() {
                 ui.ouvrir(partie.evenement());
             }
         }
-        for (const a of partie.annonces.splice(0)) ui.message(a.texte, a.ton);
+        for (const a of partie.annonces.splice(0)) {
+            ui.message(a.texte, a.ton);
+            hote?.relayer({ t: 'annonce', texte: a.texte, ton: a.ton });
+        }
         jouerEffets();
         majManif();
         if (partie.fin && !ui.bloque && !etat.finMontree) {
@@ -853,6 +876,7 @@ function demarrer() {
 
     // ---------- Guidage ----------
     function cibleGuidage() {
+        if (invite) return invite.cible(distance);
         if (etat.manif) { const c = etat.manif.etapes[etat.manif.index]; return { x: c.x, z: c.z, nom: etat.manif.index === 0 ? 'Départ de la manif' : 'Cortège' }; }
         if (partie.incident) return lieuIncident();
         if (partie.rendezVous) {
@@ -909,6 +933,7 @@ function demarrer() {
         return d;
     }
     const marques = new Map();
+    let marqueAutre = null;
     function placer(element, x, y, z) {
         projection.set(x, y, z).project(camera);
         const visible = projection.z < 1 && Math.abs(projection.x) < 1.05 && Math.abs(projection.y) < 1.05;
@@ -933,6 +958,12 @@ function demarrer() {
             if (m.dataset.t !== texte) { m.dataset.t = texte; m.className = `bulle ${classe}`; m.textContent = texte; }
             placer(m, ag.x, 2.35, ag.z);
         }
+        const autre = (hote || invite)?.etiquette;
+        if (autre) {
+            if (!marqueAutre) marqueAutre = bulle('nom camarade');
+            if (marqueAutre.textContent !== autre.nom) marqueAutre.textContent = autre.nom;
+            placer(marqueAutre, autre.ag.x, 2.55, autre.ag.z);
+        } else if (marqueAutre) { marqueAutre.remove(); marqueAutre = null; }
         // Les chefs se repèrent de loin
         for (const r of rondes) {
             if (distance(r.ag) > 40) { r.marque?.remove(); r.marque = null; continue; }
@@ -1144,6 +1175,26 @@ function demarrer() {
         });
     }
 
+    // ---------- À deux ----------
+    if (code !== null) {
+        invite = creerInvite({
+            code, ui, foule, etat, rondes,
+            partie: () => partie,
+            remplacer: (p) => { partie = p; },
+            entrer: () => { entrer(); premiereImage = true; sonnerPrise(); }
+        });
+    } else {
+        hote = creerHote({
+            ui, foule, etat, rondes,
+            partie: () => partie,
+            // L’histoire finie, la partie est là pour de bon
+            pret: () => etat.lance && ui.fiche?.genre !== 'histoire',
+            chefPres
+        });
+        $('b-inviter').addEventListener('click', (e) => { e.currentTarget.blur(); hote.inviter(); });
+        $('b-inviter-pause').addEventListener('click', () => { basculerPause(false); hote.inviter(); });
+    }
+
     // ---------- Boucle principale ----------
     const invVP = new THREE.Matrix4(), vp = new THREE.Matrix4(), precVP = new THREE.Matrix4();
     let dernier = performance.now();
@@ -1207,6 +1258,8 @@ function demarrer() {
             $('chargement').textContent = 'Tout est prêt.';
             $('b-commencer').disabled = false;
             $('b-continuer').disabled = false;
+            $('b-inviter').disabled = false;
+            $('b-rejoindre').disabled = false;
             if (rejouer) $('b-commencer').click();
             if (enchainer && sauve) $('b-continuer').click();
         }

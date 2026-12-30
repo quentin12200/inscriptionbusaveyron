@@ -371,6 +371,7 @@ export class Foule {
         const c = new THREE.Color();
         let gilet = 0;
         if (type === 'joueur') { c.set('#ff1626'); gilet = 1; ag.taille = 1.06; this.a.iPlus.setY(ag.i, 0); }
+        else if (type === 'camarade') { c.set('#ff7a1a'); gilet = 1; ag.taille = 1.06; this.a.iPlus.setY(ag.i, 0); }
         else if (type === 'chef') { c.set('#1b2a4a'); ag.taille = 1.12; this.a.iPlus.setY(ag.i, 0); }
         else if (type === 'suiveur') {
             const sombre = ag.alea < 0.16;
@@ -471,6 +472,13 @@ export class Foule {
         Object.assign(this.chef, { x: x + 1.3, z, yaw: -Math.PI / 2 });
     }
 
+    // Quelqu’un dont la position arrive d’un autre appareil : « but » dit où il est
+    ajouterPilote(type, x, z) {
+        const ag = this.creer(type, x, z);
+        if (ag) ag.but = { x, z, yaw: 0 };
+        return ag;
+    }
+
     // Un chef qui fait sa ronde, d’un point à l’autre
     ajouterRonde(points) {
         const ag = this.creer('chef', points[0][0], points[0][1]);
@@ -547,7 +555,8 @@ export class Foule {
 
     // Point situé à « distance » mètres derrière le joueur, le long de son chemin
     pointTrace(distance) {
-        let px = this.joueur.x, pz = this.joueur.z, reste = distance;
+        const tete = this.meneur || this.joueur;
+        let px = tete.x, pz = tete.z, reste = distance;
         let dx = 0, dz = -1;
         for (let k = this.trace.length - 1; k >= 0; k--) {
             const q = this.trace[k];
@@ -567,9 +576,10 @@ export class Foule {
     avancer(dt, vitesseJoueur) {
         const t = this.temps.value;
         const j = this.joueur;
+        const tete = this.meneur || j;
         const dernier = this.trace[this.trace.length - 1];
-        if (!dernier || Math.hypot(j.x - dernier.x, j.z - dernier.z) > 0.6) {
-            this.trace.push({ x: j.x, z: j.z });
+        if (!dernier || Math.hypot(tete.x - dernier.x, tete.z - dernier.z) > 0.6) {
+            this.trace.push({ x: tete.x, z: tete.z });
             if (this.trace.length > 260) this.trace.shift();
         }
 
@@ -590,7 +600,12 @@ export class Foule {
 
         for (const a of this.agents) {
             let vx = 0, vz = 0, poingVoulu = 0;
-            if (a.type === 'suiveur') {
+            if (a.but) {
+                const dx = a.but.x - a.x, dz = a.but.z - a.z, d = Math.hypot(dx, dz);
+                // Trop loin (retour de coupure) : on y est directement
+                if (d > 12) { a.x = a.but.x; a.z = a.but.z; }
+                else if (d > 0.05) { const v = Math.min(14, d * 8); vx = dx / d * v; vz = dz / d * v; }
+            } else if (a.type === 'suiveur') {
                 const k = rang.get(a);
                 let cx, cz;
                 if (a.bloc) {
@@ -689,7 +704,7 @@ export class Foule {
                             if (b === a) continue;
                             const dx = a.x - b.x, dz = a.z - b.z, d2 = dx * dx + dz * dz;
                             if (d2 < 0.49 && d2 > 1e-6) {
-                                const d = Math.sqrt(d2), f = (0.7 - d) * (b.type === 'joueur' ? 9 : 4.5) / d;
+                                const d = Math.sqrt(d2), f = (0.7 - d) * (b.type === 'joueur' || b.type === 'camarade' ? 9 : 4.5) / d;
                                 vx += dx * f; vz += dz * f;
                             }
                         }
@@ -698,20 +713,22 @@ export class Foule {
             }
 
             if (a.type !== 'joueur') {
-                const liss = Math.min(1, dt * 8);
+                const liss = a.but ? 1 : Math.min(1, dt * 8);
                 a.vx += (vx - a.vx) * liss;
                 a.vz += (vz - a.vz) * liss;
                 const v = Math.hypot(a.vx, a.vz);
                 if (v > 0.05 && (a.type !== 'nomme' || a.enRoute)) {
                     a.x += a.vx * dt; a.z += a.vz * dt;
-                    this.repousser(a, 0.33);
+                    // Chez l’autre, les murs ont déjà été comptés
+                    if (!a.but) this.repousser(a, 0.33);
                 }
                 let yawVoulu = a.yaw;
                 if (a.type === 'nomme') yawVoulu = a.enRoute && v > 0.5 ? Math.atan2(a.vx, a.vz) : (a.yawVoulu ?? a.yaw);
                 else if (a.poste && v <= 0.5) yawVoulu = a.yawPoste;
                 else if (v > 0.5) yawVoulu = Math.atan2(a.vx, a.vz);
-                else if (a.type === 'suiveur') yawVoulu = a.bloc ? Math.atan2(a.bloc.x - a.x, a.bloc.z - a.z) : Math.atan2(j.x - a.x, j.z - a.z);
+                else if (a.type === 'suiveur') yawVoulu = a.bloc ? Math.atan2(a.bloc.x - a.x, a.bloc.z - a.z) : Math.atan2(tete.x - a.x, tete.z - a.z);
                 else if (a.type === 'soutien') yawVoulu = 0;
+                else if (a.but) yawVoulu = a.but.yaw;
                 let ecart = yawVoulu - a.yaw;
                 ecart = Math.atan2(Math.sin(ecart), Math.cos(ecart));
                 a.yaw += ecart * Math.min(1, dt * 7);

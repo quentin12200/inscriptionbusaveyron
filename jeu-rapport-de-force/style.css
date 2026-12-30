@@ -401,3 +401,14 @@ body.tactile .aide kbd { display: inline-block; }
 #f-tableau .services li { font-size: 0.72rem; padding: 2px 7px; border-radius: 8px; border: 1px dashed var(--jaune); color: var(--doux); }
 #f-tableau .services li.la { border-style: solid; border-color: #ff8a90; background: rgba(227, 18, 31, 0.3); color: #fff; }
 #f-tableau .note.mal { color: #ff8a90; }
+
+/* Jouer à deux : un prénom, un service, un lien à envoyer */
+.carte label.champ { display: block; margin: 0 0 10px; padding: 0; font-weight: 800; cursor: auto; }
+.carte label.champ input, .carte label.champ select {
+    display: block; width: 100%; height: auto; margin-top: 4px; padding: 10px; font: inherit; font-weight: 400; font-size: 16px;
+    color: var(--texte); background: #1c1b28; border: 1px solid var(--bord); border-radius: 10px;
+    user-select: text; -webkit-user-select: text;
+}
+#invitation { background: rgba(6, 6, 12, 0.88); }
+#j-etat, #i-etat { color: var(--jaune); min-height: 1.5em; }
+.bulle.nom.camarade { background: #b84d00; border-color: #ffb37a; color: #fff; }

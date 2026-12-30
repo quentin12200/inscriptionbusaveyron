@@ -114,6 +114,7 @@ export const VIE = {
     },
 
     conclureDemande(x, d, c) {
+        if (!this.demandesSyndiques.includes(x)) return this.info('Déjà fait', 'Un·e camarade a répondu à cette demande.');
         this.demandesSyndiques = this.demandesSyndiques.filter((y) => y !== x);
         this.delais.promesses = 6;
         this.jour += 1;
@@ -172,6 +173,8 @@ export const VIE = {
     // Qui peut porter quoi : les syndiqué·es connu·es d'abord, puis les autres par leur prénom
     camarades(nombre, zone = null) {
         const connus = this.personnes.filter((p) => p.adherent && (!zone || zoneDe(p) === zone)).map((p) => p.nom);
+        const c = this.camarade;
+        if (c && (!zone || c.zone === zone)) connus.unshift(c.nom);
         const depart = zone ? 3 * ZONES.findIndex((z) => z.id === zone) : 0;
         const autres = PRENOMS.map((_, i) => PRENOMS[(depart + i) % PRENOMS.length]);
         return [...new Set([...connus, ...autres])].slice(0, nombre);
@@ -533,7 +536,7 @@ export const VIE = {
     ficheSyndicat() {
         const f = this.faits;
         const connus = this.cartesNommees.map((id) => this.personne(id)).concat(this.personnes.filter((p) => p.adherent));
-        const noms = [...new Set(['Rémi', ...connus.filter((p) => p?.adherent).map((p) => p.nom), ...PRENOMS])];
+        const noms = [...new Set(['Rémi', ...(this.camarade ? [this.camarade.nom] : []), ...connus.filter((p) => p?.adherent).map((p) => p.nom), ...PRENOMS])];
         // Petit syndicat : les mêmes partout. Il grandit : les responsabilités se partagent
         const equipe = noms.slice(0, Math.max(1, Math.min(noms.length, this.adherents, Math.ceil(this.adherents / 4))));
         const lignes = [];
@@ -801,6 +804,7 @@ export const VIE = {
     },
 
     finRencontre(z, reussite) {
+        if (this.delais['zone_' + z.id] > 0) return this.info('Déjà fait', 'Un·e camarade vient de rencontrer ce service.');
         this.delais['zone_' + z.id] = 90;
         this.zoneVisee = null;
         if (!reussite) {

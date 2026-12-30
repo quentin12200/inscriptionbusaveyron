@@ -126,6 +126,7 @@ export class Partie {
         this.syndicatPropose = false;
         this.prochaineAssemblee = 25;
         this.prochaineSection = 50;
+        this.camarade = null;        // celui ou celle qui joue avec nous : { nom, zone }
         this.incident = null;        // un chef s’en prend à quelqu’un
         this.prochainIncident = 45;
         this.prochaineReunion = 80;  // le chef réunit les salarié·es
@@ -393,6 +394,7 @@ export class Partie {
 
     aborder(id, approche) {
         const p = this.personne(id);
+        if (p.rejoint) return this.dejaFait(p);
 
         if (approche === 'ecouter') {
             this.stats.ecoutes++;
@@ -405,7 +407,7 @@ export class Partie {
                 (this.remontees[revendication] ||= []).push(p.nom);
             }
             const echo = p.echo ? `\n\nRémi : « Et d’autres le vivent aussi ? »\n${p.nom} : ${p.echo}` : '';
-            return this.fichePersonne(p, p.recit + echo, `${p.infos || ''} Rémi a compris. Il peut maintenant renseigner, puis proposer.`.trim());
+            return this.fichePersonne(p, p.recit + echo, `${p.infos || ''} Rémi a compris : reste à renseigner, puis proposer.`.trim());
         }
         if (approche === 'expliquer') {
             this.stats.explications++;
@@ -493,6 +495,7 @@ export class Partie {
 
     // Proposer l’adhésion. La première réponse reste floue : il faut demander avant de répondre
     proposerCarte(p) {
+        if (p.adherent) return this.dejaFait(p);
         const devine = this.tirer(Object.keys(FREINS));
         return {
             genre: 'dialogue',
@@ -527,7 +530,7 @@ export class Partie {
             texte,
             sousTexte: lecon,
             choix: [
-                { id: 'redemander', label: '« Excuse-moi, je suis allé trop vite. Dis-moi ce qui te retient. »' },
+                { id: 'redemander', label: '« Excuse-moi, je vais trop vite. Dis-moi ce qui te retient. »' },
                 { id: 'laisser', label: 'Ne pas insister pour aujourd’hui' }
             ],
             suite: ([c]) => c === 'redemander' ? this.entendreFrein(p, 0.8) : this.pasEncore('À reprendre', `${p.nom} retourne à son poste.`, lecon)
@@ -573,6 +576,7 @@ export class Partie {
     }
 
     conclureAdhesion(p, base, nom) {
+        if (p.adherent) return this.dejaFait(p);
         // Sans écoute préalable, la même réponse convainc moins
         const chances = base - (p.ecoute ? 0 : 0.3) + (this.confiance - 50) * 0.003 + (this.formes.impliquer ? 0.1 : 0);
         // La première adhésion, avec une réponse juste, est acquise : la section peut naître
@@ -664,6 +668,10 @@ export class Partie {
         const a = this.listeActions().find((x) => x.id === id);
         if (!a || a.bloque) return null;
         return id.startsWith('d:') ? this.repondreDemande(id.slice(2)) : this['a_' + id]();
+    }
+
+    dejaFait(p) {
+        return this.info(p.nom, p.adherent ? `${p.nom} a déjà sa carte.` : `${p.nom} est déjà avec vous.`);
     }
 
     info(titre, texte, sousTexte = '') {

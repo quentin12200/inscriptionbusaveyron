@@ -14,6 +14,7 @@ export function jouerSur(p, graine, style) {
       return tri.slice(0, s.multiple.min + 1);
     }
     if (style === 'hasard') return [libres[Math.floor(r() * libres.length)]];
+    if (s.situation && style === 'patient') return ['oui'];
     const bon = style === 'patient'
       ? ['ecouter','aider','collectif','convaincre','commun','ag','comptes','accompagner','cse','conf','defendre','bilan','voter','merci','collecte','ok','table','devant','public','tract','faits','exiger','garder','orienter','verifier','bloc','ecrit','redemander','chiffres','partage','mandat','comptes','salle','rester','droit','bon','consulter','candidats','debat','volontaires','tous','equipes','terrain','preuves']
       : ['presents','seul','lire','designer','annoncer','remi','nommer','menace','action','moi','barrer','seuls','affiches','insulte','voter','ag','devant','tract','public','colere','tenir','ok','table','bilan','commun','collecte','porte','merci','rien'];

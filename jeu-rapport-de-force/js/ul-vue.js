@@ -129,7 +129,7 @@ export function demarrerUL() {
             genre: 'niveau',
             titre: `Semaine ${union.semaine} sur ${SEMAINES}`,
             texte: `${n} demandes attendent. ${union.disponibles} camarades sont libres.\n\nVa voir chacun·e : les demandes sont marquées d’un « ! ».`,
-            sousTexte: 'Quand tu as fini, ou quand plus personne n’est libre, clos la semaine avec le bouton « La semaine ».',
+            sousTexte: 'À la permanence, tu reçois toi-même : cela ne prend pas de camarade.\nQuand tu as fini, clos la semaine avec le bouton « La semaine ».',
             choix: [{ id: 'ok', label: 'Au travail' }]
         });
     }
@@ -189,20 +189,25 @@ export function demarrerUL() {
     }
 
     function parler(demande) {
-        const fiche = union.fiche(demande.id);
-        const suite = fiche.suite;
-        fiche.suite = (ids) => {
-            suite(ids);
-            if (union.choix[demande.id]) {
-                sauvegarder();
-                local.majPlan(union);
-                const ag = gens.get(demande.qui);
-                if (ag && !RESIDENTS.includes(demande.qui) && !union.enAttente().some((d) => d.qui === demande.qui)) partir(ag);
-                if (!union.enAttente().length) ui.message('Tout le monde a eu sa réponse : tu peux clore la semaine.', 'bien');
-            }
-            return null;
+        // Une réponse peut tenir en plusieurs fenêtres : on attend que la décision soit prise
+        let notee = false;
+        const suivre = (fiche) => {
+            if (!fiche?.suite) return fiche;
+            const suite = fiche.suite;
+            return { ...fiche, suite: (ids) => {
+                const apres = suite(ids);
+                if (!notee && union.choix[demande.id]) {
+                    notee = true;
+                    sauvegarder();
+                    local.majPlan(union);
+                    const ag = gens.get(demande.qui);
+                    if (ag && !RESIDENTS.includes(demande.qui) && !union.enAttente().some((d) => d.qui === demande.qui)) partir(ag);
+                    if (!union.enAttente().length) ui.message('Tout le monde a eu sa réponse : tu peux clore la semaine.', 'bien');
+                }
+                return suivre(apres);
+            } };
         };
-        ui.ouvrir(fiche);
+        ui.ouvrir(suivre(union.fiche(demande.id)));
     }
 
     // ---------- Ce qu’on peut faire là où l’on est ----------

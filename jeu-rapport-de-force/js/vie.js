@@ -2,6 +2,7 @@
 // liens avec les autres syndicats et nouveau cycle. Ces méthodes complètent la classe Partie.
 
 import { ZONES, zoneDe, EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES, PRENOMS, PROPOSITIONS } from './donnees.js';
+import { SITUATIONS, ENTRE_SITUATIONS, situation, dialogueSituation, bilanSituation } from './situations.js';
 import { DELAI_RETARD, DELAI_PERDU } from './campagne.js';
 
 export const SEUIL_SYNDICAT = 20;
@@ -86,7 +87,54 @@ export const VIE = {
         return this.perdreCartes(1);
     },
 
+    // ---------- Les situations : des collègues viennent avec un problème, une à la fois ----------
+    nouvelleSituation() {
+        if (this.niveau < 2 || this.situation) return;
+        const s = SITUATIONS.find((x) => x.lieu === 'korvane' && !this.situationsVues.includes(x.id));
+        if (!s) return;
+        this.situationsVues.push(s.id);
+        this.situation = { id: s.id, age: 0, reprochee: false };
+        this.annoncer(`🗣 ${s.qui}, au service ${s.de}, veut te parler (menu Actions).`, 'promesse');
+    },
+
+    vieillirSituation(dt) {
+        const x = this.situation;
+        if (!x || (x.age += dt) <= DELAI_RETARD || x.reprochee) return;
+        x.reprochee = true;
+        this.changer({ confiance: -3 });
+        this.annoncer(`⏳ ${situation(x.id).qui} attend toujours de pouvoir te parler.`, 'patron');
+    },
+
+    repondreSituation(id) {
+        const s = situation(id);
+        if (!s || this.situation?.id !== id) return this.info('Déjà fait', 'Un·e camarade s’en est occupé·e.');
+        return dialogueSituation(s, {
+            ordre: (l) => this.melanger(l),
+            conclure: (bons, manques) => {
+                if (this.situation?.id !== id) return this.info('Déjà fait', 'Un·e camarade s’en est occupé·e.');
+                this.situation = null;
+                this.prochaineSituation = ENTRE_SITUATIONS;
+                this.delais.promesses = 6;
+                this.jour += 1;
+                if (bons === 3) {
+                    this.reparer(6);
+                    this.changer({ confiance: 5, interne: 1 });
+                    const carte = this.cartes(1);
+                    return bilanSituation(s, `${s.qui} n’est plus seul·e`, `Vous avez agi ensemble, et ça se sait au service.${carte}`, manques);
+                }
+                if (bons === 2) {
+                    this.changer({ confiance: 2 });
+                    return bilanSituation(s, 'Un premier pas', `${s.qui} avance, mais hésite encore à aller plus loin.`, manques);
+                }
+                this.changer({ confiance: -5 });
+                this.faute(10);
+                return bilanSituation(s, 'Une occasion manquée', `${s.qui} repart avec son problème. Ça se raconte aussi.`, manques);
+            }
+        });
+    },
+
     repondreDemande(id) {
+        if (id.startsWith('sit-')) return this.repondreSituation(id);
         const x = this.demandesSyndiques.find((y) => y.id === id);
         const d = DEMANDES.find((y) => y.id === id);
         if (!x || !d) return null;

@@ -2,6 +2,7 @@
 // La partie tient dans un journal des décisions : la rejouer redonne le même état.
 
 import { SYNDICATS, ENTREPRISES, DEMANDES, SEMAINES, CAMARADES } from './ul-donnees.js';
+import { situation, dialogueSituation, bilanSituation } from './situations.js';
 
 const DEBOUT = 2;
 const AIDES_MAX = 3;
@@ -75,6 +76,7 @@ export class Union {
     // La fiche d’une demande, avec ce qu’on peut encore y mettre
     fiche(id) {
         const d = DEMANDES.find((x) => x.id === id);
+        if (d.situation) return this.ficheSituation(d);
         const libres = this.libres;
         return {
             genre: 'demande',
@@ -89,6 +91,22 @@ export class Union {
             })).concat({ id: 'attendre', label: 'Voir d’abord les autres demandes' }),
             suite: ([choisi]) => { if (choisi !== 'attendre') this.decider(id, choisi); return null; }
         };
+    }
+
+    // Une situation à la permanence : trois temps, et le résultat s’écrit comme une autre décision
+    ficheSituation(d) {
+        const s = situation(d.id);
+        // Sans hasard, pour rejouer à l’identique : les réponses tournent d’un temps à l’autre
+        let tour = d.semaine + s.qui.length;
+        return dialogueSituation(s, {
+            ordre: (liste) => { const k = tour++ % liste.length; return [...liste.slice(k), ...liste.slice(0, k)]; },
+            conclure: (bons, manques) => {
+                const resultat = bons === 3 ? 'bien' : bons === 2 ? 'moyen' : 'mal';
+                if (!this.decider(d.id, resultat)) return { genre: 'dialogue', titre: 'Déjà fait', texte: '', choix: [{ id: 'ok', label: 'Continuer' }] };
+                const titre = bons === 3 ? `${s.qui} n’est plus seul·e` : bons === 2 ? 'Un premier pas' : 'Une occasion manquée';
+                return bilanSituation(s, titre, d.choix.find((c) => c.id === resultat).suite, manques);
+            }
+        });
     }
 
     // Fin de semaine : ce qui est resté sans réponse, et ce que les choix ont donné

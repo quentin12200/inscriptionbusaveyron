@@ -5,6 +5,7 @@
 import {
     PROBLEMES, VOISINS, FREINS, COMPETENCES, FORMATIONS, REPONSES_OUI, REPONSES_NON, PERSONNES,
     RELANCES, REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF, ZONES, COURRIERS } from './donnees.js';
+import { situation, ENTRE_SITUATIONS } from './situations.js';
 import { COLLEGUES } from './collegues.js';
 import { VIE, SEUIL_SYNDICAT } from './vie.js';
 import { CAMPAGNE, DELAI_RETARD } from './campagne.js';
@@ -92,6 +93,9 @@ export class Partie {
         this.demandesSyndiques = [];
         this.demandesVues = [];
         this.prochaineDemande = 25;
+        this.situation = null;       // le problème qu’un·e collègue apporte en ce moment
+        this.situationsVues = [];
+        this.prochaineSituation = 30;
         this.annonces = [];  // messages courts à afficher
         this.effets = [];    // effets visuels à déclencher (tracts, confettis…)
         this.fin = null;
@@ -630,6 +634,10 @@ export class Partie {
         const relais = this.relaisAFormer();
         const demandes = this.demandesSyndiques.map((x) => a(`d:${x.id}`, `📩 ${x.qui} attend une réponse`, 1,
             x.age > DELAI_RETARD ? '⚠️ En retard : sans réponse, la carte sera rendue.' : 'Les demandes des syndiqué·es passent avant le reste.'));
+        if (this.situation) {
+            const s = situation(this.situation.id);
+            demandes.push(a(`d:${s.id}`, `🗣 ${s.qui} veut te parler`, 1, `${s.de} : ${s.titre.toLowerCase()}.`));
+        }
         const liste = [
             ...demandes,
             a('rival', this.rival?.type === 'maison' ? 'Face au « syndicat maison »' : 'Face à l’autre organisation', 2, `Son audience : ${this.rival?.audience} %.`, null, null, !this.rival),
@@ -1481,6 +1489,11 @@ export class Partie {
         }
         this.prochainSpontane -= dt;
         this.vieillirDemandes(dt);
+        this.vieillirSituation(dt);
+        if (!this.situation && this.niveau >= 2 && (this.prochaineSituation -= dt) <= 0) {
+            this.prochaineSituation = ENTRE_SITUATIONS;
+            this.nouvelleSituation();
+        }
         this.animer(dt);
         if ((this.prochaineDemande -= dt) <= 0) {
             this.prochaineDemande = 45;

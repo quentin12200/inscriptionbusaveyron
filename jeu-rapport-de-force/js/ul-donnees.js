@@ -1,6 +1,8 @@
 // L’union locale de Valmerande : le territoire et les demandes de la semaine.
 // Tout est fictif : les personnes, les entreprises, la ville.
 
+import { SITUATIONS } from './situations.js';
+
 // autonomie : 0 fragile, 1 tient mais a besoin d’aide, 2 et plus : tient debout
 export const SYNDICATS = [
     { id: 'korvane', nom: 'CGT Korvane', adherents: 62, autonomie: 1 },
@@ -317,3 +319,15 @@ export const DEMANDES = [
         report: { suite: 'Phonéa attendra.' }
     }
 ];
+
+// Les situations de la permanence : des salarié·es sans CSE. Rémi les reçoit lui-même, sans
+// prendre de camarade ; ce qui compte, c’est la façon de répondre
+DEMANDES.push(...SITUATIONS.filter((x) => x.lieu === 'ul').map((x) => ({
+    id: x.id, semaine: x.semaine, qui: x.qui, de: x.de, titre: x.titre, permanence: true, situation: true,
+    choix: [
+        { id: 'bien', cout: 0, rapport: 2, adherents: 1, suite: `${x.qui} a agi avec l’union locale, et prend sa carte.` },
+        { id: 'moyen', cout: 0, suite: `${x.qui} avance, sans s’engager pour le moment.` },
+        { id: 'mal', cout: 0, rapport: -2, suite: `${x.qui} est reparti·e avec son problème.` }
+    ],
+    report: { rapport: -1, suite: `${x.qui} n’est pas revenu·e.` }
+})));

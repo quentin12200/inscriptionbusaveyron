@@ -129,7 +129,7 @@ export class Partie {
         this.syndicatPropose = false;
         this.prochaineAssemblee = 25;
         this.prochaineSection = 50;
-        this.camarade = null;        // celui ou celle qui joue avec nous : { nom, zone }
+        this.invites = [];           // les camarades qui jouent avec nous : { nom, zone }
         this.courriers = [];         // les messages de l’union locale et de l’union départementale
         this.tresorerie = 0;         // les cotisations : à part de la caisse de grève
         this.cotisants = 1;          // cartes déjà encaissées (celle de Rémi était payée)
@@ -207,6 +207,9 @@ export class Partie {
         if (p.competences.has('syndicat')) p.faits.syndicat = true;
         // … ou quand l'entreprise était plus petite
         if (p.niveau > 1 && effectif !== EFFECTIF) p.interne = Math.round(p.interne * EFFECTIF / effectif);
+        // … ou du temps où l’on ne jouait qu’à deux
+        if (p.camarade) p.invites = [p.camarade];
+        delete p.camarade;
         // … ou d’avant la messagerie : ce qui est passé est déjà lu
         if (!donnees.courriers) { p.releverCourrier(); for (const c of p.courriers) c.lu = true; }
         // … ou d’avant les cotisations : les cartes déjà là ont payé une fois

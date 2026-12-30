@@ -12,7 +12,7 @@ jobs:
   regles:
     name: Les règles du jeu
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -25,7 +25,7 @@ jobs:
   navigateur:
     name: Le jeu dans un navigateur
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

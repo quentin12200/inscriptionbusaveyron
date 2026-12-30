@@ -3,7 +3,7 @@ import { Partie } from '../../jeu-rapport-de-force/js/jeu.js';
 import { PERSONNES, FREINS, VOISINS, PROBLEMES, ZONES, EFFECTIF } from '../../jeu-rapport-de-force/js/donnees.js';
 import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
 import { jouer, jouerSur } from './bot.mjs';
-import { Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee } from '../../jeu-rapport-de-force/js/duo.js';
+import { Scrutin, majorite, Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee } from '../../jeu-rapport-de-force/js/duo.js';
 import { hasard } from '../../jeu-rapport-de-force/js/jeu.js';
 
 let echecs = 0;
@@ -167,7 +167,7 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     c.arriver(p);
     const reprise = Partie.restaurer(JSON.parse(JSON.stringify(p.exporter())));
     new Camarade({ nom: 'Alice', zone: 'bureaux' }).arriver(reprise);
-    verifier(cartes === 2 && p.adherents === 2 && reprise.adherents === 2 && reprise.camarade.zone === 'maintenance', 'l’invité·e compte une seule fois, même après reprise');
+    verifier(cartes === 2 && p.adherents === 2 && reprise.adherents === 2 && reprise.invites.length === 1 && reprise.invites[0].zone === 'maintenance', 'l’invité·e compte une seule fois, même après reprise');
     verifier(nettoyerNom('  <b>Zoé</b>\n' + 'x'.repeat(50)).length <= 20 && !nettoyerNom('<i>').includes('<') && nettoyerNom('') === 'Camarade', 'le prénom reçu est nettoyé');
 }
 {
@@ -246,6 +246,37 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
         if (!p.fin) finies--;
     }
     verifier(finies === 60 && !fausses, `60 parties à deux vont au bout, les comptes restent justes (${finies}, ${fausses})`);
+}
+
+// ---------- Jusqu’à quatre : Rémi et trois camarades ----------
+{
+    const p = new Partie(5);
+    const venir = (nom, zone, occupees = []) => { const c = new Camarade({ nom, zone }); c.arriver(p, new Set(occupees)); return c; };
+    const a = venir('Alice', 'montage'), b = venir('Alice', 'bureaux', [a.place]), c = venir('Rémi', 'nuit', [a.place, b.place]);
+    verifier(p.invites.length === 3 && p.adherents === 4, 'trois camarades : trois cartes de plus');
+    verifier(new Set(['Rémi', a.nom, b.nom, c.nom]).size === 4, `chacun son prénom (${a.nom}, ${b.nom}, ${c.nom})`);
+    const d = venir('Dina', 'logistique', [a.place, c.place]);
+    verifier(d.place === b.place && p.invites.length === 3 && p.adherents === 4, 'une place libérée se reprend, sans nouvelle carte');
+    const retour = venir(c.nom, 'logistique', [a.place, d.place]);
+    verifier(retour.place === c.place && retour.zone === 'nuit', 'on retrouve sa place et son service');
+    const ancienne = p.exporter();
+    ancienne.camarade = { nom: 'Alice', zone: 'maintenance' };
+    delete ancienne.invites;
+    const relue = Partie.restaurer(JSON.parse(JSON.stringify(ancienne)));
+    verifier(relue.invites.length === 1 && relue.invites[0].nom === 'Alice' && !('camarade' in relue), 'une partie à deux déjà enregistrée se reprend');
+}
+{
+    const vote = (n, reponses) => { const s = new Scrutin(Array.from({ length: n }, (_, i) => i), 0); reponses.forEach((oui, i) => s.voter(i + 1, oui)); return s; };
+    verifier(majorite(2) === 2 && majorite(3) === 2 && majorite(4) === 3, 'la majorité : plus de la moitié');
+    verifier(vote(2, []).issue === null && vote(2, [true]).issue === 'oui' && vote(2, [false]).issue === 'non', 'à deux, il faut les deux');
+    verifier(vote(3, [false]).issue === null && vote(3, [false, true]).issue === 'oui' && vote(3, [false, false]).issue === 'non', 'à trois, deux voix suffisent');
+    verifier(vote(4, [true]).issue === null && vote(4, [true, true]).issue === 'oui' && vote(4, [false]).issue === null && vote(4, [false, false]).issue === 'non', 'à quatre, il faut trois voix');
+    const s = vote(4, [true]);
+    s.voter(1, false);
+    s.voter(9, true);
+    verifier(s.issue === null && s.oui === 2, 'une voix par personne, et seulement les présent·es');
+    s.retirer(3);
+    verifier(s.issue === 'oui' && s.total === 3, 'un départ recompte les voix');
 }
 
 // ---------- À deux : la démocratie ----------

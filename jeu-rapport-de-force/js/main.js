@@ -210,7 +210,7 @@ function demarrer() {
     const demande = new URLSearchParams(location.search).get('graine');
     if (demande) graine = parseInt(demande, 10) || graine;
     let partie = new Partie(graine);
-    // À deux : on héberge la partie, ou bien on la rejoint par un lien
+    // À plusieurs : on héberge la partie, ou bien on la rejoint par un lien
     const code = new URLSearchParams(location.search).get('rejoindre');
     let hote = null, invite = null;
     const foule = new Foule(scene, { capacite: 1400, detail: modeste ? 'bas' : 'haut', temps, repousser });
@@ -601,7 +601,7 @@ function demarrer() {
         }
         for (const p of partie.personnes) {
             const ag = foule.nommes.get(p.id);
-            const attendu = partie.rendezVous === p.id || (hote || invite)?.rendezVous === p.id;
+            const attendu = partie.rendezVous === p.id || !!(hote || invite)?.attend(p.id);
             if (ag.type === 'nomme') ag.aller = attendu ? ECARTS[p.zone] || null : null;
         }
     }
@@ -708,7 +708,7 @@ function demarrer() {
             if (enReunion) reunir();
             return partie.action(id);
         };
-        // À deux, une assemblée attend l’accord de l’autre
+        // À plusieurs, une assemblée attend le vote
         let fiche = hote?.actif && seDecideADeux(partie, id) ? hote.convoquer(id, tenir) : tenir();
         if (id === 'nego') fiche = negoADeux(fiche);
         ui.ouvrir(fiche, finReunion);
@@ -740,10 +740,11 @@ function demarrer() {
         return fiche;
     }
 
-    // Les syndiqué·es réclament une assemblée : à deux, on s’accorde d’abord
+    // Les syndiqué·es réclament une assemblée : à plusieurs, on vote d’abord
     function evenement() {
         const id = hote?.actif && assembleeAttendue(partie);
         if (!id) return partie.evenement();
+        if (hote.occupe) return null;
         const p = partie;
         const tenir = () => (id === 'syndicat' ? p.a_syndicat() : id === 'assemblee' ? p.a_assemblee() : p.a_section_service(id.slice(2)));
         return hote.convoquer(id, tenir, () => reporterAssemblee(p, id));
@@ -814,8 +815,8 @@ function demarrer() {
         }
         const appel = foule.mode === 'rassemblement' || !!partie.incident?.bloc;
         const ids = new Set(appel ? tous : tous.slice(0, ESCORTE));
-        // Rémi, et l’invité·e s’il y en a, sont déjà là
-        const autres = Math.max(0, partie.adherents - 1 - (partie.camarade ? 1 : 0));
+        // Rémi, et les invité·es s’il y en a, sont déjà là
+        const autres = Math.max(0, partie.adherents - 1 - partie.invites.length);
         return { ids, cartes, total: Math.max(ids.size, appel ? autres : Math.min(ESCORTE, autres)) };
     }
 
@@ -886,7 +887,7 @@ function demarrer() {
             } else if (partie.evenementPret() && !etat.manif) {
                 const assemblee = assembleeAttendue(partie);
                 const fiche = evenement();
-                if (assemblee) reunir();
+                if (fiche && assemblee) reunir();
                 ui.ouvrir(fiche, finReunion);
             }
         }
@@ -1014,7 +1015,7 @@ function demarrer() {
         return d;
     }
     const marques = new Map();
-    let marqueAutre = null;
+    const marquesJoueurs = new Map();
     function placer(element, x, y, z) {
         projection.set(x, y, z).project(camera);
         const visible = projection.z < 1 && Math.abs(projection.x) < 1.05 && Math.abs(projection.y) < 1.05;
@@ -1027,7 +1028,7 @@ function demarrer() {
     // Se parler entre joueurs, quand on est côte à côte
     const parole = creerParole({
         ui, foule, etat, bulle, placer,
-        autre: () => (hote || invite)?.etiquette,
+        autres: () => (hote || invite)?.etiquettes || [],
         envoyer: (texte) => (hote || invite)?.parler(texte)
     });
 
@@ -1046,12 +1047,13 @@ function demarrer() {
             if (m.dataset.t !== texte) { m.dataset.t = texte; m.className = `bulle ${classe}`; m.textContent = texte; }
             placer(m, ag.x, 2.35, ag.z);
         }
-        const autre = (hote || invite)?.etiquette;
-        if (autre) {
-            if (!marqueAutre) marqueAutre = bulle('nom camarade');
-            if (marqueAutre.textContent !== autre.nom) marqueAutre.textContent = autre.nom;
-            placer(marqueAutre, autre.ag.x, 2.55, autre.ag.z);
-        } else if (marqueAutre) { marqueAutre.remove(); marqueAutre = null; }
+        const joueurs = (hote || invite)?.etiquettes || [];
+        for (const a of joueurs) {
+            let m = marquesJoueurs.get(a.nom);
+            if (!m) { m = bulle('nom camarade'); m.textContent = a.nom; marquesJoueurs.set(a.nom, m); }
+            placer(m, a.ag.x, 2.55, a.ag.z);
+        }
+        for (const [nom, m] of marquesJoueurs) if (!joueurs.some((a) => a.nom === nom)) { m.remove(); marquesJoueurs.delete(nom); }
         // Les chefs se repèrent de loin
         for (const r of rondes) {
             if (distance(r.ag) > 40) { r.marque?.remove(); r.marque = null; continue; }
@@ -1270,11 +1272,11 @@ function demarrer() {
         });
     }
 
-    // ---------- À deux ----------
+    // ---------- À plusieurs ----------
     if (code !== null) {
         invite = creerInvite({
             code, ui, foule, etat, rondes,
-            entendre: (texte) => parole.entendre(texte),
+            entendre: (texte, de) => parole.entendre(texte, de),
             partie: () => partie,
             remplacer: (p) => { partie = p; },
             entrer: () => { entrer(); premiereImage = true; sonnerPrise(); }
@@ -1282,7 +1284,7 @@ function demarrer() {
     } else {
         hote = creerHote({
             ui, foule, etat, rondes,
-            entendre: (texte) => parole.entendre(texte),
+            entendre: (texte, de) => parole.entendre(texte, de),
             partie: () => partie,
             // L’histoire finie, la partie est là pour de bon
             pret: () => etat.lance && ui.fiche?.genre !== 'histoire',

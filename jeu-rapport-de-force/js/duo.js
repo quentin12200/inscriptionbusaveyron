@@ -1,12 +1,42 @@
-// Le camarade invité : un·e syndiqué·e de base de Korvane. La partie reste chez l'hôte,
-// qui vérifie et applique ce que l'invité demande. Aucun accès à l'écran ni au réseau.
+// Les camarades invité·es : des syndiqué·es de base de Korvane. La partie reste chez l'hôte,
+// qui vérifie et applique ce que les invité·es demandent. Aucun accès à l'écran ni au réseau.
 
 import { ZONES } from './donnees.js';
 
 export const nettoyerNom = (nom) => String(nom ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Camarade';
 export const zoneConnue = (id) => (ZONES.some((z) => z.id === id) ? id : 'montage');
 
-// ---------- La démocratie : à deux, une assemblée ne se tient que si l'on est d'accord ----------
+export const PLACES = 3; // camarades invité·es au plus : quatre joueurs avec Rémi
+
+// Deux personnes du même prénom : sinon on ne saurait pas qui est élu·e
+function nomUnique(nom, pris) {
+    const libre = (n) => !pris.some((p) => p.toLowerCase() === n.toLowerCase());
+    let n = nom;
+    for (let i = 2; !libre(n); i++) n = `${nom.slice(0, 18)} ${i}`;
+    return n;
+}
+
+// ---------- Le vote entre joueurs : la majorité, et à deux il faut donc les deux ----------
+export const majorite = (n) => Math.floor(n / 2) + 1;
+
+export class Scrutin {
+    constructor(electeurs, auteur) {
+        this.electeurs = new Set(electeurs);
+        this.voix = new Map([[auteur, true]]); // qui propose est pour
+    }
+    voter(qui, oui) { if (this.electeurs.has(qui) && !this.voix.has(qui)) this.voix.set(qui, !!oui); }
+    retirer(qui) { this.electeurs.delete(qui); this.voix.delete(qui); }
+    aVote(qui) { return this.voix.has(qui); }
+    get total() { return this.electeurs.size; }
+    get oui() { return [...this.voix.values()].filter(Boolean).length; }
+    get issue() {
+        const restent = this.total - this.voix.size;
+        if (this.oui >= majorite(this.total)) return 'oui';
+        return this.oui + restent < majorite(this.total) ? 'non' : null;
+    }
+}
+
+// ---------- La démocratie : à plusieurs, une assemblée se décide ensemble ----------
 const ASSEMBLEES = {
     section: 'Créer la section syndicale',
     syndiquer: 'Assemblée des syndiqué·es : la campagne',
@@ -94,6 +124,11 @@ export function ficheAEnvoyer(fiche, nom) {
     };
 }
 
+// Ce que chacun·e lit avant de voter
+export const regleDuVote = (n) => (n <= 2
+    ? 'À deux, rien ne se décide sans l’accord des deux.'
+    : `La majorité décide : ${majorite(n)} voix sur ${n}.`);
+
 export class Camarade {
     constructor({ nom, zone }) {
         this.nom = nettoyerNom(nom);
@@ -103,14 +138,23 @@ export class Camarade {
         this.rendezVous = null; // un·e collègue qui l’attend à l’écart
     }
 
-    // La première fois dans une partie, sa carte compte, dans son service
-    arriver(partie) {
-        if (partie.camarade) {
-            partie.camarade.nom = this.nom;
-            this.zone = partie.camarade.zone;
+    // Une nouvelle place : sa carte compte, dans son service. Une place déjà ouverte et libre
+    // se reprend sans nouvelle carte. « occupees » : les places des camarades présent·es,
+    // « connue » : celle que la même personne avait
+    arriver(partie, occupees = new Set(), connue = null) {
+        const places = partie.invites;
+        const libre = (i) => !!places[i] && !occupees.has(i);
+        let place = libre(connue) ? connue : places.findIndex((c, i) => libre(i) && c.nom === this.nom);
+        if (place < 0 && places.length >= PLACES) place = places.findIndex((c, i) => libre(i));
+        const autres = ['Rémi', ...places.filter((c, i) => i !== place).map((c) => c.nom)];
+        this.nom = nomUnique(this.nom, autres);
+        if (place >= 0) {
+            this.place = place;
+            places[place].nom = this.nom;
+            this.zone = places[place].zone;
             return false;
         }
-        partie.camarade = { nom: this.nom, zone: this.zone };
+        this.place = places.push({ nom: this.nom, zone: this.zone }) - 1;
         partie.changer({ interne: 1 });
         if (partie.syndiquer(1)) partie.repartir(this.zone);
         const service = ZONES.find((z) => z.id === this.zone).court;

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { textureChasuble } from './chasuble.js';
+import { textureChasuble, coudreChasuble } from './chasuble.js';
 
 const NOMS = ['M_Worker', 'M_Hoodie', 'M_Casual2', 'M_Suit', 'F_Worker', 'F_Casual', 'F_Formal', 'F_Suit'];
 const HAUTEUR = 1.82;
@@ -29,25 +29,70 @@ export function choisirModele(prenom, { chef = 0, bureau = false } = {}) {
     return tenues[somme(prenom) % tenues.length];
 }
 
-// Un tour de corps à la mesure du buste du modèle, mesuré debout (« unite » : un mètre du jeu dans le modèle)
-function tailler(scene, sol, unite) {
-    let avant = -Infinity, arriere = Infinity;
-    const v = new THREE.Vector3();
+// Le corps tel qu’il se tient debout, sans les bras ni la tête : on le sonde pour y ajuster le chasuble.
+// Tout est rendu en mètres du jeu, les pieds à zéro.
+function mesurer(scene, sol, echelle) {
+    const enMetres = (v) => { v.y -= sol; return v.multiplyScalar(echelle); };
+    const os = (nom) => enMetres(scene.getObjectByName(nom).getWorldPosition(new THREE.Vector3()));
+    const triangles = [];
+    let largeur = 0;
+    const buste = os('Chest').y;
     scene.traverse((o) => {
         if (!o.isSkinnedMesh) return;
-        for (let i = 0; i < o.geometry.attributes.position.count; i++) {
-            o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);
-            const h = (v.y - sol) / unite;
-            if (h < 1.05 || h > 1.4 || Math.abs(v.x) > 0.12 * unite) continue;
-            avant = Math.max(avant, v.z);
-            arriere = Math.min(arriere, v.z);
+        const { position, skinIndex, skinWeight } = o.geometry.attributes;
+        const ecartes = o.skeleton.bones.map((b) => /UpperArm|LowerArm|Wrist|Index|Middle|Ring|Pinky|Thumb|Neck|Head/.test(b.name));
+        const points = [], dehors = [];
+        for (let i = 0; i < position.count; i++) {
+            let poids = 0;
+            for (let k = 0; k < 4; k++) if (ecartes[skinIndex.getComponent(i, k)]) poids += skinWeight.getComponent(i, k);
+            const v = enMetres(o.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(o.matrixWorld));
+            points.push(v);
+            dehors.push(poids > 0.5);
+            if (poids <= 0.3 && Math.abs(v.y - buste) < 0.08) largeur = Math.max(largeur, Math.abs(v.x));
+        }
+        const index = o.geometry.index;
+        for (let i = 0; i < index.count; i += 3) {
+            const t = [0, 1, 2].map((k) => index.getX(i + k));
+            if (t.some((k) => dehors[k]) || !t.some((k) => points[k].y > 0.85 && points[k].y < 1.75)) continue;
+            triangles.push(t.map((k) => points[k]));
         }
     });
-    const profondeur = (avant - arriere) / 2 + 0.025 * unite;
-    const g = new THREE.CylinderGeometry(0.2 * unite, 0.21 * unite, 0.46 * unite, 20, 1, true, -Math.PI / 2);
-    g.scale(1, 1, profondeur / (0.205 * unite));
-    g.translate(0, sol + 1.2 * unite, (avant + arriere) / 2);
-    return g;
+    const rayon = new THREE.Ray(), touche = new THREE.Vector3();
+    // Le point le plus avancé vers l’origine du rayon, ou rien s’il passe à côté
+    const sonder = (origine, sens) => {
+        rayon.set(origine, sens);
+        let pres = Infinity, point = null;
+        for (const [a, b, c] of triangles) {
+            if (!rayon.intersectTriangle(a, b, c, false, touche)) continue;
+            const d = touche.distanceTo(origine);
+            if (d < pres) { pres = d; point = touche.clone(); }
+        }
+        return point;
+    };
+    return { os, sonder, largeur };
+}
+
+function tailler(scene, sol, echelle) {
+    const { os, sonder, largeur } = mesurer(scene, sol, echelle);
+    const cou = os('Neck').y, bassin = os('Hips').y;
+    const vers = (x, y, z) => new THREE.Vector3(x, y, z);
+    // Le tissu est tendu : chaque pan suit le milieu du corps et reste presque plat jusqu’aux bords,
+    // sans rentrer dans les creux ni s’évaser sur les hanches
+    const profondeur = (sens) => {
+        const sonde = (x, y) => sonder(vers(x, y, 3 * sens), vers(0, 0, -sens))?.z * sens || 0;
+        const milieux = new Map();
+        const milieu = (y) => {
+            if (!milieux.has(y)) milieux.set(y, Math.max(0.07, ...[-0.05, 0, 0.05].flatMap((x) => [sonde(x, y), sonde(x, y - 0.035)])));
+            return milieux.get(y);
+        };
+        return (x, y) => THREE.MathUtils.clamp(sonde(x, y), milieu(y) - 0.025, milieu(y) + 0.008) * sens;
+    };
+    return coudreChasuble({
+        devant: profondeur(1), dos: profondeur(-1),
+        dessus: (x, z) => sonder(vers(x, 3, z), vers(0, -1, 0))?.y ?? cou - 0.1,
+        demi: THREE.MathUtils.clamp(largeur, 0.15, 0.19), cou: 0.085,
+        bas: bassin + 0.03, creux: cou - 0.11, nuque: cou - 0.01
+    });
 }
 
 export class Figures {
@@ -76,7 +121,7 @@ export class Figures {
             g.scene.updateMatrixWorld(true);
             const boite = new THREE.Box3().setFromObject(g.scene, true);
             const echelle = HAUTEUR / (boite.max.y - boite.min.y);
-            const chasuble = tailler(g.scene, boite.min.y, 1 / echelle);
+            const chasuble = tailler(g.scene, boite.min.y, echelle);
             mixeur.stopAllAction();
             this.modeles.set(nom, { scene: g.scene, animations: g.animations, echelle, sol: boite.min.y, chasuble });
         }));
@@ -124,8 +169,6 @@ export class Figures {
         mixeur.clipAction(m.animations.find((a) => a.name === 'Idle')).play();
         mixeur.update(0);
         racine.add(chasuble);
-        chasuble.scale.setScalar(m.echelle);
-        chasuble.position.y = -m.sol * m.echelle;
         racine.updateMatrixWorld(true);
         objet.getObjectByName('Chest').attach(chasuble);
         // Une marge autour du corps, pour qu’un bras levé ne fasse pas disparaître le personnage

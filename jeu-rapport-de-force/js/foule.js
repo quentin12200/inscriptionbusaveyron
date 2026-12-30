@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hasard } from './jeu.js';
 import { PERSONNES } from './donnees.js';
 import { Figures, choisirModele } from './figures.js';
-import { textureChasuble } from './chasuble.js';
+import { textureChasuble, coudreChasuble } from './chasuble.js';
 import { POSTES, ORIENTATIONS } from './monde.js';
 
 const ROUGES = ['#e11d2a', '#c5121f', '#f0343f', '#b80f1b', '#d91e2a'];
@@ -15,6 +15,8 @@ const SOMBRES = ['#2b2f3a', '#3a2f36', '#23333f'];
 const GRIS = ['#7d8088', '#9a9da4', '#62666e', '#8d8782', '#70757c', '#a7a7ab'];
 const PANTALONS = ['#262a35', '#3b4254', '#51504c', '#1d1f26', '#4a3f38', '#31465c'];
 const PEAUX = ['#f1c7a3', '#d9a47c', '#b07a55', '#8a5a3b', '#e8b794', '#6b4330', '#f6d3b8'];
+// Sous le chasuble, des habits sombres : c’est lui qu’on doit voir
+const DESSOUS = ['#2b2f3a', '#46505e', '#3a2f36', '#5b626c'].map((c) => new THREE.Color(c));
 const CHEVEUX = ['#1c1410', '#3b2618', '#6e4a28', '#a98445', '#111114', '#8c8c90', '#5a2a18'];
 
 // ---------- Modèle du personnage ----------
@@ -22,7 +24,7 @@ const CHEVEUX = ['#1c1410', '#3b2618', '#6e4a28', '#a98445', '#111114', '#8c8c90
 function modele(detail) {
     const seg = detail === 'haut' ? 8 : 5;
     const morceaux = [];
-    // « toile » : la pièce est peinte avec la toile du chasuble, à ses propres coordonnées ou à un point fixe
+    // « toile » : la pièce est peinte avec la toile du chasuble, à ses propres coordonnées
     const piece = (geo, partie, teinte, toile = false) => {
         const g = geo.index ? geo.toNonIndexed() : geo;
         const n = g.attributes.position.count;
@@ -30,8 +32,8 @@ function modele(detail) {
         const info = new Float32Array(n * 4);
         for (let i = 0; i < n; i++) {
             info[i * 4] = partie; info[i * 4 + 1] = teinte;
-            info[i * 4 + 2] = toile === true ? uv.getX(i) : toile ? toile[0] : -1;
-            info[i * 4 + 3] = toile === true ? uv.getY(i) : toile ? toile[1] : -1;
+            info[i * 4 + 2] = toile ? uv.getX(i) : -1;
+            info[i * 4 + 3] = toile ? uv.getY(i) : -1;
         }
         g.setAttribute('aInfo', new THREE.BufferAttribute(info, 4));
         g.deleteAttribute('uv');
@@ -61,10 +63,13 @@ function modele(detail) {
         piece(capsule(0.056, 0.2, x, 1.0, 0), avant, 0);
         piece(new THREE.SphereGeometry(0.062, seg, detail === 'haut' ? 6 : 4).translate(x, 0.83, 0), avant, 2);
     }
-    // Le chasuble CGT : un tour de corps et deux bretelles
-    const chasuble = new THREE.CylinderGeometry(0.224, 0.228, 0.42, 16, 1, true, -Math.PI / 2);
-    chasuble.scale(1, 1, 0.72); chasuble.translate(0, 1.2, 0); piece(chasuble, 7, 0, true);
-    for (const x of [-0.12, 0.12]) piece(boite(0.07, 0.1, 0.3, x, 1.445, 0), 7, 0, [0.5, 0.97]);
+    // Le chasuble CGT, coupé sur le buste (une capsule aplatie) et le col
+    const rond = (x, reste) => Math.sqrt(Math.max(0, 0.215 ** 2 - x * x - reste * reste));
+    const buste = (x, y) => Math.max(0.09, 0.68 * rond(x, Math.max(0, Math.abs(y - 1.22) - 0.15)));
+    piece(coudreChasuble({
+        devant: buste, dos: (x, y) => -buste(x, y), dessus: (x, z) => 1.37 + rond(x, z / 0.68),
+        demi: 0.185, cou: 0.095, bas: 0.98, creux: 1.43, nuque: 1.52, finesse: detail === 'haut' ? 0.8 : 0.5
+    }), 7, 0, true);
     const casque = new THREE.SphereGeometry(0.182, seg + 2, detail === 'haut' ? 5 : 3, 0, Math.PI * 2, 0, Math.PI * 0.5);
     casque.translate(0, 1.775, 0); piece(casque, 8, 6);
     piece(boite(0.4, 0.028, 0.4, 0, 1.775, 0.02), 8, 6);
@@ -395,6 +400,7 @@ export class Foule {
             const sombre = ag.alea < 0.16;
             c.set(sombre ? this.tirer(SOMBRES) : this.tirer(ROUGES));
         } else { c.set(this.tirer(GRIS)); }
+        ag.veste = c;
         this.a.iVeste.setXYZ(ag.i, c.r, c.g, c.b);
         this.a.iVeste.needsUpdate = this.a.iPlus.needsUpdate = true;
         this.vetir(ag, type === 'joueur' || type === 'camarade' || type === 'suiveur');
@@ -403,6 +409,12 @@ export class Foule {
     // Le chasuble CGT
     vetir(ag, oui) {
         ag.chasuble = oui;
+        const dessous = oui && ag.type !== 'joueur' && ag.type !== 'camarade';
+        const c = dessous ? DESSOUS[ag.i % DESSOUS.length] : ag.veste;
+        if (Math.abs(this.a.iVeste.getX(ag.i) - c.r) + Math.abs(this.a.iVeste.getZ(ag.i) - c.b) > 1e-4) {
+            this.a.iVeste.setXYZ(ag.i, c.r, c.g, c.b);
+            this.a.iVeste.needsUpdate = true;
+        }
         if (this.a.iPlus.getX(ag.i) === (oui ? 1 : 0)) return;
         this.a.iPlus.setX(ag.i, oui ? 1 : 0);
         this.a.iPlus.needsUpdate = true;

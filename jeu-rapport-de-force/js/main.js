@@ -467,7 +467,8 @@ function demarrer() {
         for (const p of partie.personnes) if (p.rejoint) foule.rallier(p.id);
         Object.assign(foule.joueur, sauve.joueur, { vx: 0, vz: 0 });
         etat.yaw = sauve.yaw;
-        foule.accorder(partie.mobilises);
+        foule.accorder(dansLeCortege());
+        foule.devant(partie.mobilises - dansLeCortege());
         mettreEnRang(foule.joueur.x, foule.joueur.z);
         // Le décor retrouve ce qui a été gagné
         if (partie.faits.section) partie.effets.push({ type: 'section' });
@@ -643,6 +644,10 @@ function demarrer() {
             }
         }
     }
+
+    // Ceux de Korvane suivent Rémi. Les soutiens extérieurs attendent devant l’usine,
+    // sauf pendant la manifestation où tout le monde marche ensemble
+    function dansLeCortege() { return etat.manif ? partie.mobilises : partie.interne; }
 
     function majManif() {
         const m = etat.manif;
@@ -1033,7 +1038,9 @@ function demarrer() {
         if (etat.lance) progression(dt);
         deplacer(dt);
         // La foule rejoint ou quitte peu à peu, au rythme de la jauge
-        const ecart = partie.mobilises - foule.suiveurs.length;
+        if (etat.manif) foule.rejoindre();
+        else foule.devant(partie.externe);
+        const ecart = dansLeCortege() - foule.suiveurs.length;
         if (ecart !== 0) foule.accorder(foule.suiveurs.length + Math.sign(ecart) * Math.min(Math.abs(ecart), Math.max(1, Math.ceil(Math.abs(ecart) * dt * 1.5))));
         foule.avancer(dt, etat.vitesse);
         majAmbiance(dt, false);

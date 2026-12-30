@@ -14,8 +14,10 @@ import { VIE, SEUIL_SYNDICAT } from './vie.js';
 const ECHELLE = EFFECTIF / 180;
 const enNombre = (n) => Math.round(n * ECHELLE);
 const PLAFOND_INTERNE = [0, 12, ...[50, 140, 172, 172].map(enNombre)];
-const PLAFOND_EXTERNE = 600;
-const OBJECTIF_SECTION = 80, OBJECTIF_SERVICES = 250, OBJECTIF_VILLE = 550;
+const PLAFOND_EXTERNE = 350;
+const OBJECTIF_SECTION = 60, OBJECTIF_SERVICES = 150, OBJECTIF_VILLE = 320;
+// Sans cartes, pas de masse : chez Korvane on entraîne au plus trois collègues par syndiqué·e, ou à peu près
+const ENTRAINES = (adherents) => 30 + 3 * adherents;
 
 export function hasard(graine) {
     let a = graine >>> 0;
@@ -96,6 +98,7 @@ export class Partie {
         this.acquisNego = [];
         this.annonceSyndicat = false;
         this.annonceMajorite = false;
+        this.alerteCartes = false;   // on a déjà dit qu’il manque des cartes
         this.cartesNommees = [];     // les collègues connus, dans l’ordre de leur adhésion
         this.retraites = 0;          // section des retraité·es
         this.orientes = 0;           // parti·es, suivi·es par l’union locale
@@ -180,7 +183,7 @@ export class Partie {
 
     // Qui est dans la rue : utile dès que ça dépasse l'entreprise
     get composition() {
-        return this.externe ? `${this.interne} de Korvane · ${this.interpro} interpro · ${this.habitants} habitant·es` : '';
+        return this.externe ? `${this.interne} de Korvane · et de l’extérieur ${this.interpro} interpro, ${this.habitants} habitant·es` : '';
     }
 
     get rapport() {
@@ -216,6 +219,11 @@ export class Partie {
         return Math.round(borne(r));
     }
 
+    // Jusqu'où la mobilisation peut monter chez Korvane : la taille de la section compte
+    get plafondInterne() {
+        return this.niveau > 1 ? Math.min(PLAFOND_INTERNE[this.niveau], ENTRAINES(this.adherents)) : PLAFOND_INTERNE[1];
+    }
+
     // Une part des mobilisé·es de l'entreprise décroche
     perdre(part) { this.interne = Math.max(0, this.interne - Math.round(this.interne * part)); }
 
@@ -225,7 +233,14 @@ export class Partie {
     changer({ interne = 0, externe = 0, habitants = 0, confiance = 0, opinion = 0, caisse = 0, pression = 0 }) {
         // À l'atelier on convainc un par un ; ensuite chacun en entraîne selon la taille de la boîte
         if (this.niveau > 1) interne *= ECHELLE;
-        if (interne > 0) this.interne = Math.max(this.interne, Math.min(this.interne + Math.round(interne), PLAFOND_INTERNE[this.niveau]));
+        if (interne > 0) {
+            const voulu = this.interne + Math.round(interne);
+            this.interne = Math.max(this.interne, Math.min(voulu, this.plafondInterne));
+            if (this.niveau > 1 && voulu > this.plafondInterne && ENTRAINES(this.adherents) < PLAFOND_INTERNE[this.niveau] && !this.alerteCartes) {
+                this.alerteCartes = true;
+                this.annoncer('Des collègues hésitent encore : pour mobiliser plus, il faut plus de syndiqué·es.', 'patron');
+            }
+        }
         else this.interne = Math.max(0, this.interne + Math.round(interne));
         const avant = this.externe;
         this.externe = borne(avant + Math.round(externe) + Math.round(habitants), 0, PLAFOND_EXTERNE);
@@ -275,13 +290,14 @@ export class Partie {
     syndiquer(nombre) {
         const n = Math.max(0, Math.min(Math.round(nombre), this.interne + 1 - this.adherents));
         this.adherents += n;
+        if (n) this.alerteCartes = false;
         this.debloquer();
         return n;
     }
 
     // Phrase à ajouter au compte rendu d'une lutte qui fait des adhésions
     cartes(nombre) {
-        const n = this.confiance >= 40 ? this.syndiquer(nombre) : 0;
+        const n = this.confiance >= 40 ? this.syndiquer(this.niveau > 1 ? nombre * ECHELLE : nombre) : 0;
         return n ? ` ${n} collègue(s) prennent leur carte dans la foulée.` : '';
     }
 
@@ -950,7 +966,7 @@ export class Partie {
             this.faits.manif = true;
             this.nouvelle();
             this.changer({ confiance: 8, opinion: 4, pression: -5 });
-            const n = this.syndiquer(4);
+            const n = this.syndiquer(enNombre(4));
             if (n) this.annoncer(`Après la manif, ${n} collègues prennent leur carte.`, 'bien');
             this.annoncer('La place est pleine. La direction demande à discuter.', 'victoire');
         }
@@ -996,7 +1012,7 @@ export class Partie {
 
     offre() {
         // La direction garde de la marge au début : elle ne cède qu'avec le temps et la pression
-        const tenacite = Math.max(0, 15 - this.tours * 5) + Math.min(9, 3 * (this.annee - 1));
+        const tenacite = Math.max(0, 15 - this.tours * 5) + Math.min(6, 2 * (this.annee - 1));
         const dossiers = (this.competences.has('commission') ? 4 : 0) + Math.min(4, this.formes.mandat * 0.6);
         const force = borne((this.rapport + this.bonusNego + dossiers - tenacite - 40) / 50, 0, 1);
         const choix = this.faits.cahier || ['salaires', 'conditions', 'embauches'];
@@ -1136,7 +1152,7 @@ export class Partie {
     }
 
     conclure(offre, vote) {
-        const type = offre.score >= 74 ? 'victoire' : offre.score >= 25 ? 'compromis' : 'essoufflement';
+        const type = offre.score >= 82 ? 'victoire' : offre.score >= 25 ? 'compromis' : 'essoufflement';
         this.finir(type, offre.lignes, offre.score);
         return {
             titre: 'L’AG vote la signature',
@@ -1188,6 +1204,12 @@ export class Partie {
         const f = this.faits;
         const n = (texte, val, but) => ({ texte: `${texte} (${Math.min(val, but)}/${but})`, fait: val >= but });
         const o = (texte, fait, lieu = null) => ({ texte, fait: !!fait, lieu });
+        // Quand ce sont les cartes qui manquent, l’objectif le dit
+        const mobiliser = (texte, but) => {
+            const ligne = n(texte, this.interne, but);
+            if (!ligne.fait && this.interne >= ENTRAINES(this.adherents)) ligne.texte += ' : il faut plus de syndiqué·es';
+            return ligne;
+        };
         switch (this.niveau) {
             case 1: return [n('Mobiliser des collègues de l’atelier', this.interne, 6)];
             case 2: return [
@@ -1196,14 +1218,14 @@ export class Partie {
                 n('Formation « S’impliquer »', this.formes.impliquer, 4),
                 o('Faire adopter le cahier revendicatif', f.cahier),
                 o('Se présenter aux élections du CSE', f.elus > 0 && f.ds),
-                n('Mobiliser', this.interne, OBJECTIF_SECTION)
+                mobiliser('Mobiliser', OBJECTIF_SECTION)
             ];
             case 3: return [
                 o('Voter et réussir un débrayage', f.debrayage),
                 o('Tenir un piquet de grève', f.piquet),
                 n('Remplir la caisse de grève (€)', this.caisse, 1500),
-                n('Renforcer la section (syndiqué·es)', this.adherents, 15),
-                n('Mobiliser dans tous les services', this.interne, OBJECTIF_SERVICES)
+                n('Renforcer la section (syndiqué·es)', this.adherents, 40),
+                mobiliser('Mobiliser dans tous les services', OBJECTIF_SERVICES)
             ];
             case 4: return [
                 o('Union locale', f.ul, 'ul'),

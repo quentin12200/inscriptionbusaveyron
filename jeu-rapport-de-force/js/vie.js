@@ -536,7 +536,7 @@ export const VIE = {
                 this.bonusNego += 4;
                 this.changer({ externe: 45 + 8 * Math.min(4, this.liens), caisse: 600, opinion: 4, confiance: 4 });
                 this.effets.push({ type: 'ul' });
-                return this.info('L’UL appelle au renfort', `Devant la direction, des délégations arrivent : ${this.renfortsVenus()}.`, 'L’UD relaie l’appel dans le département.');
+                return this.info('L’UL appelle au renfort', `Des délégations arrivent devant l’usine : ${this.renfortsVenus()}.`, 'L’UD relaie l’appel dans le département.');
             }
         };
     },
@@ -565,7 +565,7 @@ export const VIE = {
         }
         Object.assign(this, {
             niveau: 2, jour: 1, tours: 0, collectes: 0, bonusNego: 0, fin: null, session: null, horloge: 0,
-            interne: Math.min(Math.round(170 * EFFECTIF / 180), Math.max(this.adherents - 1, Math.round(this.interne * 0.3))),
+            interne: Math.min(Math.round(170 * EFFECTIF / 180), 30 + 3 * this.adherents, Math.max(this.adherents - 1, Math.round(this.interne * 0.3))),
             externe: 0,
             habitants: 0,
             medias: [],

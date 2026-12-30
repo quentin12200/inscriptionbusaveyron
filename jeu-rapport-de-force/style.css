@@ -259,7 +259,7 @@ body.tactile .aide kbd { display: inline-block; }
 #f-etapes li.actif { border-color: var(--jaune); color: var(--jaune); }
 #f-etapes li.fait::before { content: "✓ "; }
 .sous { font-size: 0.85rem; color: var(--doux); }
-.carte dl { display: grid; grid-template-columns: minmax(90px, auto) 1fr; gap: 5px 12px; font-size: 0.88rem; margin-bottom: 10px; }
+.carte dl { display: grid; grid-template-columns: fit-content(46%) minmax(0, 1fr); gap: 5px 12px; font-size: 0.88rem; margin-bottom: 10px; }
 .carte dt { font-weight: 800; }
 .carte label { display: flex; gap: 10px; align-items: center; padding: 7px 0; cursor: pointer; }
 .carte label input { width: 19px; height: 19px; accent-color: var(--rouge); }

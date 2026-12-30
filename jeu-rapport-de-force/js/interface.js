@@ -229,7 +229,7 @@ export class Interface {
         voile.classList.toggle('centre', ['histoire', 'niveau', 'nego', 'fin', 'plan', 'bilan', 'congres'].includes(f.genre) || !!f.multiple || !!f.menu);
         voile.classList.toggle('menu', !!f.menu);
         this.afficherTableau(f.tableau);
-        $('f-genre').textContent = GENRES[f.genre] || '';
+        $('f-genre').textContent = f.etiquette || GENRES[f.genre] || '';
         $('f-titre').textContent = f.titre;
         // Les trois temps de la conversation : écouter, renseigner, proposer
         const etapes = $('f-etapes');

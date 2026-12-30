@@ -1,22 +1,24 @@
-// Le point de vue de l’union locale : relie les règles, le local en 3D et l’interface.
+// Le point de vue de l’union locale ou départementale : relie les règles, le local en 3D et l’interface.
 
 import * as THREE from 'three';
 import { Union } from './ul.js';
-import { INTRO, SEMAINES } from './ul-donnees.js';
 import { construireLocal, PLACES } from './ul-lieu.js';
 import { fabriquerCollisions } from './monde.js';
 import { Foule } from './foule.js';
 import { Interface } from './interface.js';
-import { sauvegardeUL } from './sauvegarde.js';
+import { sauvegardeDe } from './sauvegarde.js';
 import { Son } from './son.js';
 import { reglages, memoriser, modeste } from './reglages.js';
 import { creerManche } from './manche.js';
 
 const $ = (id) => document.getElementById(id);
 const PARC = { x: 0, z: 600 }; // là où attendent celles et ceux qu’on ne voit pas
-const RESIDENTS = ['Josiane', 'Martine'];
 
-export function demarrerUL() {
+export function demarrerUL(scenario) {
+    const RESIDENTS = scenario.residents.map((r) => r.nom);
+    const { periode } = scenario;
+    const clos = periode.le[0].toUpperCase() + periode.le.slice(1); // le nom du bouton
+    const sauvegarde = sauvegardeDe(scenario.vue);
     let renderer;
     try {
         renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true, powerPreference: 'high-performance' });
@@ -47,7 +49,7 @@ export function demarrerUL() {
         scene.add(lampe);
     }
 
-    const local = construireLocal(scene);
+    const local = construireLocal(scene, scenario.lieu);
     const repousser = fabriquerCollisions(local.colliders);
     const temps = { value: 0 };
     const foule = new Foule(scene, { capacite: 60, detail: modeste ? 'bas' : 'haut', temps, repousser });
@@ -62,7 +64,8 @@ export function demarrerUL() {
         return ag;
     }
     const gens = new Map();
-    for (const [nom, p] of [['Josiane', PLACES.josiane], ['Martine', PLACES.martine]]) {
+    for (const { nom, place } of scenario.residents) {
+        const p = PLACES[place];
         const ag = installer(p.x, p.z, p.yaw);
         foule.habiller(ag, 'suiveur');
         gens.set(nom, ag);
@@ -73,7 +76,7 @@ export function demarrerUL() {
 
     const ui = new Interface();
     const son = new Son(reglages.son);
-    let union = new Union();
+    let union = new Union(scenario);
     const etat = { lance: false, pause: false, semaineVue: 0 };
 
     // Les personnes qui viennent avec une demande entrent par la porte et vont à leur place
@@ -120,16 +123,16 @@ export function demarrerUL() {
     }
 
     // ---------- Sauvegarde ----------
-    const sauvegarder = () => sauvegardeUL.enregistrer(union.exporter());
+    const sauvegarder = () => sauvegarde.enregistrer(union.exporter());
 
     // ---------- Les semaines ----------
     function ouvrirSemaine() {
         const n = union.demandes().length;
         ui.ouvrir({
             genre: 'niveau',
-            titre: `Semaine ${union.semaine} sur ${SEMAINES}`,
+            titre: `${periode.nom} ${union.semaine} sur ${scenario.semaines}`,
             texte: `${n} demandes attendent. ${union.disponibles} camarades sont libres.\n\nVa voir chacun·e : les demandes sont marquées d’un « ! ».`,
-            sousTexte: 'À la permanence, tu reçois toi-même : cela ne prend pas de camarade.\nQuand tu as fini, clos la semaine avec le bouton « La semaine ».',
+            sousTexte: `${scenario.conseil}\nQuand tu as fini, clos ${periode.le} avec le bouton « ${clos} ».`,
             choix: [{ id: 'ok', label: 'Au travail' }]
         });
     }
@@ -139,7 +142,7 @@ export function demarrerUL() {
         if (!bilan) return null;
         sauvegarder();
         local.majPlan(union);
-        bilan.choix = [{ id: 'ok', label: union.fini ? 'Aller au congrès' : 'Semaine suivante' }];
+        bilan.choix = [{ id: 'ok', label: union.fini ? 'Aller au congrès' : periode.suivante }];
         bilan.suite = () => {
             if (union.fini) return ficheCongres();
             accueillir();
@@ -153,7 +156,7 @@ export function demarrerUL() {
         accueillir();
         const f = union.congres();
         f.choix = [
-            { id: 'rejouer', label: 'Refaire l’année autrement' },
+            { id: 'rejouer', label: scenario.refaire },
             { id: 'ok', label: 'Rester un moment au local' },
             { id: 'accueil', label: 'Retour à l’accueil' }
         ];
@@ -170,13 +173,13 @@ export function demarrerUL() {
         const reste = union.enAttente().length;
         ui.ouvrir({
             genre: 'action',
-            titre: union.fini ? 'L’année est finie' : `Semaine ${union.semaine} sur ${SEMAINES}`,
+            titre: union.fini ? scenario.apres : `${periode.nom} ${union.semaine} sur ${scenario.semaines}`,
             texte: union.fini ? 'Le congrès est passé.' : `${union.libres} camarade${union.libres > 1 ? 's' : ''} libre${union.libres > 1 ? 's' : ''} sur ${union.disponibles}. ${reste} demande${reste > 1 ? 's' : ''} sans réponse.`,
             choix: [
                 { id: 'plan', label: 'Regarder le territoire' },
                 ...(union.fini
                     ? [{ id: 'congres', label: 'Revoir le bilan du congrès' }]
-                    : [{ id: 'clore', label: 'Clore la semaine', detail: reste ? 'Les demandes restantes attendront, avec les conséquences.' : 'Tout le monde a eu sa réponse.' }]),
+                    : [{ id: 'clore', label: `Clore ${periode.le}`, detail: reste ? 'Les demandes restantes attendront, avec les conséquences.' : 'Tout le monde a eu sa réponse.' }]),
                 { id: 'non', label: 'Revenir au local' }
             ],
             suite: ([c]) => {
@@ -202,7 +205,7 @@ export function demarrerUL() {
                     local.majPlan(union);
                     const ag = gens.get(demande.qui);
                     if (ag && !RESIDENTS.includes(demande.qui) && !union.enAttente().some((d) => d.qui === demande.qui)) partir(ag);
-                    if (!union.enAttente().length) ui.message('Tout le monde a eu sa réponse : tu peux clore la semaine.', 'bien');
+                    if (!union.enAttente().length) ui.message(`Tout le monde a eu sa réponse : tu peux clore ${periode.le}.`, 'bien');
                 }
                 return suivre(apres);
             } };
@@ -222,8 +225,8 @@ export function demarrerUL() {
         }
         if (proche) return { texte: `💬 Écouter ${proche.qui}`, faire: () => parler(proche) };
         if (distance(PLACES.plan) < 2.6) return { texte: '🗺 Regarder le plan', faire: () => ui.ouvrir(union.territoire()) };
-        if (!union.fini && (!demandes.length || !union.libres)) return { texte: '✔ Clore la semaine', faire: () => ui.ouvrir(clore()) };
-        if (distance(gens.get('Martine')) < 3) return { texte: '📋 Faire le point avec Martine', faire: menuSemaine };
+        if (!union.fini && (!demandes.length || !union.libres)) return { texte: `✔ Clore ${periode.le}`, faire: () => ui.ouvrir(clore()) };
+        if (distance(gens.get(RESIDENTS[0])) < 3) return { texte: `📋 Faire le point avec ${RESIDENTS[0]}`, faire: menuSemaine };
         return null;
     }
     function agir() { if (etat.lance && !etat.pause && !ui.bloque) contexte()?.faire(); }
@@ -241,8 +244,8 @@ export function demarrerUL() {
         $('u-bases').textContent = `${union.implantations} / ${union.entreprises.length}`;
         $('u-rap').textContent = `${union.rapport} %`;
         $('t-u-rap').style.width = `${union.rapport}%`;
-        $('niveau-titre').textContent = union.fini ? 'Après le congrès' : `Semaine ${union.semaine} sur ${SEMAINES}`;
-        $('niveau-heure').textContent = 'UL';
+        $('niveau-titre').textContent = union.fini ? 'Après le congrès' : `${periode.nom} ${union.semaine} sur ${scenario.semaines}`;
+        $('niveau-heure').textContent = scenario.sigle;
         $('liste-objectifs').replaceChildren(...demandes.map((d) => {
             const li = document.createElement('li');
             if (d.faite) li.className = 'fait';
@@ -351,7 +354,7 @@ export function demarrerUL() {
     $('b-agir').addEventListener('click', (e) => { e.currentTarget.blur(); agir(); });
 
     function recommencer() {
-        sauvegardeUL.effacer();
+        sauvegarde.effacer();
         const url = new URL(location.href);
         url.searchParams.set('rejouer', '1');
         location.replace(url);
@@ -398,8 +401,8 @@ export function demarrerUL() {
     }
     // Rien n’est effacé tant qu’on n’est pas entré au local
     function commencer() {
-        sauvegardeUL.effacer();
-        union = new Union();
+        sauvegarde.effacer();
+        union = new Union(scenario);
         local.majPlan(union);
         sauvegarder();
         accueillir();
@@ -413,7 +416,7 @@ export function demarrerUL() {
     }
     function raconter() {
         const fiche = (k) => {
-            const page = INTRO[k];
+            const page = scenario.intro[k];
             return {
                 genre: 'histoire', titre: page.titre, texte: page.texte, lignes: page.lignes,
                 choix: [{ id: 'suite', label: page.suivant }, { id: 'retour', label: k ? '← Page précédente' : '← Retour à l’accueil' }],
@@ -423,7 +426,7 @@ export function demarrerUL() {
                         revenirAccueil();
                         return null;
                     }
-                    if (k + 1 < INTRO.length) return fiche(k + 1);
+                    if (k + 1 < scenario.intro.length) return fiche(k + 1);
                     commencer();
                     return null;
                 }
@@ -439,9 +442,9 @@ export function demarrerUL() {
         history.replaceState(null, '', url);
     }
     let sauve = null, reprise = null;
-    const lue = rejouer ? null : sauvegardeUL.lire();
+    const lue = rejouer ? null : sauvegarde.lire();
     if (lue) {
-        try { reprise = Union.restaurer(lue); sauve = lue; } catch { sauvegardeUL.effacer(); }
+        try { reprise = Union.restaurer(lue, scenario); sauve = lue; } catch { sauvegarde.effacer(); }
     }
     function remettreBoutons() {
         const b = $('b-commencer');
@@ -449,7 +452,7 @@ export function demarrerUL() {
         b.textContent = sauve ? 'Nouvelle année' : 'Commencer';
         b.classList.toggle('principal', !sauve);
         $('b-continuer').hidden = !sauve;
-        if (sauve) $('b-continuer').textContent = reprise.fini ? 'Reprendre (après le congrès)' : `Reprendre (semaine ${reprise.semaine})`;
+        if (sauve) $('b-continuer').textContent = reprise.fini ? 'Reprendre (après le congrès)' : `Reprendre (${periode.nom.toLowerCase()} ${reprise.semaine})`;
     }
     remettreBoutons();
 

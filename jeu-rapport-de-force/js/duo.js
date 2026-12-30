@@ -204,7 +204,9 @@ export class Camarade {
     // Ce que fait l'invité ne déplace ni le service visé ni le rendez-vous de l'hôte
     sansPerdreSesReperes(partie, faire) {
         const { zoneVisee, rendezVous } = partie;
-        const resultat = faire();
+        partie.invitee = true;
+        let resultat;
+        try { resultat = faire(); } finally { partie.invitee = false; }
         if (partie.rendezVous !== rendezVous) this.rendezVous = partie.rendezVous;
         Object.assign(partie, { zoneVisee, rendezVous });
         return resultat;

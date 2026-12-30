@@ -231,7 +231,7 @@ export const CAMPAGNE = {
     lancerCampagne(mode) {
         const reserve = Math.max(this.interne + 1 - this.adherents, this.adherents);
         const appuis = (this.faits.elus ? 1 : 0) + (this.faits.ul ? 1 : 0) + this.relais.length + (this.faits.heuresCamarade ? 3 : 0) + (this.faits.rp ? 2 : 0);
-        const formes = 1 + 0.5 * Math.min(1, this.formes.impliquer / this.adherents);
+        const formes = 1 + 0.5 * Math.min(1, this.formes.impliquer / this.adherents) + 0.3 * this.savoir.renforcer;
         // Ce que toute la campagne peut espérer ramener, selon l'état du syndicat
         const force = Math.max(7, reserve * (0.06 + this.confiance * 0.0022) * formes * 1.8 + appuis * 2) * (0.5 + this.vieSyndicale() / 140);
         this.campagne = { mode, force, rang: 0, prochain: 3, total: 0, lignes: [] };
@@ -260,6 +260,7 @@ export const CAMPAGNE = {
             if (n) this.effets.push({ type: 'adhesion' });
         }
         c.lignes.push({ nom: z.court, texte });
+        this.pratiquer('renforcer');
         this.annoncer(`📣 ${z.court} : ${texte}.`, 'bien');
         c.rang++;
         c.prochain = PAS_SYNDICALISATION;
@@ -305,6 +306,7 @@ export const CAMPAGNE = {
             : (n ? 0.35 : 0.15);
         const texte = !n ? 'personne pour porter la liste' : equipes ? `${this.camarades(2, z.id).join(' et ')} font campagne` : 'des affiches sur le panneau';
         c.lignes.push({ nom: z.court, texte: n ? `${n} syndiqué·e${n > 1 ? 's' : ''} : ${texte}` : texte });
+        this.pratiquer('campagne');
         this.annoncer(`🗳️ ${z.court} : ${texte}.`, n ? 'bien' : 'patron');
         c.rang++;
         c.prochain = PAS_CSE;
@@ -316,7 +318,7 @@ export const CAMPAGNE = {
         const c = this.campagneCse;
         this.campagneCse = null;
         const couverture = ZONES.reduce((s, z) => s + z.effectif * (c.appui[z.id] || 0), 0) / EFFECTIF;
-        const elan = borne(8 + this.adherents * 3 + this.relais.length * 2 + this.formes.impliquer * 0.5 + this.confiance * 0.15 + this.interne / (EFFECTIF / 180) * 0.15 + (this.rng() - 0.5) * 6, 8, 90);
+        const elan = borne(8 + this.adherents * 3 + this.relais.length * 2 + this.formes.impliquer * 0.5 + this.savoir.campagne * 10 + this.confiance * 0.15 + this.interne / (EFFECTIF / 180) * 0.15 + (this.rng() - 0.5) * 6, 8, 90);
         const score = borne(elan * (0.3 + 0.7 * couverture) - (this.rival ? this.rival.audience * 0.5 : 0), 11, 82);
         const sieges = 13; // de 500 à 599 salarié·es (article R2314-1)
         const elus = Math.max(1, Math.round(sieges * score / 100));

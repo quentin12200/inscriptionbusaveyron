@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 // Une image par action, pour le menu
 const ICONES = {
     promesses: '🤞', tract: '📄', syndiquer: '🗣️', informer: '📱', relais: '🧭', collecte: '💰',
-    section: '🚩', syndicat: '🏛️', assemblee: '🙋', formation: '🎓', ag: '📢', rival: '⚠️', bloc: '✊',
+    section: '🚩', syndicat: '🏛️', assemblee: '🙋', formation: '🎓', parcours: '📚', ag: '📢', rival: '⚠️', bloc: '✊',
     cahier: '📋', elections: '🗳️', tournee: '🦺', heures: '⏱️', rp: '🧑‍🤝‍🧑', suivi: '🔎',
     debrayage: '⏸️', piquet: '🔥', reconductible: '🔁', blocage: '🚚', nego: '⚖️',
     ul: '🏠', ud: '🏢', inter: '🤝', manif: '📯', ulreunion: '🪑', compte: '📨',

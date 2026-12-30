@@ -9,6 +9,7 @@ import { situation, ENTRE_SITUATIONS } from './situations.js';
 import { COLLEGUES } from './collegues.js';
 import { VIE, SEUIL_SYNDICAT } from './vie.js';
 import { CAMPAGNE, DELAI_RETARD } from './campagne.js';
+import { PARCOURS, PARCOURS_REGLES } from './parcours.js';
 
 // Les règles ont été équilibrées pour 180 salarié·es : au-delà, tout ce qui compte
 // en nombre de collègues (renforts, seuils, poids) suit la taille de l'entreprise
@@ -50,7 +51,7 @@ const AFFINITES = {
 // Dans quel volet du menu des actions se range chaque action
 const GROUPE = {
     promesses: 'convaincre', tract: 'convaincre', syndiquer: 'convaincre', informer: 'convaincre', relais: 'convaincre', collecte: 'convaincre',
-    section: 'vie', syndicat: 'vie', assemblee: 'vie', formation: 'vie', ag: 'vie', rival: 'vie', bloc: 'vie',
+    parcours: 'vie', section: 'vie', syndicat: 'vie', assemblee: 'vie', formation: 'vie', ag: 'vie', rival: 'vie', bloc: 'vie',
     cahier: 'droits', elections: 'droits', tournee: 'droits', heures: 'droits', rp: 'droits', suivi: 'droits',
     debrayage: 'lutte', piquet: 'lutte', reconductible: 'lutte', blocage: 'lutte', nego: 'lutte',
     ul: 'ville', ud: 'ville', inter: 'ville', manif: 'ville', ulreunion: 'ville', compte: 'ville'
@@ -106,6 +107,10 @@ export class Partie {
         this.formes = { decouvrir: 0, impliquer: 0, participer: 0, mandat: 0 };
         this.session = null; // formation en cours : les inscrit·es reviennent plus tard
         this.demandes = 0;
+        this.savoir = { impliquer: 0, renforcer: 0, campagne: 0, mandat: 0 }; // ce que Rémi maîtrise, de 0 à 1
+        this.suivies = [];   // les formations que Rémi a suivies
+        this.stage = null;   // Rémi est en formation
+        this.invitee = false; // c’est un camarade invité qui parle
         this.infos = 100;    // part des syndiqué·es à jour de l'information
         this.relais = [];    // relais de terrain formés
         this.liens = 0;      // coups de main donnés aux autres syndicats
@@ -378,7 +383,8 @@ export class Partie {
         const faits = [p.ecoute && A.ecouter, p.explique && A.expliquer, p.aide && A.aider].filter(Boolean);
         let c = (faits.length ? Math.max(...faits) + 0.1 * (faits.length - 1) : A.action)
             + (this.confiance - 45) * 0.005
-            + p.lien * 0.12;
+            + p.lien * 0.12
+            + 0.1 * this.maitriseEnDirect('impliquer');
         if (p.probleme === 'represailles') c += Math.min(0.2, this.interne / (90 * ECHELLE)) + (this.faits.section ? 0.08 : 0);
         return borne(c, 0.04, 0.95);
     }
@@ -421,6 +427,7 @@ export class Partie {
     aborder(id, approche) {
         const p = this.personne(id);
         if (p.rejoint) return this.dejaFait(p);
+        if ((approche === 'ecouter' || approche === 'proposer') && !this.invitee) this.pratiquer('impliquer');
 
         if (approche === 'ecouter') {
             this.stats.ecoutes++;
@@ -567,13 +574,19 @@ export class Partie {
     entendreFrein(p, base = 0.92, ecartes = null) {
         const nom = FREINS[p.frein].nom;
         const autres = this.melanger(Object.keys(FREINS).filter((id) => id !== p.frein)).slice(0, 2);
-        const proposes = ecartes || this.melanger([p.frein, ...autres]);
+        let proposes = ecartes || this.melanger([p.frein, ...autres]);
+        // Qui s’est formé à la syndicalisation repère parfois la fausse piste : de plus en plus souvent
+        const savoir = this.maitriseEnDirect('renforcer');
+        const ecartee = !ecartes && this.suivies.includes('renforcer') && this.rng() < savoir;
+        if (ecartee) proposes = proposes.filter((id) => id !== autres[0]);
         return {
             genre: 'dialogue',
             etape: 3,
             titre: `L’adhésion — ${p.nom}`,
             texte: ecartes ? `« C’est sans doute vrai, mais ce n’est pas ça. » ${p.nom} reprend : ${p.indice}` : `${p.nom} : ${p.indice}`,
-            sousTexte: ecartes ? 'Réécoute. Qu’est-ce que ça dit vraiment ?' : 'Qu’est-ce que ça dit vraiment ? Les trois réponses se défendent, une seule touche juste.',
+            sousTexte: ecartes ? 'Réécoute. Qu’est-ce que ça dit vraiment ?'
+                : ecartee ? 'Qu’est-ce que ça dit vraiment ? Avec la formation, Rémi a déjà écarté une fausse piste.'
+                    : 'Qu’est-ce que ça dit vraiment ? Les trois réponses se défendent, une seule touche juste.',
             choix: proposes.map((id) => ({ id, label: FREINS[id].argument })),
             suite: ([id]) => {
                 if (id === p.frein) return this.relancer(p, base, nom);
@@ -604,7 +617,11 @@ export class Partie {
     conclureAdhesion(p, base, nom) {
         if (p.adherent) return this.dejaFait(p);
         // Sans écoute préalable, la même réponse convainc moins
-        const chances = base - (p.ecoute ? 0 : 0.3) + (this.confiance - 50) * 0.003 + (this.formes.impliquer ? 0.1 : 0);
+        // Les camarades formé·es aident, à mesure de leur part parmi les syndiqué·es
+        const chances = base - (p.ecoute ? 0 : 0.3) + (this.confiance - 50) * 0.003
+            + 0.1 * Math.min(1, this.formes.impliquer / this.adherents)
+            + 0.2 * this.maitriseEnDirect('renforcer');
+        if (!this.invitee) this.pratiquer('renforcer');
         // La première adhésion, avec une réponse juste, est acquise : la section peut naître
         const oui = (base > 0.9 && this.adherents < 2) || this.rng() < chances;
         if (oui && this.syndiquer(1)) {
@@ -640,6 +657,7 @@ export class Partie {
         }
         const liste = [
             ...demandes,
+            a('parcours', 'Me former', 1, 'Les formations de Rémi, et ce qu’il en maîtrise.', this.stage ? `En formation : « ${PARCOURS[this.stage.id].nom} »` : null),
             a('rival', this.rival?.type === 'maison' ? 'Face au « syndicat maison »' : 'Face à l’autre organisation', 2, `Son audience : ${this.rival?.audience} %.`, null, null, !this.rival),
             a('promesses', `Promesses à tenir (${en})`, 1, 'Ce qu’on a promis. La confiance se gagne là.', en ? null : 'Rien en attente'),
             a('tract', 'Tractage', 2, this.riposte ? '⚠️ Le chef a marqué des points : il faut repartir tracter.' : 'Choisir le sujet que les collègues font remonter, puis distribuer.'),
@@ -1178,7 +1196,7 @@ export class Partie {
         // La direction garde de la marge au début : elle ne cède qu'avec le temps et la pression
         const tenacite = Math.max(0, 15 - this.tours * 5) + Math.min(6, 2 * (this.annee - 1));
         const dossiers = (this.competences.has('commission') ? 4 : 0) + Math.min(4, this.formes.mandat * 0.6);
-        const force = borne((this.rapport + this.bonusNego + dossiers - tenacite - 40) / 50, 0, 1);
+        const force = borne((this.rapport + this.bonusNego + dossiers + 6 * this.savoir.mandat - tenacite - 40) / 50, 0, 1);
         const choix = this.faits.cahier || ['salaires', 'conditions', 'embauches'];
         const lignes = [];
         const part = (v) => Math.max(0, Math.min(1, v));
@@ -1257,6 +1275,7 @@ export class Partie {
 
     repondreNego(c) {
         if (c === 'attendre') return null;
+        this.pratiquer('mandat');
         if (c === 'priorite') {
             return {
                 titre: 'Priorité',
@@ -1477,6 +1496,7 @@ export class Partie {
         }
         for (const p of this.personnes) if (p.attente > 0) p.attente -= dt;
         if (this.session && (this.session.reste -= dt) <= 0) this.retourDeFormation();
+        if (this.stage && (this.stage.reste -= dt) <= 0) this.retourDeStage();
         this.prochainEvenement -= dt;
         if (this.faits.section && this.niveau >= 2) {
             this.prochaineReunion -= dt;
@@ -1666,6 +1686,6 @@ export class Partie {
     }
 }
 
-Object.assign(Partie.prototype, VIE, CAMPAGNE);
+Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES);
 
 export { ENTREPRISE, EFFECTIF };

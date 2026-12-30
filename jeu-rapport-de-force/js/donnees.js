@@ -394,26 +394,99 @@ export const AUTRES_SYNDICATS = ['les Transports Ribelle', 'la clinique des Till
 export const DEMANDES = [
     { id: 'planning', texte: '« Mon planning de la semaine prochaine a changé hier soir. Ils ont le droit ? »',
       oui: 'Vérifier ensemble l’accord et le délai de prévenance, puis l’écrire à la direction', non: 'Répondre que c’est comme ça partout',
+      relance: ['« Et si le chef refuse de revenir dessus ? »', 'Y retourner à deux, l’accord sous le bras, et saisir les élu·es', 'Dire qu’on ne pourra rien faire de plus'],
       suite: 'Le délai de prévenance est rappelé par écrit. Le planning est revu.' },
     { id: 'paie', texte: '« Il manque des heures sur ma fiche de paie. Tu peux regarder avec moi ? »',
       oui: 'Comparer avec les relevés d’heures et demander la régularisation', non: 'Envoyer voir les ressources humaines, sans accompagnement',
+      relance: ['« Et si la direction dit que c’est moi qui me trompe ? »', 'Garder les relevés et demander une réponse écrite ; il reste le conseil de prud’hommes', 'Conseiller de laisser tomber'],
       suite: 'Les heures sont retrouvées. Ça se raconte à la pause.' },
     { id: 'reunion', texte: '« On ne se voit jamais entre syndiqué·es. On pourrait se réunir ? »',
       oui: 'Fixer une date et préparer l’ordre du jour ensemble', non: 'Remettre à après les actions',
       suite: 'La réunion a lieu. Chacun·e repart en sachant où on en est.', infos: 90 },
     { id: 'formation', texte: '« J’aimerais comprendre mes droits. Il y a une formation ? »',
       oui: 'Déposer une demande pour « S’impliquer dans la CGT »', non: 'Conseiller de chercher sur internet',
-      suite: 'La demande est déposée. Un·e syndiqué·e de plus formé·e.', forme: true },
+      suite: 'La demande est déposée. Un·e syndiqué·e de plus formé·e.', formation: 'impliquer' },
     { id: 'collegue', texte: '« Quelqu’un de mon service est à bout. Tu peux passer ? »',
       oui: 'Y aller à deux, écouter, et alerter les élu·es si besoin', non: 'Dire que ce n’est pas le rôle du syndicat',
+      relance: ['« Et si la personne ne veut pas qu’on en parle ? »', 'Respecter, rester à ses côtés, et ne rien faire sans son accord', 'En parler au chef quand même'],
       suite: 'La personne n’est plus seule. Son service l’a vu.', gens: 2 },
     { id: 'cotisation', texte: '« Ma cotisation, elle sert à quoi exactement ? »',
       oui: 'Montrer comment elle se répartit et ce qu’elle finance ici', non: 'Dire que c’est compliqué',
       suite: 'C’est clair : la cotisation, c’est l’indépendance du syndicat.' },
     { id: 'parole', texte: '« Je voudrais dire un mot à la prochaine assemblée, mais je n’ose pas. »',
       oui: 'Préparer son intervention avec la personne', non: 'Proposer de parler à sa place',
+      relance: ['« Et si on me coupe au milieu ? »', 'La présidence de séance garantit la parole : chacun est écouté jusqu’au bout', 'Lui dire de parler plus fort que les autres'],
       suite: 'La voix tremble un peu, puis la salle applaudit.' },
     { id: 'tract', texte: '« Dans les tracts, on ne parle jamais de notre service. »',
       oui: 'Proposer d’en écrire un passage ensemble', non: 'Répondre que le bureau s’en occupe',
-      suite: 'Le prochain tract parle de son service. Il est lu.' }
+      suite: 'Le prochain tract parle de son service. Il est lu.' },
+    { id: 'f-decouvrir', texte: '« Quelqu’un de mon équipe n’est pas syndiqué mais voudrait comprendre la CGT. Il y a quelque chose ? »',
+      oui: 'Proposer « Découvrir la CGT » et y aller ensemble', non: 'Dire qu’on en parlera quand la carte sera prise',
+      suite: 'Deux heures autour d’une table, et beaucoup de questions.', formation: 'decouvrir' },
+    { id: 'f-participer', texte: '« J’ai suivi “S’impliquer”. J’aimerais prendre des responsabilités, c’est quoi la suite ? »',
+      oui: 'Inscrire à « Participer à la vie de la CGT »', non: 'Répondre que le bureau est au complet',
+      suite: 'La demande est déposée. La relève se prépare.', formation: 'participer' },
+    { id: 'f-mandat', texte: '« Je viens d’être élu·e au CSE et je ne sais pas par où commencer. Il y a une formation ? »',
+      oui: 'Demander la formation au mandat', non: 'Conseiller de regarder faire les autres',
+      suite: 'La demande est déposée. Au prochain CSE, les questions seront préparées.', formation: 'mandat' }
 ];
+
+// Prénoms des camarades qu’on ne croise pas dans les ateliers : la section grandit au-delà des visages connus
+export const PRENOMS = ['Aline', 'Farid', 'Julie', 'Marc', 'Sonia', 'Yannick', 'Chloé', 'Denis', 'Amel', 'Pierre', 'Léa', 'Hamid', 'Nathalie', 'Cédric', 'Rosa', 'Bastien', 'Gwen', 'Idriss', 'Manon', 'Serge'];
+
+// La relance : la bonne réponse ne suffit pas toujours, la personne revient avec une question
+export const RELANCES = {
+    temps: ['Et les réunions, c’est le soir ? Moi, le soir, je ne peux pas.', 'On les cale là où les gens peuvent : à la pause, au changement d’équipe. Et un mot suffit quand tu ne viens pas.', 'Une fois de temps en temps, tu peux bien faire un effort.', 'Ne t’inquiète pas, tu n’auras jamais à venir.'],
+    peur: ['Et si quelqu’un le dit au chef ?', 'Entre syndiqués, on ne donne pas les noms. Et toute mesure contre toi pour ça est interdite : on monterait le dossier ensemble.', 'Personne n’osera, crois-moi.', 'Tant pis, il faut avoir du courage.'],
+    cout: ['Et si un mois je suis juste ?', 'On en parle avec la trésorerie, sans gêne : la cotisation suit ton salaire, et une partie revient en crédit d’impôt.', 'C’est le prix de quelques cafés, tu trouveras bien.', 'Tu paieras quand tu y penseras.'],
+    image: ['Et quand la CGT dit non à tout, au national, tu défends ?', 'On peut en débattre, et tu as le droit de ne pas être d’accord. Ici, juge sur ce qu’on propose : le cahier.', 'La CGT a toujours raison.', 'Le national, on s’en fiche complètement.'],
+    politique: ['Et on ne va pas me dire pour qui voter ?', 'Non. Ton vote est à toi. La carte engage à défendre les salariés, pas un parti.', 'On te donnera quelques conseils.', 'Tu verras vite qu’il n’y a qu’un bon choix.'],
+    greve: ['Et si les autres débrayent et pas moi, on me regardera de travers ?', 'Chacun décide selon ce qu’il peut. On ne juge pas une fiche de paie, et il y a d’autres façons d’aider.', 'Franchement, un peu.', 'On n’aura sûrement jamais besoin de débrayer.'],
+    resignation: ['Et si on perd, encore ?', 'Alors on aura appris, et on repartira plus nombreux. Commençons par une chose précise qu’on peut obtenir ici.', 'Avec moi, on ne perdra pas.', 'Si tu penses comme ça, c’est sûr qu’on perdra.'],
+    precaire: ['Et si mon contrat s’arrête le mois prochain ?', 'Ta carte continue. On te met en lien avec l’union locale, et on regarde ce que tu peux faire valoir avant de partir.', 'Avec la carte, tu seras embauché.', 'Alors attends d’être en CDI.'],
+    cadre: ['Et à l’atelier, on ne va pas me prendre pour quelqu’un de la direction ?', 'On part de ton travail et du leur : charge, horaires, reconnaissance. Les intérêts se rejoignent plus qu’on ne croit.', 'Tu n’auras qu’à te faire discret.', 'Oui, au début, mais ça passe.'],
+    delegation: ['Concrètement, ma carte, elle change quoi à la table ?', 'La direction compte les cartes et les voix : elle ne traite pas pareil une section nombreuse. Et tu dis ce qu’on y porte.', 'Rien tout de suite, c’est pour le principe.', 'Elle paie surtout les affiches.'],
+    experience: ['Et si ça recommence, qu’on m’oublie une fois la carte prise ?', 'Tu le dis à la réunion des syndiqués : c’est à nous de rendre des comptes. Et on se fixe tout de suite un point dans un mois.', 'Moi, je ne t’oublierai jamais.', 'Ici c’est différent, point.'],
+    competence: ['Et si on me pose une question et que je ne sais pas ?', 'Tu réponds « je me renseigne ». On cherche ensemble, et la formation est là. Personne ne sait tout.', 'Tu dis quelque chose au hasard, ça passera.', 'On ne te demandera jamais rien.'],
+    engagement: ['Et quand le bureau cherchera du monde, on viendra me voir ?', 'Peut-être qu’on te le proposera. Tu dis oui ou non, et un non ne change rien à ta place.', 'Une petite responsabilité, ça ne se refuse pas.', 'Jamais, on a tout le monde qu’il faut.'],
+    entourage: ['Et si chez moi ils l’apprennent quand même ?', 'Tu pourras raconter ce que vous avez obtenu à plusieurs : ça parle plus qu’un sigle. Et le choix reste le tien.', 'Tu n’as qu’à mentir.', 'Ils finiront bien par se taire.'],
+    carriere: ['Et si la promotion passe quand même à quelqu’un d’autre ?', 'On demandera les critères et on comparera. Une différence liée à la carte, c’est de la discrimination, et ça se prouve à plusieurs.', 'Ça n’arrivera pas, je te le garantis.', 'Une promotion, ce n’est pas si important.'],
+    concurrence: ['Et avec les autres syndicats, vous travaillez ou vous vous tirez dans les pattes ?', 'D’accord sur le fond, on y va ensemble, en intersyndicale. Pas d’accord, on le dit, avec nos raisons.', 'Les autres sont tous avec le patron.', 'On ne leur parle jamais.'],
+    individuel: ['Moi, mon chef m’a déjà accordé des choses.', 'Tant mieux. Et le jour où il change, ou dit non ? Ce qui est écrit dans un accord reste, pour toi aussi.', 'Il t’a bien eu, alors.', 'Continue comme ça, alors.']
+};
+
+// Le plan de l'entreprise. « x, z » : où aller dans le monde ; « plan » : sa case sur la carte dessinée
+export const ZONES = [
+    { id: 'gardiennage', court: 'Gardiennage', nom: 'Gardiennage et accueil', effectif: 12, x: 8, z: 29, plan: [112, 6, 86, 40],
+      sujet: '« Douze heures seul à la guérite, la nuit et le week-end. Et tout le monde passe devant moi sans s’arrêter. »',
+      bon: 'Passer à la relève et regarder ensemble le travail isolé', faux: ['Laisser un tract sur le comptoir et repartir', 'Promettre une prime à la prochaine négociation'],
+      relance: ['« Je ne peux pas quitter mon poste pour vos réunions. »', 'La réunion vient à toi : quelques minutes à la relève, et un compte rendu à chaque fois', 'Ce n’est pas grave, on te racontera un jour'] },
+    { id: 'maintenance', court: 'Maintenance', nom: 'Maintenance et magasin', effectif: 60, x: -30, z: 50, plan: [6, 58, 100, 62],
+      sujet: '« On nous appelle à toute heure pour dépanner, et personne ne sait plus qui est d’astreinte. »',
+      bon: 'Rassembler les plannings et les comparer avec l’accord', faux: ['Dire que dépanner, c’est le métier', 'Leur demander d’abord de prendre leur carte'],
+      relance: ['« Si je parle, on me collera les pires interventions. »', 'On porte la demande à plusieurs, les élu·es la présentent : pas ton nom seul', 'C’est un risque à prendre'] },
+    { id: 'nettoyage', court: 'Nettoyage', nom: 'Nettoyage (sous-traitance)', effectif: 18, x: -14, z: 46, plan: [116, 58, 74, 62],
+      sujet: '« On arrive à 5 h, on repart à 8 h. Personne ne nous dit bonjour, et on n’est même pas Korvane. »',
+      bon: 'Venir à 5 h, écouter, et voir avec l’union locale comment agir ensemble', faux: ['Répondre qu’on ne s’occupe que des salarié·es de Korvane', 'Envoyer un mail à leur encadrement'],
+      relance: ['« Et mon employeur, ce n’est pas le vôtre. »', 'La sécurité sur ce site concerne tous ceux qui y travaillent : on la porte ensemble', 'Alors on ne pourra rien faire'] },
+    { id: 'bureaux', court: 'Bureaux', nom: 'Bureaux et méthodes', effectif: 110, x: 37, z: 56, plan: [200, 58, 94, 62],
+      sujet: '« La CGT, on croyait que c’était pour l’atelier. Nous, ce sont les soirées qui passent en mails. »',
+      bon: 'Parler de la charge, du temps de travail et du droit à la déconnexion', faux: ['Distribuer le même tract que pour la ligne', 'Leur reprocher de ne jamais débrayer'],
+      relance: ['« Je ne me vois pas manifester avec un gilet. »', 'Personne ne vous le demande : on commence par un questionnaire anonyme sur la charge', 'Il faudra bien, pourtant'] },
+    { id: 'nuit', court: 'Nuit', nom: 'Équipe de nuit', effectif: 60, x: -42, z: 94, plan: [6, 132, 72, 92],
+      sujet: '« La nuit, on ne voit jamais personne. Les réunions, les tracts, tout est pour le jour. »',
+      bon: 'Venir à leur prise de poste et fixer une réunion à leurs horaires', faux: ['Leur dire de passer au local en journée', 'Laisser une pile de tracts en salle de pause'],
+      relance: ['« Une fois, et après vous disparaissez ? »', 'On désigne ensemble un relais de nuit, et on revient à date fixe', 'On essaiera de repasser'] },
+    { id: 'montage', court: 'Montage', nom: 'Atelier de montage', effectif: 150, x: -28, z: 84, plan: [88, 132, 102, 92],
+      sujet: '« Les cadences ont encore monté sur la ligne. On n’a même plus le temps de souffler. »',
+      bon: 'Noter les cadences poste par poste, avec elles et eux, pour les porter au CSE', faux: ['Conseiller de ralentir sans rien dire', 'Promettre que ça changera après les élections'],
+      relance: ['« Le chef dira que tout est dans les normes. »', 'On arrivera avec les relevés, et le CSE pourra faire examiner les conditions de travail', 'Alors il faudra le croire'] },
+    { id: 'logistique', court: 'Entrepôt', nom: 'Entrepôt et quais', effectif: 90, x: 33, z: 84, plan: [200, 132, 94, 92],
+      sujet: '« On porte, on court, et on gèle quand le quai reste ouvert. »',
+      bon: 'Relever les charges et les températures avec l’équipe', faux: ['Dire que la logistique a toujours été comme ça', 'Leur demander d’attendre la négociation'],
+      relance: ['« Et les intérimaires, ils comptent ? »', 'Oui : mêmes risques, mêmes protections, et la carte leur est ouverte', 'On verra quand ils seront embauchés'] }
+];
+
+// Dans quel service travaille chaque personne
+export const zoneDe = (p) => p.id === 'fatou' ? 'nettoyage' : p.id === 'said' ? 'gardiennage'
+    : ({ atelier: 'montage', cour: 'maintenance', logistique: 'logistique', bureaux: 'bureaux' })[p.zone] || null;

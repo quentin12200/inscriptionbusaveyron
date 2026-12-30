@@ -1,7 +1,7 @@
 // La vie syndicale : relais de terrain, syndicat, tournée sécurité, information,
 // liens avec les autres syndicats et nouveau cycle. Ces méthodes complètent la classe Partie.
 
-import { EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES } from './donnees.js';
+import { ZONES, zoneDe, EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES, PRENOMS } from './donnees.js';
 
 export const SEUIL_SYNDICAT = 20;
 const ADHERENTS_RELAIS = 10;
@@ -51,7 +51,8 @@ export const VIE = {
     // ---------- Les demandes des syndiqué·es ----------
     nouvelleDemande() {
         if (this.niveau < 2 || this.adherents < 2 || this.demandesSyndiques.length >= 3) return;
-        const libres = DEMANDES.filter((d) => !this.demandesSyndiques.some((x) => x.id === d.id) && !this.demandesVues.includes(d.id));
+        const libres = DEMANDES.filter((d) => !this.demandesSyndiques.some((x) => x.id === d.id) && !this.demandesVues.includes(d.id)
+            && (!d.formation || this.aFormer(d.formation) > 0));
         if (!libres.length) { this.demandesVues = []; return; }
         const d = this.tirer(libres);
         const connus = this.personnes.filter((p) => p.adherent);
@@ -83,19 +84,38 @@ export const VIE = {
             choix: this.melanger([{ id: 'oui', label: d.oui }, { id: 'esquive', label: d.non }]).concat({ id: 'non', label: 'Plus tard' }),
             suite: ([c]) => {
                 if (c === 'non') return null;
-                this.demandesSyndiques = this.demandesSyndiques.filter((y) => y !== x);
-                this.delais.promesses = 6;
-                this.jour += 1;
-                if (c === 'esquive') {
-                    this.changer({ confiance: -6 });
-                    return this.info('Déception', `${x.qui} repart sans réponse. Un syndicat, c’est d’abord répondre à ses syndiqué·es.`);
+                // Certaines demandes appellent une seconde question
+                if (c === 'oui' && d.relance) {
+                    const [question, bien, mal] = d.relance;
+                    return {
+                        genre: 'dialogue',
+                        titre: `${x.qui} revient`,
+                        texte: question,
+                        choix: this.melanger([{ id: 'oui', label: bien }, { id: 'esquive', label: mal }]),
+                        suite: ([e]) => this.conclureDemande(x, d, e)
+                    };
                 }
-                this.changer({ confiance: 5, interne: d.gens || 0 });
-                if (d.infos) this.infos = Math.max(this.infos, d.infos);
-                if (d.forme && this.aFormer('impliquer') > 0) this.formes.impliquer++;
-                return this.info('Réponse apportée', d.suite);
+                return this.conclureDemande(x, d, c);
             }
         };
+    },
+
+    conclureDemande(x, d, c) {
+        this.demandesSyndiques = this.demandesSyndiques.filter((y) => y !== x);
+        this.delais.promesses = 6;
+        this.jour += 1;
+        if (c === 'esquive') {
+            this.changer({ confiance: -6 });
+            return this.info('Déception', `${x.qui} repart sans réponse. Un syndicat, c’est d’abord répondre à ses syndiqué·es.`);
+        }
+        this.changer({ confiance: 5, interne: d.gens || 0 });
+        if (d.infos) this.infos = Math.max(this.infos, d.infos);
+        let carte = '';
+        if (d.formation && this.aFormer(d.formation) > 0) {
+            this.formes[d.formation]++;
+            if (d.formation === 'decouvrir') carte = this.cartes(1);
+        }
+        return this.info('Réponse apportée', `${d.suite}${carte}`);
     },
 
     // ---------- Les relais de terrain : ces métiers qui voient tout le monde ----------
@@ -217,14 +237,29 @@ export const VIE = {
                 { id: 'question', label: 'Laisser les collègues l’interroger', detail: 'Leurs questions pèsent plus lourd que nos phrases.' },
                 { id: 'colere', label: 'Crier plus fort que lui', detail: 'Ça soulage. Ça convainc rarement.' }
             ],
-            suite: ([c]) => this.issueReunion(c)
+            suite: ([c]) => c === 'colere' ? this.issueReunion(c) : this.repliqueReunion(c)
         };
     },
 
-    issueReunion(choix) {
+    // Le chef ne lâche pas : il faut tenir une seconde fois
+    repliqueReunion(premier) {
+        return {
+            genre: 'patron',
+            titre: 'Il revient à la charge',
+            texte: '« Des preuves ? Vous ne cherchez que le conflit. Et d’ailleurs, qui vous paie ? »',
+            choix: this.melanger([
+                { id: 'comptes', label: '« Nos comptes, ce sont les syndiqués qui les votent. Et voici nos demandes, écrites. »' },
+                { id: 'salle', label: '« Qui, ici, a déjà fait des heures sans les voir sur sa paie ? » Et attendre les mains.' },
+                { id: 'retour', label: '« Et vous, qui vous paie pour dire ça ? »' }
+            ]),
+            suite: ([c]) => this.issueReunion(premier, c === 'retour' ? -0.2 : 0.1)
+        };
+    },
+
+    issueReunion(choix, replique = 0) {
         // Plus il y a de cartes dans la salle, moins son discours passe
         const chances = 0.2 + Math.min(0.55, this.adherents / 180) + (this.confiance - 60) * 0.006 + (this.infos >= 80 ? 0.08 : -0.05)
-            + Math.min(0.12, this.relais.length * 0.04) + { faits: 0.18, question: 0.15, colere: -0.2 }[choix];
+            + Math.min(0.12, this.relais.length * 0.04) + { faits: 0.12, question: 0.1, colere: -0.2 }[choix] + replique;
         if (this.rng() < chances) {
             this.changer({ confiance: 3, pression: -2 });
             const [titre, texte] = this.adherents >= 100
@@ -238,6 +273,306 @@ export const VIE = {
         this.delais.tract = 0;
         this.changer({ confiance: -7, interne: -6, pression: 4 });
         return this.info('Le chef a marqué des points', 'Des collègues repartent en baissant les yeux. « Et si c’était vrai ? »', 'Rien n’est perdu : il faut repartir tracter, et parler avec chacun·e.');
+    },
+
+    // ---------- Le temps long : les départs, l’accord à faire vivre ----------
+    ficheDeparts() {
+        const { retraites, partants } = this.departsEnAttente;
+        const terminer = (garder, orienter) => {
+            this.departsEnAttente = null;
+            if (garder) this.retraites += retraites;
+            if (orienter) { this.orientes += partants; this.liens += 1; }
+            this.changer({ confiance: (garder ? 2 : -2) + (orienter ? 2 : -2) });
+            return this.info('La continuité syndicale', [
+                garder ? `${retraites} camarade(s) rejoignent la section des retraité·es : la carte continue, l’expérience reste.` : `${retraites} camarade(s) partent en retraite et perdent le lien avec le syndicat.`,
+                orienter ? `${partants} camarade(s) sont orienté·es vers l’union locale : la CGT les accueille ailleurs.` : `${partants} camarade(s) partent sans contact : leur carte risque de s’arrêter là.`
+            ].join('\n\n'));
+        };
+        const partantsFiche = (garder) => ({
+            genre: 'action',
+            titre: 'Des camarades quittent Korvane',
+            texte: `${partants} syndiqué·es changent d’entreprise (fin de contrat, déménagement, nouveau poste).`,
+            sousTexte: 'La carte suit la personne, pas l’entreprise.',
+            choix: [
+                { id: 'orienter', label: 'Leur donner rendez-vous à l’union locale CGT', detail: 'Elle accueille les syndiqué·es, où qu’ils travaillent.' },
+                { id: 'rien', label: 'Leur souhaiter bonne chance' }
+            ],
+            suite: ([c]) => terminer(garder, c === 'orienter')
+        });
+        return {
+            genre: 'action',
+            titre: 'Une année passe : des départs en retraite',
+            texte: `${retraites} syndiqué·es partent à la retraite. Que leur propose le syndicat ?`,
+            choix: [
+                { id: 'garder', label: 'Les accueillir à la section des retraité·es', detail: 'Ils restent syndiqué·es, transmettent, et sont dans la rue avec nous.' },
+                { id: 'saluer', label: 'Un pot de départ, et c’est tout' }
+            ],
+            suite: ([c]) => partantsFiche(c === 'garder')
+        };
+    },
+
+    a_suivi() {
+        return {
+            genre: 'action',
+            titre: 'Faire appliquer l’accord',
+            texte: 'Signer ne suffit pas. Voici ce qui a été obtenu :',
+            lignes: this.acquisNego.slice(-6).map((t) => ({ nom: t.split(' : ')[0], texte: t.split(' : ').slice(1).join(' : ') })),
+            choix: [
+                { id: 'verifier', label: 'Vérifier avec les collègues, fiches de paie et plannings à l’appui' },
+                { id: 'croire', label: 'Faire confiance à la direction' },
+                { id: 'non', label: 'Plus tard' }
+            ],
+            suite: ([c]) => {
+                if (c === 'non') return null;
+                this.faits.suivi = true;
+                this.jour += 1;
+                const ecart = this.rng() < 0.6;
+                if (c === 'verifier') {
+                    this.changer({ confiance: ecart ? 7 : 4 });
+                    return ecart
+                        ? this.info('Un écart, corrigé', `Une partie des collègues n’avait rien vu sur la paie. Courrier, puis régularisation.${this.cartes(3)}`)
+                        : this.info('Tout est appliqué', 'On le fait savoir : ce qui a été gagné se voit.');
+                }
+                if (!ecart) return this.info('Rien à signaler', 'Personne ne se plaint, pour cette fois.');
+                this.changer({ confiance: -7 });
+                return this.info('L’accord est resté sur le papier', 'Des collègues découvrent des mois après qu’on leur doit de l’argent. « Et vous étiez où ? »');
+            }
+        };
+    },
+
+    // ---------- Qui fait quoi : le bureau, les élu·es, les relais ----------
+    ficheSyndicat() {
+        const f = this.faits;
+        const connus = this.cartesNommees.map((id) => this.personne(id)).concat(this.personnes.filter((p) => p.adherent));
+        const noms = [...new Set(['Rémi', ...connus.filter((p) => p?.adherent).map((p) => p.nom), ...PRENOMS])];
+        // Petit syndicat : les mêmes partout. Il grandit : les responsabilités se partagent
+        const equipe = noms.slice(0, Math.max(1, Math.min(noms.length, this.adherents, Math.ceil(this.adherents / 4))));
+        const lignes = [];
+        const mandats = {};
+        let rang = 0;
+        const tenir = (qui) => { mandats[qui] = (mandats[qui] || 0) + 1; return qui; };
+        const roles = f.syndicat ? ['Secrétaire général·e', 'Trésorier·e', 'À l’organisation', 'À la formation', 'À la communication']
+            : (f.section ? ['Secrétaire de section', 'Trésorier·e'] : []);
+        for (const role of roles) lignes.push({ nom: role, texte: tenir(equipe[rang++ % equipe.length]) });
+        if (f.elus) {
+            // Des personnes pas encore chargées d’autre chose dès qu’il y en a assez
+            const elus = equipe.length >= f.elus
+                ? Array.from({ length: f.elus }, () => equipe[rang++ % equipe.length])
+                : noms.slice(0, f.elus);
+            elus.forEach(tenir);
+            lignes.push({ nom: `Élu·es CGT au CSE (${f.elus} sur 13)`, texte: elus.join(', ') });
+        }
+        if (f.ds) lignes.push({ nom: 'Délégué·e syndical·e', texte: tenir(equipe[rang < equipe.length ? rang++ : (equipe.length > 1 ? 1 : 0)]) });
+        if (f.rp) lignes.push({ nom: 'Représentant·es de proximité', texte: 'un ou une par service' });
+        if (f.heuresCamarade) lignes.push({ nom: 'Camarade avec des heures', texte: equipe[equipe.length - 1] });
+        if (this.relais.length) lignes.push({ nom: 'Relais de terrain', texte: this.relais.map((id) => this.personne(id).nom).join(', ') });
+        if (this.retraites) lignes.push({ nom: 'Section des retraité·es', texte: `${this.retraites} camarade(s)` });
+        if (this.orientes) lignes.push({ nom: 'Parti·es, suivi·es par l’UL', texte: `${this.orientes} camarade(s)` });
+        const prochaines = !f.elus && f.section ? 'cette année' : `en année ${4 * Math.floor((this.annee - 1) / 4) + 5}`;
+        lignes.push({ nom: 'Calendrier', texte: `Année ${this.annee} : NAO. Élections du CSE ${prochaines} (mandat de quatre ans).` });
+        const total = Object.values(mandats).reduce((s, n) => s + n, 0);
+        const qui = Object.keys(mandats).length;
+        const cumul = total > qui
+            ? `${total} responsabilités pour ${qui} personne(s) : ce sont souvent les mêmes. Former, c’est pouvoir partager.`
+            : (total ? `${total} responsabilités, ${qui} personnes : le travail est partagé.` : 'Tu es encore seul. La section naît à partir de deux syndiqué·es.');
+        return {
+            genre: 'action',
+            titre: f.syndicat ? 'Le syndicat CGT Korvane' : (f.section ? 'La section CGT Korvane' : 'La CGT chez Korvane'),
+            texte: `${this.adherents} syndiqué·e${this.adherents > 1 ? 's' : ''} en activité${this.retraites ? `, ${this.retraites} à la retraite` : ''}. ${cumul}`,
+            lignes,
+            choix: [{ id: 'ok', label: 'Fermer' }]
+        };
+    },
+
+    // ---------- Faire bloc : un chef s’en prend à un·e collègue ----------
+    victimePossible() {
+        const korvane = this.personnes.filter((p) => p.niveau <= Math.min(this.niveau, 3));
+        const syndiques = korvane.filter((p) => p.adherent);
+        // Un chef vise volontiers celles et ceux qui ont leur carte
+        return syndiques.length && this.rng() < 0.7 ? this.tirer(syndiques) : this.tirer(korvane);
+    },
+
+    alerteChef() {
+        this.prochainIncident = 210;
+        this.prochainEvenement = Math.max(this.prochainEvenement, 30);
+        const p = this.victimePossible();
+        this.incident = { id: p.id, reste: 120, bloc: false };
+        return {
+            genre: 'patron',
+            titre: `Un chef s’en prend à ${p.nom}`,
+            texte: `Devant tout le monde, à son poste : « C’est la dernière fois. Et si ça ne te plaît pas, la porte est là. » ${p.nom} ne répond pas.${p.adherent ? `\n\n${p.nom} a sa carte à la CGT. Ce n’est sans doute pas un hasard.` : ''}`,
+            sousTexte: 'On ne laisse personne seul.',
+            choix: [
+                { id: 'bloc', label: 'Faire bloc : prévenir les syndiqué·es et y aller ensemble', detail: `${this.adherents} syndiqué·es à prévenir.` },
+                { id: 'laisser', label: 'Ne pas s’en mêler' }
+            ],
+            suite: ([c]) => c === 'bloc' ? this.a_bloc() : this.abandonner()
+        };
+    },
+
+    a_bloc() {
+        if (!this.incident) return null;
+        this.incident.bloc = true;
+        const nom = this.personne(this.incident.id).nom;
+        return this.info('Tout le monde au même endroit', `Le message passe d’un poste à l’autre. Rejoins ${nom} : suis la flèche.`);
+    },
+
+    abandonner() {
+        if (!this.incident) return null;
+        const p = this.personne(this.incident.id);
+        this.incident = null;
+        this.changer({ confiance: p.adherent ? -12 : -8 });
+        if (p.adherent && this.adherents > 2) this.adherents--;
+        return this.info(`${p.nom} est resté·e seul·e`, p.adherent
+            ? 'La carte n’a protégé personne ce jour-là. Ça se dit, et des doutes s’installent.'
+            : 'Tout le monde a vu, personne n’a bougé. La prochaine fois, ce sera qui ?');
+    },
+
+    // Rémi est arrivé auprès du chef, avec les autres
+    faceAuChef() {
+        const p = this.personne(this.incident.id);
+        return {
+            genre: 'action',
+            titre: 'Face au chef',
+            texte: `Vous êtes ${Math.max(1, Math.min(this.adherents, this.interne + 1))} autour de ${p.nom}. Le chef s’interrompt. Que fait-on ?`,
+            choix: [
+                { id: 'calme', label: 'Rester ensemble, calmement : « Vous lui parlez devant nous »', detail: 'Le nombre fait le travail.' },
+                { id: 'ecrit', label: this.faits.elus ? 'Noter les faits et faire exercer le droit d’alerte par les élu·es' : 'Noter les faits, avec les témoins, pour les écrire à la direction', detail: 'Ce qui est écrit ne s’oublie pas.' },
+                { id: 'insulte', label: 'Lui dire ses quatre vérités, en criant', detail: 'Il n’attend que ça.' }
+            ],
+            suite: ([c]) => c === 'insulte' ? this.issueBloc(c) : this.repliqueChef(c)
+        };
+    },
+
+    repliqueChef(premier) {
+        const p = this.personne(this.incident.id);
+        return {
+            genre: 'patron',
+            titre: 'Le chef ne cède pas tout de suite',
+            texte: '« Ça ne vous regarde pas. Retournez à vos postes, ou je note les noms. »',
+            choix: this.melanger([
+                { id: 'rester', label: `« Nous repartirons quand ${p.nom} aura eu sa réponse. »` },
+                { id: 'droit', label: '« La santé de chacun·e, c’est votre obligation. Et c’est l’affaire de tous. »' },
+                { id: 'partir', label: '« Bon… on y retourne. »' }
+            ]),
+            suite: ([c]) => {
+                if (c !== 'partir') return this.issueBloc(premier);
+                this.incident = null;
+                this.changer({ confiance: -4, pression: 2 });
+                return this.info('Le bloc se défait', `${p.nom} se retrouve à nouveau face au chef. Il fallait tenir encore un instant.`);
+            }
+        };
+    },
+
+    issueBloc(choix) {
+        const p = this.personne(this.incident.id);
+        this.incident = null;
+        if (choix === 'insulte') {
+            this.changer({ confiance: -3, opinion: -4, pression: 4 });
+            return this.info('Le chef retourne la situation', `Il parle maintenant d’agression. ${p.nom} passe au second plan : il faudra s’expliquer.`);
+        }
+        const nombre = Math.min(this.adherents, this.interne + 1);
+        const fort = choix === 'ecrit' && this.faits.elus;
+        this.changer({ confiance: (p.adherent ? 9 : 6) + (fort ? 2 : 0), opinion: 1, pression: -3 });
+        const titre = nombre >= 20 ? 'Le chef recule, sous les yeux de tous' : 'Le chef baisse le ton';
+        const texte = nombre >= 100 ? `Plus une machine ne tourne autour de vous. Il présente ses excuses à ${p.nom} et s’en va sous les huées.`
+            : nombre >= 20 ? `Face à ce silence à plusieurs, il bredouille, puis s’excuse auprès de ${p.nom}.`
+                : `Vous n’êtes pas nombreux, mais ${p.nom} n’est plus seul·e. « On en reparlera », dit-il en partant.`;
+        return this.info(titre, texte, `${choix === 'ecrit' ? (fort ? 'Alerte consignée : l’employeur doit enquêter avec l’élu·e (article L2312-59). ' : 'Les faits sont écrits et signés par les témoins. ') : ''}${this.cartes(1 + this.adherents / 60).trim()}`);
+    },
+
+    // ---------- Le plan : qui a sa carte, et où ----------
+    nommesZone(id) { return this.personnes.filter((p) => p.adherent && zoneDe(p) === id).length; },
+    nombreZone(id) { return (this.zones[id] || 0) + this.nommesZone(id); },
+
+    // Les cartes sans visage se rangent dans un service : celui qu'on vise, sinon par bouche-à-oreille
+    repartir(vers = this.zoneVisee) {
+        const somme = () => ZONES.reduce((s, z) => s + (this.zones[z.id] || 0), 0);
+        const voulu = Math.max(0, this.adherents - ZONES.reduce((s, z) => s + this.nommesZone(z.id), 0));
+        while (somme() > voulu) {
+            const z = ZONES.reduce((a, b) => (this.zones[b.id] || 0) > (this.zones[a.id] || 0) ? b : a);
+            this.zones[z.id]--;
+        }
+        while (somme() < voulu) {
+            const libres = ZONES.filter((z) => this.nombreZone(z.id) < z.effectif);
+            const presentes = libres.filter((z) => this.nombreZone(z.id) > 0)
+                .sort((a, b) => this.nombreZone(a.id) / a.effectif - this.nombreZone(b.id) / b.effectif);
+            const z = libres.find((x) => x.id === vers) || presentes[0] || libres.find((x) => x.id === 'montage') || libres[0];
+            if (!z) break;
+            this.zones[z.id] = (this.zones[z.id] || 0) + 1;
+        }
+        if (this.faits.section && !this.faits.implantation && ZONES.every((z) => this.nombreZone(z.id) > 0)) {
+            this.faits.implantation = true;
+            this.changer({ confiance: 5, opinion: 3 });
+            this.annoncer('Des syndiqué·es dans tous les services : plus rien ne se passe sans que la CGT le sache.', 'victoire');
+        }
+    },
+
+    fichePlan() {
+        this.repartir();
+        const zones = ZONES.map((z) => ({ ...z, n: this.nombreZone(z.id), attente: Math.ceil(this.delais['zone_' + z.id] || 0) }))
+            .sort((a, b) => a.n / a.effectif - b.n / b.effectif);
+        const vides = zones.filter((z) => !z.n);
+        return {
+            genre: 'plan',
+            titre: 'Le plan de Korvane',
+            texte: vides.length ? `Aucune carte : ${vides.map((z) => z.nom).join(', ')}.` : 'Il y a des syndiqué·es dans tous les services.',
+            sousTexte: this.faits.section ? 'Touche un service pour le viser, puis va à la rencontre des collègues.' : 'On pourra viser un service avec la section syndicale.',
+            zones,
+            choix: zones.map((z) => ({
+                id: z.id,
+                label: `${z.nom} · ${z.n} syndiqué·es sur ${z.effectif}`,
+                bloque: !this.faits.section ? 'Avec la section syndicale' : (z.attente ? `Déjà rencontré : à nouveau dans ${z.attente} s` : null)
+            })).concat({ id: 'ok', label: 'Fermer le plan' }),
+            suite: ([id]) => {
+                const z = ZONES.find((x) => x.id === id);
+                if (z) {
+                    this.zoneVisee = id;
+                    this.annoncer(`Service visé : ${z.nom}. Suis la flèche.`, 'bien');
+                }
+                return null;
+            }
+        };
+    },
+
+    rencontre(id) {
+        const z = ZONES.find((x) => x.id === id);
+        return {
+            genre: 'dialogue',
+            titre: z.nom,
+            texte: z.sujet,
+            sousTexte: 'On commence par ce que vivent les gens.',
+            choix: this.melanger([{ id: 'bon', label: z.bon }, { id: 'faux1', label: z.faux[0] }, { id: 'faux2', label: z.faux[1] }]),
+            suite: ([c]) => {
+                if (c !== 'bon') return this.finRencontre(z, 0);
+                const [question, bien, mal] = z.relance;
+                return {
+                    genre: 'dialogue',
+                    titre: z.nom,
+                    texte: question,
+                    choix: this.melanger([{ id: 'bon', label: `« ${bien} »` }, { id: 'faux1', label: `« ${mal} »` }]),
+                    suite: ([d]) => this.finRencontre(z, d === 'bon' ? 2 : 1)
+                };
+            }
+        };
+    },
+
+    finRencontre(z, reussite) {
+        this.delais['zone_' + z.id] = 90;
+        this.zoneVisee = null;
+        if (!reussite) {
+            this.changer({ confiance: -2 });
+            return this.info('La porte reste fermée', 'On t’écoute poliment, puis chacun retourne à son travail. Il faudra revenir, et autrement.');
+        }
+        const avant = this.nombreZone(z.id);
+        // Plus le service est déjà syndiqué, moins il reste de monde à convaincre
+        const gain = reussite === 1 ? 1 : Math.max(2, Math.round(z.effectif * 0.08 * Math.max(0, 1 - 2 * avant / z.effectif)));
+        this.changer({ confiance: avant ? 2 : 4, interne: gain });
+        const n = this.syndiquer(gain);
+        this.repartir(z.id);
+        return this.info(reussite === 2 ? 'Le contact est pris' : 'Un premier pas',
+            n ? `${n} collègue(s) du service prennent leur carte.` : 'Personne ne prend sa carte aujourd’hui, mais on sait maintenant qui aller voir.',
+            avant ? '' : (n ? `Première présence de la CGT : ${z.nom}.` : ''));
     },
 
     a_tournee() {
@@ -422,7 +757,7 @@ export const VIE = {
                 this.bonusNego += 4;
                 this.changer({ externe: 45 + 8 * Math.min(4, this.liens), caisse: 600, opinion: 4, confiance: 4 });
                 this.effets.push({ type: 'ul' });
-                return this.info('L’UL appelle au renfort', `Devant la direction, des délégations arrivent : ${this.renfortsVenus()}.`, 'L’UD relaie l’appel dans le département.');
+                return this.info('L’UL appelle au renfort', `Des délégations arrivent devant l’usine : ${this.renfortsVenus()}.`, 'L’UD relaie l’appel dans le département.');
             }
         };
     },
@@ -434,10 +769,24 @@ export const VIE = {
         this.acquisNego.push(...obtenu.map((l) => `Année ${this.annee} — ${l.nom} : ${l.texte}`));
         // Des syndiqué·es mal informé·es s'éloignent
         if (this.infos < 50) this.adherents = Math.max(1, Math.round(this.adherents * 0.9));
+        // Le temps passe : des départs en retraite, des camarades qui changent d’entreprise
+        if (this.adherents > 3) {
+            const retraites = Math.max(1, Math.round(this.adherents * 0.04));
+            const partants = Math.max(1, Math.round(this.adherents * 0.05));
+            this.adherents = Math.max(1, this.adherents - retraites - partants);
+            this.departsEnAttente = { retraites, partants };
+            this.formes.impliquer = Math.min(this.formes.impliquer, this.adherents);
+            this.formes.participer = Math.min(this.formes.participer, this.formes.impliquer);
+        }
         this.annee++;
+        // Les élu·es du CSE le sont pour quatre ans : années 5, 9, 13… on revote
+        if ((this.annee - 1) % 4 === 0) {
+            Object.assign(this.faits, { elus: 0, ds: false });
+            this.formes.mandat = 0;
+        }
         Object.assign(this, {
             niveau: 2, jour: 1, tours: 0, collectes: 0, bonusNego: 0, fin: null, session: null, horloge: 0,
-            interne: Math.min(Math.round(170 * EFFECTIF / 180), Math.max(this.adherents - 1, Math.round(this.interne * 0.3))),
+            interne: Math.min(Math.round(170 * EFFECTIF / 180), 30 + 3 * this.adherents, Math.max(this.adherents - 1, Math.round(this.interne * 0.3))),
             externe: 0,
             habitants: 0,
             medias: [],
@@ -445,13 +794,13 @@ export const VIE = {
             opinion: 45,
             caisse: Math.round(this.caisse * 0.5),
             pression: Math.min(12, 2 + 2 * this.annee),
-            infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80,
+            infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80, incident: null, prochainIncident: 50, justifie: false,
             demandesSyndiques: [], demandesVues: [], dernierTract: null,
             prochainEvenement: 80, prochainSpontane: 14, prioriteNego: null
         });
         Object.assign(this.faits, {
             cahier: null, debrayage: false, piquet: false, inter: false, manif: false,
-            blocage: false, reconductible: false, cssct: false, compte: false
+            blocage: false, reconductible: false, cssct: false, compte: false, suivi: false
         });
         this.evenementsVus.clear();
         this.effets = [];

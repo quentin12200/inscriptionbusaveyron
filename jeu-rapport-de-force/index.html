@@ -57,6 +57,8 @@
             <button type="button" id="b-pause" aria-label="Pause (P)">❚❚</button>
             <button type="button" id="b-son" aria-label="Couper le son">🔊</button>
             <button type="button" id="b-reglages" aria-label="Réglages">⚙</button>
+            <button type="button" id="b-syndicat" aria-label="Le syndicat : bureau et élu·es">👥</button>
+            <button type="button" id="b-plan" aria-label="Le plan de l’entreprise">🗺</button>
             <button type="button" id="b-reperes" aria-label="Repères sur la CGT">?</button>
         </nav>
 
@@ -68,12 +70,7 @@
             <button type="button" id="b-actions">✊ Actions <em id="n-demandes" hidden></em> <kbd>R</kbd></button>
         </div>
 
-        <div id="croix" aria-label="Se déplacer">
-            <button type="button" data-dir="haut" aria-label="Avancer">▲</button>
-            <button type="button" data-dir="gauche" aria-label="Gauche">◀</button>
-            <button type="button" data-dir="droite" aria-label="Droite">▶</button>
-            <button type="button" data-dir="bas" aria-label="Reculer">▼</button>
-        </div>
+        <div id="manche" role="application" aria-label="Se déplacer : poser le pouce et le pousser dans la direction voulue"><span></span></div>
     </div>
 
     <div id="fenetre" class="voile" hidden>
@@ -83,6 +80,7 @@
             <ol id="f-etapes" hidden><li>Écouter</li><li>Renseigner</li><li>Proposer</li></ol>
             <p id="f-texte"></p>
             <div id="f-vote" hidden></div>
+            <div id="f-plan" hidden></div>
             <dl id="f-lignes" hidden></dl>
             <p class="sous" id="f-sous"></p>
             <div id="f-choix"></div>
@@ -153,7 +151,7 @@
             <h1>Rapport <span>de force</span></h1>
             <p>Tu es <strong>Rémi</strong>, opérateur chez <strong>Korvane Industries</strong>, à Valmerande (500 salariés). Au nom de la compétitivité, le droit n’y est plus respecté. Seul, tu n’obtiendras rien. À plusieurs, tout change.</p>
             <ul class="aide">
-                <li><strong>Se déplacer</strong> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches ; boutons à l’écran sur téléphone.</li>
+                <li><strong>Se déplacer</strong> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches ; le rond sous le pouce gauche sur téléphone.</li>
                 <li><strong>Parler</strong> : <kbd>Espace</kbd> près d’un collègue marqué d’un «&nbsp;!&nbsp;».</li>
                 <li><strong>La clé</strong> : plus il y a de syndiqué·es, plus le rapport de force monte (élections, mobilisation, NAO).</li>
                 <li><strong>Agir ensemble</strong> : <kbd>R</kbd> ou le bouton « Actions ».</li>

@@ -2,8 +2,8 @@
 
 import * as THREE from 'three';
 import { Partie, hasard } from './jeu.js';
-import { NIVEAUX, PROLOGUE, SLOGANS, MOTS } from './donnees.js';
-import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART } from './monde.js';
+import { NIVEAUX, PROLOGUE, SLOGANS, MOTS, ZONES } from './donnees.js';
+import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART, POSTES } from './monde.js';
 import { Foule, Banderole } from './foule.js';
 import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
 import { Interface } from './interface.js';
@@ -313,6 +313,7 @@ function demarrer() {
         $('pause').hidden = !etat.pause;
         son.suspendre(etat.pause);
         touches.clear();
+        lacherManche();
         if (etat.pause) $('b-reprendre').focus();
     }
     window.addEventListener('keydown', (e) => {
@@ -340,7 +341,7 @@ function demarrer() {
         // La barre d'espace ne doit pas « cliquer » le bouton resté sélectionné
         if (e.code === 'Space' && !ui.fiche && !ui.panneau && etat.lance) e.preventDefault();
     });
-    window.addEventListener('blur', () => touches.clear());
+    window.addEventListener('blur', () => { touches.clear(); lacherManche(); });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) basculerPause(true);
         son.suspendre(document.hidden || etat.pause);
@@ -372,15 +373,33 @@ function demarrer() {
         setTimeout(() => { atelier.sirene(); son.sirene(); }, 350);
     }
 
-    for (const b of document.querySelectorAll('#croix button')) {
-        const dir = b.dataset.dir;
-        const lacher = () => { touches.delete(dir); b.classList.remove('enfonce'); };
-        b.addEventListener('pointerdown', (e) => { e.preventDefault(); touches.add(dir); b.classList.add('enfonce'); b.setPointerCapture(e.pointerId); });
-        b.addEventListener('pointerup', lacher);
-        b.addEventListener('pointercancel', lacher);
-        b.addEventListener('lostpointercapture', lacher);
-        b.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Le manche : on pousse le pouce dans la direction voulue, plus ou moins fort
+    const manche = { x: 0, y: 0, id: null };
+    const base = $('manche'), pommeau = base.firstElementChild;
+    function incliner(e) {
+        const r = base.getBoundingClientRect(), rayon = r.width / 2;
+        let x = (e.clientX - r.left - rayon) / rayon, y = (e.clientY - r.top - rayon) / rayon;
+        const l = Math.hypot(x, y);
+        if (l > 1) { x /= l; y /= l; }
+        manche.x = x; manche.y = y;
+        pommeau.style.transform = `translate(${x * rayon * 0.55}px, ${y * rayon * 0.55}px)`;
     }
+    function lacherManche() {
+        manche.x = manche.y = 0; manche.id = null;
+        pommeau.style.transform = '';
+        base.classList.remove('tenu');
+    }
+    base.addEventListener('pointerdown', (e) => {
+        if (manche.id !== null) return;
+        e.preventDefault();
+        manche.id = e.pointerId;
+        base.setPointerCapture(e.pointerId);
+        base.classList.add('tenu');
+        incliner(e);
+    });
+    base.addEventListener('pointermove', (e) => { if (e.pointerId === manche.id) incliner(e); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) base.addEventListener(ev, (e) => { if (e.pointerId === manche.id) lacherManche(); });
+    base.addEventListener('contextmenu', (e) => e.preventDefault());
     let glisse = null;
     $('scene').addEventListener('pointerdown', (e) => { glisse = { id: e.pointerId, x: e.clientX }; $('scene').setPointerCapture(e.pointerId); });
     $('scene').addEventListener('pointermove', (e) => {
@@ -393,6 +412,14 @@ function demarrer() {
     $('b-pause').addEventListener('click', (e) => { e.currentTarget.blur(); basculerPause(true); });
     $('b-reprendre').addEventListener('click', () => basculerPause(false));
     $('b-recommencer').addEventListener('click', () => recommencer());
+    $('b-syndicat').addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.ficheSyndicat());
+    });
+    $('b-plan').addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.fichePlan());
+    });
     $('b-actions').addEventListener('click', (e) => { e.currentTarget.blur(); menuActions(); });
     $('b-agir').addEventListener('click', (e) => { e.currentTarget.blur(); agir(); });
     function entrer() {
@@ -463,7 +490,8 @@ function demarrer() {
         for (const p of partie.personnes) if (p.rejoint) foule.rallier(p.id);
         Object.assign(foule.joueur, sauve.joueur, { vx: 0, vz: 0 });
         etat.yaw = sauve.yaw;
-        foule.accorder(partie.mobilises);
+        foule.accorder(dansLeCortege());
+        foule.devant(partie.mobilises - dansLeCortege());
         mettreEnRang(foule.joueur.x, foule.joueur.z);
         // Le décor retrouve ce qui a été gagné
         if (partie.faits.section) partie.effets.push({ type: 'section' });
@@ -524,7 +552,16 @@ function demarrer() {
         return meilleur;
     }
 
+    // Le service visé sur le plan
+    function lieuVise() {
+        const z = ZONES.find((x) => x.id === partie.zoneVisee);
+        return z ? { x: z.x, z: z.z, nom: z.nom, court: z.court, id: z.id } : null;
+    }
+
     function contexte() {
+        const vise = lieuVise();
+        if (vise && distance(vise) < 7) return { texte: `🤝 Aller à la rencontre : ${vise.court}`, faire: () => ui.ouvrir(partie.rencontre(vise.id)) };
+        if (partie.incident && !partie.incident.bloc && distance(lieuIncident()) < 7) return { texte: '✊ Faire bloc', faire: () => ui.ouvrir(partie.a_bloc()) };
         const danger = partie.dangersRestants().find((d) => distance(d) < 3.6);
         if (danger) return { texte: `🦺 Inspecter : ${danger.nom}`, faire: () => ui.ouvrir(partie.inspecter(danger.id)) };
         const p = voisin();
@@ -640,6 +677,36 @@ function demarrer() {
         }
     }
 
+    // Ceux de Korvane suivent Rémi. Les soutiens extérieurs attendent devant l’usine,
+    // sauf pendant la manifestation où tout le monde marche ensemble
+    function dansLeCortege() { return etat.manif ? partie.mobilises : partie.interne; }
+
+    // Là où ça se passe : au poste de la personne visée
+    function lieuIncident() {
+        const id = partie.incident.id;
+        return { x: POSTES[id][0], z: POSTES[id][1], nom: `Le chef s’en prend à ${partie.personne(id).nom}` };
+    }
+
+    // Le chef qui s’en prend à quelqu’un, et le bloc qui se forme autour
+    function majIncident(dt) {
+        const inc = partie.incident;
+        const lieu = inc && lieuIncident();
+        if (!inc) {
+            if (etat.incident) { foule.finBloc(); etat.incident = null; }
+            return;
+        }
+        if (!etat.incident) { etat.incident = { bloc: false, depuis: 0 }; foule.montrerChef(lieu.x, lieu.z); }
+        if (!inc.bloc) return;
+        if (!etat.incident.bloc) {
+            etat.incident.bloc = true;
+            foule.faireBloc(lieu.x, lieu.z, partie.adherents, inc.id);
+            foule.slogan(6);
+        }
+        etat.incident.depuis += dt;
+        // Rémi arrive : les autres ont eu le temps de le rejoindre
+        if (!ui.bloque && etat.incident.depuis > 4 && distance(lieu) < 8) ui.ouvrir(partie.faceAuChef());
+    }
+
     function majManif() {
         const m = etat.manif;
         if (!m) return;
@@ -738,6 +805,8 @@ function demarrer() {
     // ---------- Guidage ----------
     function cibleGuidage() {
         if (etat.manif) { const c = etat.manif.etapes[etat.manif.index]; return { x: c.x, z: c.z, nom: etat.manif.index === 0 ? 'Départ de la manif' : 'Cortège' }; }
+        if (partie.incident) return lieuIncident();
+        if (partie.zoneVisee) return lieuVise();
         if (etat.repere) return LIEUX[etat.repere];
         if (partie.fin) return null;
         const dangers = partie.dangersRestants();
@@ -840,6 +909,10 @@ function demarrer() {
         if (touches.has('tourneD')) etat.yaw -= dt * 1.8;
         let dx = (touches.has('droite') ? 1 : 0) - (touches.has('gauche') ? 1 : 0);
         let dz = (touches.has('bas') ? 1 : 0) - (touches.has('haut') ? 1 : 0);
+        // Au manche, la force du geste règle l’allure
+        let allure = 1;
+        const pousse = Math.hypot(manche.x, manche.y);
+        if (!dx && !dz && pousse > 0.15) { dx = manche.x; dz = manche.y; allure = Math.min(1, pousse / 0.85); }
         if (ui.bloque) dx = dz = 0;
         const bouge = dx || dz;
         // Le pas s'accélère quand on avance sans s'arrêter : le cortège prend de l'élan
@@ -849,8 +922,8 @@ function demarrer() {
         if (bouge) {
             const l = Math.hypot(dx, dz);
             const s = Math.sin(etat.yaw), c = Math.cos(etat.yaw);
-            vx = (dx * c + dz * s) / l * vmax;
-            vz = (-dx * s + dz * c) / l * vmax;
+            vx = (dx * c + dz * s) / l * vmax * allure;
+            vz = (-dx * s + dz * c) / l * vmax * allure;
         }
         j.vx += (vx - j.vx) * Math.min(1, dt * 10);
         j.vz += (vz - j.vz) * Math.min(1, dt * 10);
@@ -1029,7 +1102,10 @@ function demarrer() {
         if (etat.lance) progression(dt);
         deplacer(dt);
         // La foule rejoint ou quitte peu à peu, au rythme de la jauge
-        const ecart = partie.mobilises - foule.suiveurs.length;
+        if (etat.manif) foule.rejoindre();
+        else foule.devant(partie.externe);
+        if (etat.lance) majIncident(dt);
+        const ecart = dansLeCortege() - foule.suiveurs.length;
         if (ecart !== 0) foule.accorder(foule.suiveurs.length + Math.sign(ecart) * Math.min(Math.abs(ecart), Math.max(1, Math.ceil(Math.abs(ecart) * dt * 1.5))));
         foule.avancer(dt, etat.vitesse);
         majAmbiance(dt, false);

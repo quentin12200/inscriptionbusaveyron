@@ -332,6 +332,7 @@ export class Foule {
 
         this.agents = [];
         this.suiveurs = [];
+        this.soutiens = []; // venus de l’extérieur : ils attendent devant l’usine
         this.nommes = new Map();
         this.trace = [];
         this.grille = new Map();
@@ -370,6 +371,7 @@ export class Foule {
         const c = new THREE.Color();
         let gilet = 0;
         if (type === 'joueur') { c.set('#ff1626'); gilet = 1; ag.taille = 1.06; this.a.iPlus.setY(ag.i, 0); }
+        else if (type === 'chef') { c.set('#1b2a4a'); ag.taille = 1.12; this.a.iPlus.setY(ag.i, 0); }
         else if (type === 'suiveur') {
             const sombre = ag.alea < 0.16;
             c.set(sombre ? this.tirer(SOMBRES) : this.tirer(ROUGES));
@@ -450,6 +452,7 @@ export class Foule {
                 if (ag.id) continue;
                 this.suiveurs.splice(k, 1);
                 ag.type = 'gris';
+                ag.libre = true;
                 ag.maison = { x: ag.x + (this.rng() - 0.5) * 10, z: ag.z + (this.rng() - 0.5) * 10 };
                 ag.rayon = 4;
                 ag.cible = { ...ag.maison };
@@ -459,8 +462,70 @@ export class Foule {
         }
     }
 
+    // Un chef s’en prend à quelqu’un : il est là, près du poste
+    montrerChef(x, z) {
+        if (!this.chef) {
+            this.chef = this.creer('chef', x + 1.3, z);
+            if (!this.chef) return;
+        }
+        Object.assign(this.chef, { x: x + 1.3, z, yaw: -Math.PI / 2 });
+    }
+
+    // Les syndiqué·es accourent et l’entourent
+    faireBloc(x, z, nombre, victime) {
+        const moi = this.nommes.get(victime);
+        if (moi?.type === 'suiveur') moi.bloc = { x: x - 0.4, z, rang: -1 };
+        this.suiveurs.filter((a) => a !== moi).slice(0, nombre).forEach((a, k) => { a.bloc = { x: x + 1.3, z, rang: k }; });
+    }
+
+    finBloc() {
+        for (const a of this.agents) a.bloc = null;
+        if (this.chef) Object.assign(this.chef, { x: 0, z: 600 });
+    }
+
+    // Les soutiens extérieurs : en rangs devant le portail, tournés vers l’usine
+    placeDevant(k) {
+        const parRang = 26;
+        const col = k % parRang, rang = Math.floor(k / parRang);
+        return { x: (col - (parRang - 1) / 2) * 1.2 + (rang % 2 ? 0.5 : 0), z: 17 - rang * 1.15 };
+    }
+
+    devant(voulu) {
+        let manque = voulu - this.soutiens.length;
+        const j = this.joueur;
+        while (manque > 0) {
+            const place = this.placeDevant(this.soutiens.length);
+            // Ceux qui étaient repartis reviennent ; sinon de nouveaux arrivent
+            const libre = this.agents.find((a) => a.type === 'gris' && a.libre && Math.hypot(a.x - j.x, a.z - j.z) > 30);
+            const ag = libre || this.creer('gris', place.x, place.z);
+            if (!ag) break;
+            if (Math.hypot(place.x - j.x, place.z - j.z) > 30 || !libre) { ag.x = place.x; ag.z = place.z; ag.yaw = 0; }
+            ag.type = 'soutien';
+            ag.libre = ag.poste = false;
+            ag.maison = place;
+            this.habiller(ag, 'suiveur');
+            this.soutiens.push(ag);
+            manque--;
+        }
+        while (manque < 0) {
+            const ag = this.soutiens.pop();
+            ag.type = 'gris';
+            ag.libre = true;
+            ag.rayon = 4;
+            ag.cible = { ...ag.maison };
+            this.habiller(ag, 'gris');
+            manque++;
+        }
+    }
+
+    // La manifestation part : ceux qui attendaient devant l’usine prennent le cortège
+    rejoindre() {
+        for (const ag of this.soutiens.splice(0)) this.convertir(ag);
+    }
+
     convertir(ag) {
         ag.type = 'suiveur';
+        ag.libre = false;
         ag.poste = false;
         ag.poingJusqua = this.temps.value + 1.5 + this.rng() * 2;
         this.habiller(ag, 'suiveur');
@@ -519,7 +584,18 @@ export class Foule {
             if (a.type === 'suiveur') {
                 const k = rang.get(a);
                 let cx, cz;
-                if (this.mode === 'rassemblement') {
+                if (a.bloc) {
+                    // En arc de cercle, serré, autour du chef
+                    if (a.bloc.rang < 0) { cx = a.bloc.x; cz = a.bloc.z; }
+                    else {
+                        let anneau = 0, reste = a.bloc.rang, places = 11;
+                        while (reste >= places) { reste -= places; anneau++; places = 11 + anneau * 6; }
+                        const r = 2.4 + anneau * 1.1;
+                        const ang = ((reste + 0.5) / places) * Math.PI * 1.75 - Math.PI * 1.375;
+                        cx = a.bloc.x + Math.sin(ang) * r;
+                        cz = a.bloc.z + Math.cos(ang) * r;
+                    }
+                } else if (this.mode === 'rassemblement') {
                     // Demi-cercles serrés face à la tribune
                     let anneau = 0, reste = k, places = 10;
                     while (reste >= places) { reste -= places; anneau++; places = 10 + anneau * 7; }
@@ -536,7 +612,7 @@ export class Foule {
                 }
                 const dx = cx - a.x, dz = cz - a.z, d = Math.hypot(dx, dz);
                 if (d > 0.3) {
-                    const v = Math.min(vmax, d * 2.4);
+                    const v = Math.min(a.bloc ? Math.max(vmax, 9) : vmax, d * 2.4);
                     vx = dx / d * v; vz = dz / d * v;
                 }
                 a.bloque = d > 12 ? a.bloque + dt : 0;
@@ -566,13 +642,20 @@ export class Foule {
                 // On lève la tête quand Rémi approche, sinon on reste à son travail
                 a.occupe = Math.hypot(ex, ez) >= 6;
                 a.yawVoulu = a.occupe ? a.yawPoste ?? a.yaw : Math.atan2(ex, ez);
+            } else if (a.type === 'soutien') {
+                const dx = a.maison.x - a.x, dz = a.maison.z - a.z, d = Math.hypot(dx, dz);
+                if (d > 0.3) { const v = Math.min(3, d * 1.5); vx = dx / d * v; vz = dz / d * v; }
+                if (slogan && a.alea < 0.7) poingVoulu = Math.sin(t * 5.2 - a.maison.z * 0.6) > -0.1 ? 1 : 0.15;
+                // Rémi passe : on lui fait de la place
+                const ex = a.x - j.x, ez = a.z - j.z, e = Math.hypot(ex, ez);
+                if (e < 2 && e > 0.01) { vx += ex / e * (2 - e) * 2.5; vz += ez / e * (2 - e) * 2.5; }
             } else {
                 if (slogan) poingVoulu = 1;
                 if (t < a.poingJusqua) poingVoulu = 1;
             }
 
             // Séparation
-            if (a.type === 'suiveur' || a.type === 'gris') {
+            if (a.type === 'suiveur' || a.type === 'gris' || a.type === 'soutien') {
                 const gx = Math.floor(a.x), gz = Math.floor(a.z);
                 for (let i = -1; i <= 1; i++) {
                     for (let k = -1; k <= 1; k++) {
@@ -603,7 +686,8 @@ export class Foule {
                 if (a.type === 'nomme') yawVoulu = a.yawVoulu ?? a.yaw;
                 else if (a.poste && v <= 0.5) yawVoulu = a.yawPoste;
                 else if (v > 0.5) yawVoulu = Math.atan2(a.vx, a.vz);
-                else if (a.type === 'suiveur') yawVoulu = Math.atan2(j.x - a.x, j.z - a.z);
+                else if (a.type === 'suiveur') yawVoulu = a.bloc ? Math.atan2(a.bloc.x - a.x, a.bloc.z - a.z) : Math.atan2(j.x - a.x, j.z - a.z);
+                else if (a.type === 'soutien') yawVoulu = 0;
                 let ecart = yawVoulu - a.yaw;
                 ecart = Math.atan2(Math.sin(ecart), Math.cos(ecart));
                 a.yaw += ecart * Math.min(1, dt * 7);
@@ -633,6 +717,11 @@ export class Foule {
             this.drapeaux.poser(a.x + c * 0.3 + s * 0.12, -0.1 + a.alea2 * 0.45 + Math.abs(Math.sin(a.phase)) * 0.06 * a.marche, a.z - s * 0.3 + c * 0.12,
                 0.25 + oscille, a.alea, a.alea2 < 0.65 ? 1 : 0);
             porteurs++;
+        }
+        // Devant l’usine aussi, des drapeaux
+        for (let k = 3, n = 0; k < this.soutiens.length && n < 28; k += 9, n++) {
+            const a = this.soutiens[k];
+            this.drapeaux.poser(a.x + 0.3, -0.1 + a.alea2 * 0.45, a.z + 0.1, 0.25 + Math.sin(t * 2 + a.alea * 6) * 0.12, a.alea, a.alea2 < 0.65 ? 1 : 0);
         }
         this.drapeaux.fin();
     }

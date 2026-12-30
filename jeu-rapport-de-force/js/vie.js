@@ -354,6 +354,83 @@ export const VIE = {
         };
     },
 
+    // ---------- Faire bloc : un chef s’en prend à un·e collègue ----------
+    victimePossible() {
+        const korvane = this.personnes.filter((p) => p.niveau <= Math.min(this.niveau, 3));
+        const syndiques = korvane.filter((p) => p.adherent);
+        // Un chef vise volontiers celles et ceux qui ont leur carte
+        return syndiques.length && this.rng() < 0.7 ? this.tirer(syndiques) : this.tirer(korvane);
+    },
+
+    alerteChef() {
+        this.prochainIncident = 210;
+        this.prochainEvenement = Math.max(this.prochainEvenement, 30);
+        const p = this.victimePossible();
+        this.incident = { id: p.id, reste: 120, bloc: false };
+        return {
+            genre: 'patron',
+            titre: `Un chef s’en prend à ${p.nom}`,
+            texte: `Devant tout le monde, à son poste : « C’est la dernière fois. Et si ça ne te plaît pas, la porte est là. » ${p.nom} ne répond pas.${p.adherent ? `\n\n${p.nom} a sa carte à la CGT. Ce n’est sans doute pas un hasard.` : ''}`,
+            sousTexte: 'On ne laisse personne seul.',
+            choix: [
+                { id: 'bloc', label: 'Faire bloc : prévenir les syndiqué·es et y aller ensemble', detail: `${this.adherents} syndiqué·es à prévenir.` },
+                { id: 'laisser', label: 'Ne pas s’en mêler' }
+            ],
+            suite: ([c]) => c === 'bloc' ? this.a_bloc() : this.abandonner()
+        };
+    },
+
+    a_bloc() {
+        if (!this.incident) return null;
+        this.incident.bloc = true;
+        const nom = this.personne(this.incident.id).nom;
+        return this.info('Tout le monde au même endroit', `Le message passe d’un poste à l’autre. Rejoins ${nom} : suis la flèche.`);
+    },
+
+    abandonner() {
+        if (!this.incident) return null;
+        const p = this.personne(this.incident.id);
+        this.incident = null;
+        this.changer({ confiance: p.adherent ? -12 : -8 });
+        if (p.adherent && this.adherents > 2) this.adherents--;
+        return this.info(`${p.nom} est resté·e seul·e`, p.adherent
+            ? 'La carte n’a protégé personne ce jour-là. Ça se dit, et des doutes s’installent.'
+            : 'Tout le monde a vu, personne n’a bougé. La prochaine fois, ce sera qui ?');
+    },
+
+    // Rémi est arrivé auprès du chef, avec les autres
+    faceAuChef() {
+        const p = this.personne(this.incident.id);
+        return {
+            genre: 'action',
+            titre: 'Face au chef',
+            texte: `Vous êtes ${Math.max(1, Math.min(this.adherents, this.interne + 1))} autour de ${p.nom}. Le chef s’interrompt. Que fait-on ?`,
+            choix: [
+                { id: 'calme', label: 'Rester ensemble, calmement : « Vous lui parlez devant nous »', detail: 'Le nombre fait le travail.' },
+                { id: 'ecrit', label: this.faits.elus ? 'Noter les faits et faire exercer le droit d’alerte par les élu·es' : 'Noter les faits, avec les témoins, pour les écrire à la direction', detail: 'Ce qui est écrit ne s’oublie pas.' },
+                { id: 'insulte', label: 'Lui dire ses quatre vérités, en criant', detail: 'Il n’attend que ça.' }
+            ],
+            suite: ([c]) => this.issueBloc(c)
+        };
+    },
+
+    issueBloc(choix) {
+        const p = this.personne(this.incident.id);
+        this.incident = null;
+        if (choix === 'insulte') {
+            this.changer({ confiance: -3, opinion: -4, pression: 4 });
+            return this.info('Le chef retourne la situation', `Il parle maintenant d’agression. ${p.nom} passe au second plan : il faudra s’expliquer.`);
+        }
+        const nombre = Math.min(this.adherents, this.interne + 1);
+        const fort = choix === 'ecrit' && this.faits.elus;
+        this.changer({ confiance: (p.adherent ? 9 : 6) + (fort ? 2 : 0), opinion: 1, pression: -3 });
+        const titre = nombre >= 20 ? 'Le chef recule, sous les yeux de tous' : 'Le chef baisse le ton';
+        const texte = nombre >= 100 ? `Plus une machine ne tourne autour de vous. Il présente ses excuses à ${p.nom} et s’en va sous les huées.`
+            : nombre >= 20 ? `Face à ce silence à plusieurs, il bredouille, puis s’excuse auprès de ${p.nom}.`
+                : `Vous n’êtes pas nombreux, mais ${p.nom} n’est plus seul·e. « On en reparlera », dit-il en partant.`;
+        return this.info(titre, texte, `${choix === 'ecrit' ? (fort ? 'Alerte consignée : l’employeur doit enquêter avec l’élu·e (article L2312-59). ' : 'Les faits sont écrits et signés par les témoins. ') : ''}${this.cartes(1 + this.adherents / 60).trim()}`);
+    },
+
     a_tournee() {
         return {
             genre: 'action',
@@ -573,7 +650,7 @@ export const VIE = {
             opinion: 45,
             caisse: Math.round(this.caisse * 0.5),
             pression: Math.min(12, 2 + 2 * this.annee),
-            infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80,
+            infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80, incident: null, prochainIncident: 50,
             demandesSyndiques: [], demandesVues: [], dernierTract: null,
             prochainEvenement: 80, prochainSpontane: 14, prioriteNego: null
         });

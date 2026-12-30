@@ -103,6 +103,8 @@ export class Partie {
         this.retraites = 0;          // section des retraité·es
         this.orientes = 0;           // parti·es, suivi·es par l’union locale
         this.departsEnAttente = null;
+        this.incident = null;        // un chef s’en prend à quelqu’un
+        this.prochainIncident = 45;
         this.prochaineReunion = 80;  // le chef réunit les salarié·es
         this.riposte = false;        // il a marqué des points : repartir tracter
 
@@ -556,6 +558,7 @@ export class Partie {
                 !f.elus ? 'Après les élections du CSE' : (this.pese ? null : `Quand la CGT pèsera : la majorité des voix ou 100 syndiqué·es (${this.voix} % · ${this.adherents})`), null, !!f.rp),
             a('suivi', 'Faire appliquer l’accord', 2, 'Vérifier que ce qui a été signé l’année passée se voit vraiment.',
                 null, null, this.annee < 2 || !!f.suivi || !this.acquisNego.length),
+            a('bloc', '✊ Faire bloc', 2, 'Un chef s’en prend à un·e collègue : tout le monde sur place.', null, null, !this.incident || this.incident.bloc),
             a('cahier', 'Cahier revendicatif', 2, 'Choisir les revendications, puis les faire voter en AG.', !f.section ? 'Crée d’abord la section' : (f.cahier ? 'Déjà adopté' : null)),
             a('elections', 'Élections du CSE', 2, `Plus il y a de syndiqué·es pour faire campagne, plus la liste fait de voix. Aujourd’hui : ${this.adherents}.`, !f.cahier ? 'Adopte d’abord le cahier revendicatif' : (f.elus ? 'Élections passées' : null)),
             a('ag', 'Assemblée générale', 2, 'Faire le point, débattre, décider ensemble.', !f.section ? 'Crée d’abord la section' : null),
@@ -1276,7 +1279,15 @@ export class Partie {
         for (const p of this.personnes) if (p.attente > 0) p.attente -= dt;
         if (this.session && (this.session.reste -= dt) <= 0) this.retourDeFormation();
         this.prochainEvenement -= dt;
-        if (this.faits.section && this.niveau >= 2) this.prochaineReunion -= dt;
+        if (this.faits.section && this.niveau >= 2) {
+            this.prochaineReunion -= dt;
+            if (this.incident) {
+                if ((this.incident.reste -= dt) <= 0) {
+                    this.annoncer(`${this.personne(this.incident.id).nom} a fini par rester seul·e face au chef.`, 'patron');
+                    this.abandonner();
+                }
+            } else this.prochainIncident -= dt;
+        }
         this.prochainSpontane -= dt;
         this.vieillirDemandes(dt);
         if ((this.prochaineDemande -= dt) <= 0) {
@@ -1305,12 +1316,13 @@ export class Partie {
     }
 
     evenementPret() {
-        return !this.fin && this.niveau >= 2 && (!!this.departsEnAttente || this.prochainEvenement <= 0 || this.prochaineReunion <= 0);
+        return !this.fin && this.niveau >= 2 && (!!this.departsEnAttente || this.prochainEvenement <= 0 || this.prochaineReunion <= 0 || (!this.incident && this.prochainIncident <= 0));
     }
 
     evenement(forcer = null) {
         if (!forcer && this.departsEnAttente) return this.ficheDeparts();
         if (!forcer && this.prochaineReunion <= 0) return this.reunionChef();
+        if (!forcer && !this.incident && this.prochainIncident <= 0) return this.alerteChef();
         this.prochainEvenement = 65 + this.rng() * 35;
         const f = this.faits;
         const possibles = Object.entries(this.evenements()).filter(([id, e]) =>

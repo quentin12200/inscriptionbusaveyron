@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Partie, hasard } from './jeu.js';
 import { NIVEAUX, PROLOGUE, SLOGANS, MOTS } from './donnees.js';
-import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART } from './monde.js';
+import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART, POSTES } from './monde.js';
 import { Foule, Banderole } from './foule.js';
 import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
 import { Interface } from './interface.js';
@@ -530,6 +530,7 @@ function demarrer() {
     }
 
     function contexte() {
+        if (partie.incident && !partie.incident.bloc && distance(lieuIncident()) < 7) return { texte: '✊ Faire bloc', faire: () => ui.ouvrir(partie.a_bloc()) };
         const danger = partie.dangersRestants().find((d) => distance(d) < 3.6);
         if (danger) return { texte: `🦺 Inspecter : ${danger.nom}`, faire: () => ui.ouvrir(partie.inspecter(danger.id)) };
         const p = voisin();
@@ -649,6 +650,32 @@ function demarrer() {
     // sauf pendant la manifestation où tout le monde marche ensemble
     function dansLeCortege() { return etat.manif ? partie.mobilises : partie.interne; }
 
+    // Là où ça se passe : au poste de la personne visée
+    function lieuIncident() {
+        const id = partie.incident.id;
+        return { x: POSTES[id][0], z: POSTES[id][1], nom: `Le chef s’en prend à ${partie.personne(id).nom}` };
+    }
+
+    // Le chef qui s’en prend à quelqu’un, et le bloc qui se forme autour
+    function majIncident(dt) {
+        const inc = partie.incident;
+        const lieu = inc && lieuIncident();
+        if (!inc) {
+            if (etat.incident) { foule.finBloc(); etat.incident = null; }
+            return;
+        }
+        if (!etat.incident) { etat.incident = { bloc: false, depuis: 0 }; foule.montrerChef(lieu.x, lieu.z); }
+        if (!inc.bloc) return;
+        if (!etat.incident.bloc) {
+            etat.incident.bloc = true;
+            foule.faireBloc(lieu.x, lieu.z, partie.adherents, inc.id);
+            foule.slogan(6);
+        }
+        etat.incident.depuis += dt;
+        // Rémi arrive : les autres ont eu le temps de le rejoindre
+        if (!ui.bloque && etat.incident.depuis > 4 && distance(lieu) < 8) ui.ouvrir(partie.faceAuChef());
+    }
+
     function majManif() {
         const m = etat.manif;
         if (!m) return;
@@ -747,6 +774,7 @@ function demarrer() {
     // ---------- Guidage ----------
     function cibleGuidage() {
         if (etat.manif) { const c = etat.manif.etapes[etat.manif.index]; return { x: c.x, z: c.z, nom: etat.manif.index === 0 ? 'Départ de la manif' : 'Cortège' }; }
+        if (partie.incident) return lieuIncident();
         if (etat.repere) return LIEUX[etat.repere];
         if (partie.fin) return null;
         const dangers = partie.dangersRestants();
@@ -1040,6 +1068,7 @@ function demarrer() {
         // La foule rejoint ou quitte peu à peu, au rythme de la jauge
         if (etat.manif) foule.rejoindre();
         else foule.devant(partie.externe);
+        if (etat.lance) majIncident(dt);
         const ecart = dansLeCortege() - foule.suiveurs.length;
         if (ecart !== 0) foule.accorder(foule.suiveurs.length + Math.sign(ecart) * Math.min(Math.abs(ecart), Math.max(1, Math.ceil(Math.abs(ecart) * dt * 1.5))));
         foule.avancer(dt, etat.vitesse);

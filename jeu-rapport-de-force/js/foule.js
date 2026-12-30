@@ -371,6 +371,7 @@ export class Foule {
         const c = new THREE.Color();
         let gilet = 0;
         if (type === 'joueur') { c.set('#ff1626'); gilet = 1; ag.taille = 1.06; this.a.iPlus.setY(ag.i, 0); }
+        else if (type === 'chef') { c.set('#1b2a4a'); ag.taille = 1.12; this.a.iPlus.setY(ag.i, 0); }
         else if (type === 'suiveur') {
             const sombre = ag.alea < 0.16;
             c.set(sombre ? this.tirer(SOMBRES) : this.tirer(ROUGES));
@@ -459,6 +460,27 @@ export class Foule {
                 manque++;
             }
         }
+    }
+
+    // Un chef s’en prend à quelqu’un : il est là, près du poste
+    montrerChef(x, z) {
+        if (!this.chef) {
+            this.chef = this.creer('chef', x + 1.3, z);
+            if (!this.chef) return;
+        }
+        Object.assign(this.chef, { x: x + 1.3, z, yaw: -Math.PI / 2 });
+    }
+
+    // Les syndiqué·es accourent et l’entourent
+    faireBloc(x, z, nombre, victime) {
+        const moi = this.nommes.get(victime);
+        if (moi?.type === 'suiveur') moi.bloc = { x: x - 0.4, z, rang: -1 };
+        this.suiveurs.filter((a) => a !== moi).slice(0, nombre).forEach((a, k) => { a.bloc = { x: x + 1.3, z, rang: k }; });
+    }
+
+    finBloc() {
+        for (const a of this.agents) a.bloc = null;
+        if (this.chef) Object.assign(this.chef, { x: 0, z: 600 });
     }
 
     // Les soutiens extérieurs : en rangs devant le portail, tournés vers l’usine
@@ -562,7 +584,18 @@ export class Foule {
             if (a.type === 'suiveur') {
                 const k = rang.get(a);
                 let cx, cz;
-                if (this.mode === 'rassemblement') {
+                if (a.bloc) {
+                    // En arc de cercle, serré, autour du chef
+                    if (a.bloc.rang < 0) { cx = a.bloc.x; cz = a.bloc.z; }
+                    else {
+                        let anneau = 0, reste = a.bloc.rang, places = 11;
+                        while (reste >= places) { reste -= places; anneau++; places = 11 + anneau * 6; }
+                        const r = 2.4 + anneau * 1.1;
+                        const ang = ((reste + 0.5) / places) * Math.PI * 1.75 - Math.PI * 1.375;
+                        cx = a.bloc.x + Math.sin(ang) * r;
+                        cz = a.bloc.z + Math.cos(ang) * r;
+                    }
+                } else if (this.mode === 'rassemblement') {
                     // Demi-cercles serrés face à la tribune
                     let anneau = 0, reste = k, places = 10;
                     while (reste >= places) { reste -= places; anneau++; places = 10 + anneau * 7; }
@@ -579,7 +612,7 @@ export class Foule {
                 }
                 const dx = cx - a.x, dz = cz - a.z, d = Math.hypot(dx, dz);
                 if (d > 0.3) {
-                    const v = Math.min(vmax, d * 2.4);
+                    const v = Math.min(a.bloc ? Math.max(vmax, 9) : vmax, d * 2.4);
                     vx = dx / d * v; vz = dz / d * v;
                 }
                 a.bloque = d > 12 ? a.bloque + dt : 0;
@@ -653,7 +686,7 @@ export class Foule {
                 if (a.type === 'nomme') yawVoulu = a.yawVoulu ?? a.yaw;
                 else if (a.poste && v <= 0.5) yawVoulu = a.yawPoste;
                 else if (v > 0.5) yawVoulu = Math.atan2(a.vx, a.vz);
-                else if (a.type === 'suiveur') yawVoulu = Math.atan2(j.x - a.x, j.z - a.z);
+                else if (a.type === 'suiveur') yawVoulu = a.bloc ? Math.atan2(a.bloc.x - a.x, a.bloc.z - a.z) : Math.atan2(j.x - a.x, j.z - a.z);
                 else if (a.type === 'soutien') yawVoulu = 0;
                 let ecart = yawVoulu - a.yaw;
                 ecart = Math.atan2(Math.sin(ecart), Math.cos(ecart));

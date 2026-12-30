@@ -1,7 +1,7 @@
 // La vie syndicale : relais de terrain, syndicat, tournée sécurité, information,
 // liens avec les autres syndicats et nouveau cycle. Ces méthodes complètent la classe Partie.
 
-import { EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES } from './donnees.js';
+import { EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES, PRENOMS } from './donnees.js';
 
 export const SEUIL_SYNDICAT = 20;
 const ADHERENTS_RELAIS = 10;
@@ -51,7 +51,8 @@ export const VIE = {
     // ---------- Les demandes des syndiqué·es ----------
     nouvelleDemande() {
         if (this.niveau < 2 || this.adherents < 2 || this.demandesSyndiques.length >= 3) return;
-        const libres = DEMANDES.filter((d) => !this.demandesSyndiques.some((x) => x.id === d.id) && !this.demandesVues.includes(d.id));
+        const libres = DEMANDES.filter((d) => !this.demandesSyndiques.some((x) => x.id === d.id) && !this.demandesVues.includes(d.id)
+            && (!d.formation || this.aFormer(d.formation) > 0));
         if (!libres.length) { this.demandesVues = []; return; }
         const d = this.tirer(libres);
         const connus = this.personnes.filter((p) => p.adherent);
@@ -92,8 +93,12 @@ export const VIE = {
                 }
                 this.changer({ confiance: 5, interne: d.gens || 0 });
                 if (d.infos) this.infos = Math.max(this.infos, d.infos);
-                if (d.forme && this.aFormer('impliquer') > 0) this.formes.impliquer++;
-                return this.info('Réponse apportée', d.suite);
+                let carte = '';
+                if (d.formation && this.aFormer(d.formation) > 0) {
+                    this.formes[d.formation]++;
+                    if (d.formation === 'decouvrir') carte = this.cartes(1);
+                }
+                return this.info('Réponse apportée', `${d.suite}${carte}`);
             }
         };
     },
@@ -238,6 +243,115 @@ export const VIE = {
         this.delais.tract = 0;
         this.changer({ confiance: -7, interne: -6, pression: 4 });
         return this.info('Le chef a marqué des points', 'Des collègues repartent en baissant les yeux. « Et si c’était vrai ? »', 'Rien n’est perdu : il faut repartir tracter, et parler avec chacun·e.');
+    },
+
+    // ---------- Le temps long : les départs, l’accord à faire vivre ----------
+    ficheDeparts() {
+        const { retraites, partants } = this.departsEnAttente;
+        const terminer = (garder, orienter) => {
+            this.departsEnAttente = null;
+            if (garder) this.retraites += retraites;
+            if (orienter) { this.orientes += partants; this.liens += 1; }
+            this.changer({ confiance: (garder ? 2 : -2) + (orienter ? 2 : -2) });
+            return this.info('La continuité syndicale', [
+                garder ? `${retraites} camarade(s) rejoignent la section des retraité·es : la carte continue, l’expérience reste.` : `${retraites} camarade(s) partent en retraite et perdent le lien avec le syndicat.`,
+                orienter ? `${partants} camarade(s) sont orienté·es vers l’union locale : la CGT les accueille ailleurs.` : `${partants} camarade(s) partent sans contact : leur carte risque de s’arrêter là.`
+            ].join('\n\n'));
+        };
+        const partantsFiche = (garder) => ({
+            genre: 'action',
+            titre: 'Des camarades quittent Korvane',
+            texte: `${partants} syndiqué·es changent d’entreprise (fin de contrat, déménagement, nouveau poste).`,
+            sousTexte: 'La carte suit la personne, pas l’entreprise.',
+            choix: [
+                { id: 'orienter', label: 'Leur donner rendez-vous à l’union locale CGT', detail: 'Elle accueille les syndiqué·es, où qu’ils travaillent.' },
+                { id: 'rien', label: 'Leur souhaiter bonne chance' }
+            ],
+            suite: ([c]) => terminer(garder, c === 'orienter')
+        });
+        return {
+            genre: 'action',
+            titre: 'Une année passe : des départs en retraite',
+            texte: `${retraites} syndiqué·es partent à la retraite. Que leur propose le syndicat ?`,
+            choix: [
+                { id: 'garder', label: 'Les accueillir à la section des retraité·es', detail: 'Ils restent syndiqué·es, transmettent, et sont dans la rue avec nous.' },
+                { id: 'saluer', label: 'Un pot de départ, et c’est tout' }
+            ],
+            suite: ([c]) => partantsFiche(c === 'garder')
+        };
+    },
+
+    a_suivi() {
+        return {
+            genre: 'action',
+            titre: 'Faire appliquer l’accord',
+            texte: 'Signer ne suffit pas. Voici ce qui a été obtenu :',
+            lignes: this.acquisNego.slice(-6).map((t) => ({ nom: t.split(' : ')[0], texte: t.split(' : ').slice(1).join(' : ') })),
+            choix: [
+                { id: 'verifier', label: 'Vérifier avec les collègues, fiches de paie et plannings à l’appui' },
+                { id: 'croire', label: 'Faire confiance à la direction' },
+                { id: 'non', label: 'Plus tard' }
+            ],
+            suite: ([c]) => {
+                if (c === 'non') return null;
+                this.faits.suivi = true;
+                this.jour += 1;
+                const ecart = this.rng() < 0.6;
+                if (c === 'verifier') {
+                    this.changer({ confiance: ecart ? 7 : 4 });
+                    return ecart
+                        ? this.info('Un écart, corrigé', `Une partie des collègues n’avait rien vu sur la paie. Courrier, puis régularisation.${this.cartes(3)}`)
+                        : this.info('Tout est appliqué', 'On le fait savoir : ce qui a été gagné se voit.');
+                }
+                if (!ecart) return this.info('Rien à signaler', 'Personne ne se plaint, pour cette fois.');
+                this.changer({ confiance: -7 });
+                return this.info('L’accord est resté sur le papier', 'Des collègues découvrent des mois après qu’on leur doit de l’argent. « Et vous étiez où ? »');
+            }
+        };
+    },
+
+    // ---------- Qui fait quoi : le bureau, les élu·es, les relais ----------
+    ficheSyndicat() {
+        const f = this.faits;
+        const connus = this.cartesNommees.map((id) => this.personne(id)).concat(this.personnes.filter((p) => p.adherent));
+        const noms = [...new Set(['Rémi', ...connus.filter((p) => p?.adherent).map((p) => p.nom), ...PRENOMS])];
+        // Petit syndicat : les mêmes partout. Il grandit : les responsabilités se partagent
+        const equipe = noms.slice(0, Math.max(1, Math.min(noms.length, this.adherents, Math.ceil(this.adherents / 4))));
+        const lignes = [];
+        const mandats = {};
+        let rang = 0;
+        const tenir = (qui) => { mandats[qui] = (mandats[qui] || 0) + 1; return qui; };
+        const roles = f.syndicat ? ['Secrétaire général·e', 'Trésorier·e', 'À l’organisation', 'À la formation', 'À la communication']
+            : (f.section ? ['Secrétaire de section', 'Trésorier·e'] : []);
+        for (const role of roles) lignes.push({ nom: role, texte: tenir(equipe[rang++ % equipe.length]) });
+        if (f.elus) {
+            // Des personnes pas encore chargées d’autre chose dès qu’il y en a assez
+            const elus = equipe.length >= f.elus
+                ? Array.from({ length: f.elus }, () => equipe[rang++ % equipe.length])
+                : noms.slice(0, f.elus);
+            elus.forEach(tenir);
+            lignes.push({ nom: `Élu·es CGT au CSE (${f.elus} sur 13)`, texte: elus.join(', ') });
+        }
+        if (f.ds) lignes.push({ nom: 'Délégué·e syndical·e', texte: tenir(equipe[rang < equipe.length ? rang++ : (equipe.length > 1 ? 1 : 0)]) });
+        if (f.rp) lignes.push({ nom: 'Représentant·es de proximité', texte: 'un ou une par service' });
+        if (f.heuresCamarade) lignes.push({ nom: 'Camarade avec des heures', texte: equipe[equipe.length - 1] });
+        if (this.relais.length) lignes.push({ nom: 'Relais de terrain', texte: this.relais.map((id) => this.personne(id).nom).join(', ') });
+        if (this.retraites) lignes.push({ nom: 'Section des retraité·es', texte: `${this.retraites} camarade(s)` });
+        if (this.orientes) lignes.push({ nom: 'Parti·es, suivi·es par l’UL', texte: `${this.orientes} camarade(s)` });
+        const prochaines = !f.elus && f.section ? 'cette année' : `en année ${4 * Math.floor((this.annee - 1) / 4) + 5}`;
+        lignes.push({ nom: 'Calendrier', texte: `Année ${this.annee} : NAO. Élections du CSE ${prochaines} (mandat de quatre ans).` });
+        const total = Object.values(mandats).reduce((s, n) => s + n, 0);
+        const qui = Object.keys(mandats).length;
+        const cumul = total > qui
+            ? `${total} responsabilités pour ${qui} personne(s) : ce sont souvent les mêmes. Former, c’est pouvoir partager.`
+            : (total ? `${total} responsabilités, ${qui} personnes : le travail est partagé.` : 'Tu es encore seul. La section naît à partir de deux syndiqué·es.');
+        return {
+            genre: 'action',
+            titre: f.syndicat ? 'Le syndicat CGT Korvane' : (f.section ? 'La section CGT Korvane' : 'La CGT chez Korvane'),
+            texte: `${this.adherents} syndiqué·e${this.adherents > 1 ? 's' : ''} en activité${this.retraites ? `, ${this.retraites} à la retraite` : ''}. ${cumul}`,
+            lignes,
+            choix: [{ id: 'ok', label: 'Fermer' }]
+        };
     },
 
     a_tournee() {
@@ -434,7 +548,21 @@ export const VIE = {
         this.acquisNego.push(...obtenu.map((l) => `Année ${this.annee} — ${l.nom} : ${l.texte}`));
         // Des syndiqué·es mal informé·es s'éloignent
         if (this.infos < 50) this.adherents = Math.max(1, Math.round(this.adherents * 0.9));
+        // Le temps passe : des départs en retraite, des camarades qui changent d’entreprise
+        if (this.adherents > 3) {
+            const retraites = Math.max(1, Math.round(this.adherents * 0.04));
+            const partants = Math.max(1, Math.round(this.adherents * 0.05));
+            this.adherents = Math.max(1, this.adherents - retraites - partants);
+            this.departsEnAttente = { retraites, partants };
+            this.formes.impliquer = Math.min(this.formes.impliquer, this.adherents);
+            this.formes.participer = Math.min(this.formes.participer, this.formes.impliquer);
+        }
         this.annee++;
+        // Les élu·es du CSE le sont pour quatre ans : années 5, 9, 13… on revote
+        if ((this.annee - 1) % 4 === 0) {
+            Object.assign(this.faits, { elus: 0, ds: false });
+            this.formes.mandat = 0;
+        }
         Object.assign(this, {
             niveau: 2, jour: 1, tours: 0, collectes: 0, bonusNego: 0, fin: null, session: null, horloge: 0,
             interne: Math.min(Math.round(170 * EFFECTIF / 180), Math.max(this.adherents - 1, Math.round(this.interne * 0.3))),
@@ -451,7 +579,7 @@ export const VIE = {
         });
         Object.assign(this.faits, {
             cahier: null, debrayage: false, piquet: false, inter: false, manif: false,
-            blocage: false, reconductible: false, cssct: false, compte: false
+            blocage: false, reconductible: false, cssct: false, compte: false, suivi: false
         });
         this.evenementsVus.clear();
         this.effets = [];

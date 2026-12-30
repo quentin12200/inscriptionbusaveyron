@@ -96,6 +96,10 @@ export class Partie {
         this.acquisNego = [];
         this.annonceSyndicat = false;
         this.annonceMajorite = false;
+        this.cartesNommees = [];     // les collègues connus, dans l’ordre de leur adhésion
+        this.retraites = 0;          // section des retraité·es
+        this.orientes = 0;           // parti·es, suivi·es par l’union locale
+        this.departsEnAttente = null;
         this.prochaineReunion = 80;  // le chef réunit les salarié·es
         this.riposte = false;        // il a marqué des points : repartir tracter
 
@@ -490,6 +494,7 @@ export class Partie {
         const oui = (base > 0.9 && this.adherents < 2) || this.rng() < chances;
         if (oui && this.syndiquer(1)) {
             p.adherent = true;
+            this.cartesNommees.push(p.id);
             this.effets.push({ type: 'adhesion' });
             return this.info(`${p.nom} adhère à la CGT`,
                 `Ensemble, ils remplissent le bulletin et le RIB, puis Rémi remet la carte.\n\nRémi : « Bienvenue, et merci : c’est toi qui viens nous renforcer. »`,
@@ -533,6 +538,8 @@ export class Partie {
                 !this.majorite ? `Quand la moitié des salarié·es sera syndiquée (${this.adherents}/${Math.ceil(EFFECTIF / 2)})` : (!f.elus ? 'Après les élections du CSE' : null), null, !!(f.heuresElus && f.heuresCamarade)),
             a('rp', 'Représentants de proximité', 2, 'Pas obligatoires : ils naissent d’un accord. Quand on pèse, on l’impose à la table.',
                 !f.elus ? 'Après les élections du CSE' : (this.pese ? null : `Quand la CGT pèsera : la majorité des voix ou 100 syndiqué·es (${this.voix} % · ${this.adherents})`), null, !!f.rp),
+            a('suivi', 'Faire appliquer l’accord', 2, 'Vérifier que ce qui a été signé l’année passée se voit vraiment.',
+                null, null, this.annee < 2 || !!f.suivi || !this.acquisNego.length),
             a('cahier', 'Cahier revendicatif', 2, 'Choisir les revendications, puis les faire voter en AG.', !f.section ? 'Crée d’abord la section' : (f.cahier ? 'Déjà adopté' : null)),
             a('elections', 'Élections du CSE', 2, `Plus il y a de syndiqué·es pour faire campagne, plus la liste fait de voix. Aujourd’hui : ${this.adherents}.`, !f.cahier ? 'Adopte d’abord le cahier revendicatif' : (f.elus ? 'Élections passées' : null)),
             a('ag', 'Assemblée générale', 2, 'Faire le point, débattre, décider ensemble.', !f.section ? 'Crée d’abord la section' : null),
@@ -840,7 +847,7 @@ export class Partie {
         // Une collecte répétée dans la même période rapporte de moins en moins
         const usure = Math.pow(0.8, this.collectes);
         this.collectes++;
-        const somme = Math.round((180 + (this.interne / ECHELLE + this.externe) * 3 + this.opinion * 5 + (this.faits.ul ? 350 : 0) + (this.faits.ud ? 350 : 0)) * usure * this.renfortCollecte());
+        const somme = Math.round((180 + (this.interne / ECHELLE + this.externe) * 3 + this.opinion * 5 + (this.faits.ul ? 350 : 0) + (this.faits.ud ? 350 : 0) + this.retraites * 10) * usure * this.renfortCollecte());
         let detail = 'Elle servira d’abord à celles et ceux que la grève met en difficulté.';
         this.jour += 1;
         if (this.faits.reconductible) {
@@ -935,7 +942,7 @@ export class Partie {
         // Les autres syndicats d'un côté ; de l'autre la population, d'autant plus qu'elle a été informée
         const avant = this.externe;
         this.changer({
-            externe: this.adherents * 0.2 + (this.faits.inter ? 9 : 0),
+            externe: this.adherents * 0.2 + (this.faits.inter ? 9 : 0) + Math.min(12, this.retraites),
             habitants: 8 + this.opinion * 0.22 + this.rng() * 7 + (this.opinion >= 40 ? 10 * this.medias.length : 0),
             opinion: 1
         });
@@ -1276,10 +1283,11 @@ export class Partie {
     }
 
     evenementPret() {
-        return !this.fin && this.niveau >= 2 && (this.prochainEvenement <= 0 || this.prochaineReunion <= 0);
+        return !this.fin && this.niveau >= 2 && (!!this.departsEnAttente || this.prochainEvenement <= 0 || this.prochaineReunion <= 0);
     }
 
     evenement(forcer = null) {
+        if (!forcer && this.departsEnAttente) return this.ficheDeparts();
         if (!forcer && this.prochaineReunion <= 0) return this.reunionChef();
         this.prochainEvenement = 65 + this.rng() * 35;
         const f = this.faits;

@@ -403,7 +403,7 @@ export const DEMANDES = [
       suite: 'La réunion a lieu. Chacun·e repart en sachant où on en est.', infos: 90 },
     { id: 'formation', texte: '« J’aimerais comprendre mes droits. Il y a une formation ? »',
       oui: 'Déposer une demande pour « S’impliquer dans la CGT »', non: 'Conseiller de chercher sur internet',
-      suite: 'La demande est déposée. Un·e syndiqué·e de plus formé·e.', forme: true },
+      suite: 'La demande est déposée. Un·e syndiqué·e de plus formé·e.', formation: 'impliquer' },
     { id: 'collegue', texte: '« Quelqu’un de mon service est à bout. Tu peux passer ? »',
       oui: 'Y aller à deux, écouter, et alerter les élu·es si besoin', non: 'Dire que ce n’est pas le rôle du syndicat',
       suite: 'La personne n’est plus seule. Son service l’a vu.', gens: 2 },
@@ -415,5 +415,17 @@ export const DEMANDES = [
       suite: 'La voix tremble un peu, puis la salle applaudit.' },
     { id: 'tract', texte: '« Dans les tracts, on ne parle jamais de notre service. »',
       oui: 'Proposer d’en écrire un passage ensemble', non: 'Répondre que le bureau s’en occupe',
-      suite: 'Le prochain tract parle de son service. Il est lu.' }
+      suite: 'Le prochain tract parle de son service. Il est lu.' },
+    { id: 'f-decouvrir', texte: '« Quelqu’un de mon équipe n’est pas syndiqué mais voudrait comprendre la CGT. Il y a quelque chose ? »',
+      oui: 'Proposer « Découvrir la CGT » et y aller ensemble', non: 'Dire qu’on en parlera quand la carte sera prise',
+      suite: 'Deux heures autour d’une table, et beaucoup de questions.', formation: 'decouvrir' },
+    { id: 'f-participer', texte: '« J’ai suivi “S’impliquer”. J’aimerais prendre des responsabilités, c’est quoi la suite ? »',
+      oui: 'Inscrire à « Participer à la vie de la CGT »', non: 'Répondre que le bureau est au complet',
+      suite: 'La demande est déposée. La relève se prépare.', formation: 'participer' },
+    { id: 'f-mandat', texte: '« Je viens d’être élu·e au CSE et je ne sais pas par où commencer. Il y a une formation ? »',
+      oui: 'Demander la formation au mandat', non: 'Conseiller de regarder faire les autres',
+      suite: 'La demande est déposée. Au prochain CSE, les questions seront préparées.', formation: 'mandat' }
 ];
+
+// Prénoms des camarades qu’on ne croise pas dans les ateliers : la section grandit au-delà des visages connus
+export const PRENOMS = ['Aline', 'Farid', 'Julie', 'Marc', 'Sonia', 'Yannick', 'Chloé', 'Denis', 'Amel', 'Pierre', 'Léa', 'Hamid', 'Nathalie', 'Cédric', 'Rosa', 'Bastien', 'Gwen', 'Idriss', 'Manon', 'Serge'];

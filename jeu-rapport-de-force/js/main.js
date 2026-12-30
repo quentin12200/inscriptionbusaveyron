@@ -393,6 +393,10 @@ function demarrer() {
     $('b-pause').addEventListener('click', (e) => { e.currentTarget.blur(); basculerPause(true); });
     $('b-reprendre').addEventListener('click', () => basculerPause(false));
     $('b-recommencer').addEventListener('click', () => recommencer());
+    $('b-syndicat').addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.ficheSyndicat());
+    });
     $('b-actions').addEventListener('click', (e) => { e.currentTarget.blur(); menuActions(); });
     $('b-agir').addEventListener('click', (e) => { e.currentTarget.blur(); agir(); });
     function entrer() {

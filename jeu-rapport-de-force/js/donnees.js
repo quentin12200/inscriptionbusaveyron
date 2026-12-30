@@ -454,3 +454,39 @@ export const RELANCES = {
     concurrence: ['Et avec les autres syndicats, vous travaillez ou vous vous tirez dans les pattes ?', 'D’accord sur le fond, on y va ensemble, en intersyndicale. Pas d’accord, on le dit, avec nos raisons.', 'Les autres sont tous avec le patron.', 'On ne leur parle jamais.'],
     individuel: ['Moi, mon chef m’a déjà accordé des choses.', 'Tant mieux. Et le jour où il change, ou dit non ? Ce qui est écrit dans un accord reste, pour toi aussi.', 'Il t’a bien eu, alors.', 'Continue comme ça, alors.']
 };
+
+// Le plan de l'entreprise. « x, z » : où aller dans le monde ; « plan » : sa case sur la carte dessinée
+export const ZONES = [
+    { id: 'gardiennage', court: 'Gardiennage', nom: 'Gardiennage et accueil', effectif: 12, x: 8, z: 29, plan: [112, 6, 86, 40],
+      sujet: '« Douze heures seul à la guérite, la nuit et le week-end. Et tout le monde passe devant moi sans s’arrêter. »',
+      bon: 'Passer à la relève et regarder ensemble le travail isolé', faux: ['Laisser un tract sur le comptoir et repartir', 'Promettre une prime à la prochaine négociation'],
+      relance: ['« Je ne peux pas quitter mon poste pour vos réunions. »', 'La réunion vient à toi : quelques minutes à la relève, et un compte rendu à chaque fois', 'Ce n’est pas grave, on te racontera un jour'] },
+    { id: 'maintenance', court: 'Maintenance', nom: 'Maintenance et magasin', effectif: 60, x: -30, z: 50, plan: [6, 58, 100, 62],
+      sujet: '« On nous appelle à toute heure pour dépanner, et personne ne sait plus qui est d’astreinte. »',
+      bon: 'Rassembler les plannings et les comparer avec l’accord', faux: ['Dire que dépanner, c’est le métier', 'Leur demander d’abord de prendre leur carte'],
+      relance: ['« Si je parle, on me collera les pires interventions. »', 'On porte la demande à plusieurs, les élu·es la présentent : pas ton nom seul', 'C’est un risque à prendre'] },
+    { id: 'nettoyage', court: 'Nettoyage', nom: 'Nettoyage (sous-traitance)', effectif: 18, x: -14, z: 46, plan: [116, 58, 74, 62],
+      sujet: '« On arrive à 5 h, on repart à 8 h. Personne ne nous dit bonjour, et on n’est même pas Korvane. »',
+      bon: 'Venir à 5 h, écouter, et voir avec l’union locale comment agir ensemble', faux: ['Répondre qu’on ne s’occupe que des salarié·es de Korvane', 'Envoyer un mail à leur encadrement'],
+      relance: ['« Et mon employeur, ce n’est pas le vôtre. »', 'La sécurité sur ce site concerne tous ceux qui y travaillent : on la porte ensemble', 'Alors on ne pourra rien faire'] },
+    { id: 'bureaux', court: 'Bureaux', nom: 'Bureaux et méthodes', effectif: 110, x: 37, z: 56, plan: [200, 58, 94, 62],
+      sujet: '« La CGT, on croyait que c’était pour l’atelier. Nous, ce sont les soirées qui passent en mails. »',
+      bon: 'Parler de la charge, du temps de travail et du droit à la déconnexion', faux: ['Distribuer le même tract que pour la ligne', 'Leur reprocher de ne jamais débrayer'],
+      relance: ['« Je ne me vois pas manifester avec un gilet. »', 'Personne ne vous le demande : on commence par un questionnaire anonyme sur la charge', 'Il faudra bien, pourtant'] },
+    { id: 'nuit', court: 'Nuit', nom: 'Équipe de nuit', effectif: 60, x: -42, z: 94, plan: [6, 132, 72, 92],
+      sujet: '« La nuit, on ne voit jamais personne. Les réunions, les tracts, tout est pour le jour. »',
+      bon: 'Venir à leur prise de poste et fixer une réunion à leurs horaires', faux: ['Leur dire de passer au local en journée', 'Laisser une pile de tracts en salle de pause'],
+      relance: ['« Une fois, et après vous disparaissez ? »', 'On désigne ensemble un relais de nuit, et on revient à date fixe', 'On essaiera de repasser'] },
+    { id: 'montage', court: 'Montage', nom: 'Atelier de montage', effectif: 150, x: -28, z: 84, plan: [88, 132, 102, 92],
+      sujet: '« Les cadences ont encore monté sur la ligne. On n’a même plus le temps de souffler. »',
+      bon: 'Noter les cadences poste par poste, avec elles et eux, pour les porter au CSE', faux: ['Conseiller de ralentir sans rien dire', 'Promettre que ça changera après les élections'],
+      relance: ['« Le chef dira que tout est dans les normes. »', 'On arrivera avec les relevés, et le CSE pourra faire examiner les conditions de travail', 'Alors il faudra le croire'] },
+    { id: 'logistique', court: 'Entrepôt', nom: 'Entrepôt et quais', effectif: 90, x: 33, z: 84, plan: [200, 132, 94, 92],
+      sujet: '« On porte, on court, et on gèle quand le quai reste ouvert. »',
+      bon: 'Relever les charges et les températures avec l’équipe', faux: ['Dire que la logistique a toujours été comme ça', 'Leur demander d’attendre la négociation'],
+      relance: ['« Et les intérimaires, ils comptent ? »', 'Oui : mêmes risques, mêmes protections, et la carte leur est ouverte', 'On verra quand ils seront embauchés'] }
+];
+
+// Dans quel service travaille chaque personne
+export const zoneDe = (p) => p.id === 'fatou' ? 'nettoyage' : p.id === 'said' ? 'gardiennage'
+    : ({ atelier: 'montage', cour: 'maintenance', logistique: 'logistique', bureaux: 'bureaux' })[p.zone] || null;

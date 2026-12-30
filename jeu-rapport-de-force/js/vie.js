@@ -1,7 +1,7 @@
 // La vie syndicale : relais de terrain, syndicat, tournée sécurité, information,
 // liens avec les autres syndicats et nouveau cycle. Ces méthodes complètent la classe Partie.
 
-import { EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES, PRENOMS } from './donnees.js';
+import { ZONES, zoneDe, EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES, PRENOMS } from './donnees.js';
 
 export const SEUIL_SYNDICAT = 20;
 const ADHERENTS_RELAIS = 10;
@@ -479,6 +479,100 @@ export const VIE = {
             : nombre >= 20 ? `Face à ce silence à plusieurs, il bredouille, puis s’excuse auprès de ${p.nom}.`
                 : `Vous n’êtes pas nombreux, mais ${p.nom} n’est plus seul·e. « On en reparlera », dit-il en partant.`;
         return this.info(titre, texte, `${choix === 'ecrit' ? (fort ? 'Alerte consignée : l’employeur doit enquêter avec l’élu·e (article L2312-59). ' : 'Les faits sont écrits et signés par les témoins. ') : ''}${this.cartes(1 + this.adherents / 60).trim()}`);
+    },
+
+    // ---------- Le plan : qui a sa carte, et où ----------
+    nommesZone(id) { return this.personnes.filter((p) => p.adherent && zoneDe(p) === id).length; },
+    nombreZone(id) { return (this.zones[id] || 0) + this.nommesZone(id); },
+
+    // Les cartes sans visage se rangent dans un service : celui qu'on vise, sinon par bouche-à-oreille
+    repartir(vers = this.zoneVisee) {
+        const somme = () => ZONES.reduce((s, z) => s + (this.zones[z.id] || 0), 0);
+        const voulu = Math.max(0, this.adherents - ZONES.reduce((s, z) => s + this.nommesZone(z.id), 0));
+        while (somme() > voulu) {
+            const z = ZONES.reduce((a, b) => (this.zones[b.id] || 0) > (this.zones[a.id] || 0) ? b : a);
+            this.zones[z.id]--;
+        }
+        while (somme() < voulu) {
+            const libres = ZONES.filter((z) => this.nombreZone(z.id) < z.effectif);
+            const presentes = libres.filter((z) => this.nombreZone(z.id) > 0)
+                .sort((a, b) => this.nombreZone(a.id) / a.effectif - this.nombreZone(b.id) / b.effectif);
+            const z = libres.find((x) => x.id === vers) || presentes[0] || libres.find((x) => x.id === 'montage') || libres[0];
+            if (!z) break;
+            this.zones[z.id] = (this.zones[z.id] || 0) + 1;
+        }
+        if (this.faits.section && !this.faits.implantation && ZONES.every((z) => this.nombreZone(z.id) > 0)) {
+            this.faits.implantation = true;
+            this.changer({ confiance: 5, opinion: 3 });
+            this.annoncer('Des syndiqué·es dans tous les services : plus rien ne se passe sans que la CGT le sache.', 'victoire');
+        }
+    },
+
+    fichePlan() {
+        this.repartir();
+        const zones = ZONES.map((z) => ({ ...z, n: this.nombreZone(z.id), attente: Math.ceil(this.delais['zone_' + z.id] || 0) }))
+            .sort((a, b) => a.n / a.effectif - b.n / b.effectif);
+        const vides = zones.filter((z) => !z.n);
+        return {
+            genre: 'plan',
+            titre: 'Le plan de Korvane',
+            texte: vides.length ? `Aucune carte : ${vides.map((z) => z.nom).join(', ')}.` : 'Il y a des syndiqué·es dans tous les services.',
+            sousTexte: this.faits.section ? 'Touche un service pour le viser, puis va à la rencontre des collègues.' : 'On pourra viser un service avec la section syndicale.',
+            zones,
+            choix: zones.map((z) => ({
+                id: z.id,
+                label: `${z.nom} · ${z.n} syndiqué·es sur ${z.effectif}`,
+                bloque: !this.faits.section ? 'Avec la section syndicale' : (z.attente ? `Déjà rencontré : à nouveau dans ${z.attente} s` : null)
+            })).concat({ id: 'ok', label: 'Fermer le plan' }),
+            suite: ([id]) => {
+                const z = ZONES.find((x) => x.id === id);
+                if (z) {
+                    this.zoneVisee = id;
+                    this.annoncer(`Service visé : ${z.nom}. Suis la flèche.`, 'bien');
+                }
+                return null;
+            }
+        };
+    },
+
+    rencontre(id) {
+        const z = ZONES.find((x) => x.id === id);
+        return {
+            genre: 'dialogue',
+            titre: z.nom,
+            texte: z.sujet,
+            sousTexte: 'On commence par ce que vivent les gens.',
+            choix: this.melanger([{ id: 'bon', label: z.bon }, { id: 'faux1', label: z.faux[0] }, { id: 'faux2', label: z.faux[1] }]),
+            suite: ([c]) => {
+                if (c !== 'bon') return this.finRencontre(z, 0);
+                const [question, bien, mal] = z.relance;
+                return {
+                    genre: 'dialogue',
+                    titre: z.nom,
+                    texte: question,
+                    choix: this.melanger([{ id: 'bon', label: `« ${bien} »` }, { id: 'faux1', label: `« ${mal} »` }]),
+                    suite: ([d]) => this.finRencontre(z, d === 'bon' ? 2 : 1)
+                };
+            }
+        };
+    },
+
+    finRencontre(z, reussite) {
+        this.delais['zone_' + z.id] = 90;
+        this.zoneVisee = null;
+        if (!reussite) {
+            this.changer({ confiance: -2 });
+            return this.info('La porte reste fermée', 'On t’écoute poliment, puis chacun retourne à son travail. Il faudra revenir, et autrement.');
+        }
+        const avant = this.nombreZone(z.id);
+        // Plus le service est déjà syndiqué, moins il reste de monde à convaincre
+        const gain = reussite === 1 ? 1 : Math.max(2, Math.round(z.effectif * 0.08 * Math.max(0, 1 - 2 * avant / z.effectif)));
+        this.changer({ confiance: avant ? 2 : 4, interne: gain });
+        const n = this.syndiquer(gain);
+        this.repartir(z.id);
+        return this.info(reussite === 2 ? 'Le contact est pris' : 'Un premier pas',
+            n ? `${n} collègue(s) du service prennent leur carte.` : 'Personne ne prend sa carte aujourd’hui, mais on sait maintenant qui aller voir.',
+            avant ? '' : (n ? `Première présence de la CGT : ${z.nom}.` : ''));
     },
 
     a_tournee() {

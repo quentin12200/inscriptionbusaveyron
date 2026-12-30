@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { Partie, hasard } from './jeu.js';
-import { NIVEAUX, PROLOGUE, SLOGANS, MOTS } from './donnees.js';
+import { NIVEAUX, PROLOGUE, SLOGANS, MOTS, ZONES } from './donnees.js';
 import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART, POSTES } from './monde.js';
 import { Foule, Banderole } from './foule.js';
 import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
@@ -313,6 +313,7 @@ function demarrer() {
         $('pause').hidden = !etat.pause;
         son.suspendre(etat.pause);
         touches.clear();
+        lacherManche();
         if (etat.pause) $('b-reprendre').focus();
     }
     window.addEventListener('keydown', (e) => {
@@ -340,7 +341,7 @@ function demarrer() {
         // La barre d'espace ne doit pas « cliquer » le bouton resté sélectionné
         if (e.code === 'Space' && !ui.fiche && !ui.panneau && etat.lance) e.preventDefault();
     });
-    window.addEventListener('blur', () => touches.clear());
+    window.addEventListener('blur', () => { touches.clear(); lacherManche(); });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) basculerPause(true);
         son.suspendre(document.hidden || etat.pause);
@@ -372,15 +373,33 @@ function demarrer() {
         setTimeout(() => { atelier.sirene(); son.sirene(); }, 350);
     }
 
-    for (const b of document.querySelectorAll('#croix button')) {
-        const dir = b.dataset.dir;
-        const lacher = () => { touches.delete(dir); b.classList.remove('enfonce'); };
-        b.addEventListener('pointerdown', (e) => { e.preventDefault(); touches.add(dir); b.classList.add('enfonce'); b.setPointerCapture(e.pointerId); });
-        b.addEventListener('pointerup', lacher);
-        b.addEventListener('pointercancel', lacher);
-        b.addEventListener('lostpointercapture', lacher);
-        b.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Le manche : on pousse le pouce dans la direction voulue, plus ou moins fort
+    const manche = { x: 0, y: 0, id: null };
+    const base = $('manche'), pommeau = base.firstElementChild;
+    function incliner(e) {
+        const r = base.getBoundingClientRect(), rayon = r.width / 2;
+        let x = (e.clientX - r.left - rayon) / rayon, y = (e.clientY - r.top - rayon) / rayon;
+        const l = Math.hypot(x, y);
+        if (l > 1) { x /= l; y /= l; }
+        manche.x = x; manche.y = y;
+        pommeau.style.transform = `translate(${x * rayon * 0.55}px, ${y * rayon * 0.55}px)`;
     }
+    function lacherManche() {
+        manche.x = manche.y = 0; manche.id = null;
+        pommeau.style.transform = '';
+        base.classList.remove('tenu');
+    }
+    base.addEventListener('pointerdown', (e) => {
+        if (manche.id !== null) return;
+        e.preventDefault();
+        manche.id = e.pointerId;
+        base.setPointerCapture(e.pointerId);
+        base.classList.add('tenu');
+        incliner(e);
+    });
+    base.addEventListener('pointermove', (e) => { if (e.pointerId === manche.id) incliner(e); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) base.addEventListener(ev, (e) => { if (e.pointerId === manche.id) lacherManche(); });
+    base.addEventListener('contextmenu', (e) => e.preventDefault());
     let glisse = null;
     $('scene').addEventListener('pointerdown', (e) => { glisse = { id: e.pointerId, x: e.clientX }; $('scene').setPointerCapture(e.pointerId); });
     $('scene').addEventListener('pointermove', (e) => {
@@ -396,6 +415,10 @@ function demarrer() {
     $('b-syndicat').addEventListener('click', (e) => {
         e.currentTarget.blur();
         if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.ficheSyndicat());
+    });
+    $('b-plan').addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.fichePlan());
     });
     $('b-actions').addEventListener('click', (e) => { e.currentTarget.blur(); menuActions(); });
     $('b-agir').addEventListener('click', (e) => { e.currentTarget.blur(); agir(); });
@@ -529,7 +552,15 @@ function demarrer() {
         return meilleur;
     }
 
+    // Le service visé sur le plan
+    function lieuVise() {
+        const z = ZONES.find((x) => x.id === partie.zoneVisee);
+        return z ? { x: z.x, z: z.z, nom: z.nom, court: z.court, id: z.id } : null;
+    }
+
     function contexte() {
+        const vise = lieuVise();
+        if (vise && distance(vise) < 7) return { texte: `🤝 Aller à la rencontre : ${vise.court}`, faire: () => ui.ouvrir(partie.rencontre(vise.id)) };
         if (partie.incident && !partie.incident.bloc && distance(lieuIncident()) < 7) return { texte: '✊ Faire bloc', faire: () => ui.ouvrir(partie.a_bloc()) };
         const danger = partie.dangersRestants().find((d) => distance(d) < 3.6);
         if (danger) return { texte: `🦺 Inspecter : ${danger.nom}`, faire: () => ui.ouvrir(partie.inspecter(danger.id)) };
@@ -775,6 +806,7 @@ function demarrer() {
     function cibleGuidage() {
         if (etat.manif) { const c = etat.manif.etapes[etat.manif.index]; return { x: c.x, z: c.z, nom: etat.manif.index === 0 ? 'Départ de la manif' : 'Cortège' }; }
         if (partie.incident) return lieuIncident();
+        if (partie.zoneVisee) return lieuVise();
         if (etat.repere) return LIEUX[etat.repere];
         if (partie.fin) return null;
         const dangers = partie.dangersRestants();
@@ -877,6 +909,10 @@ function demarrer() {
         if (touches.has('tourneD')) etat.yaw -= dt * 1.8;
         let dx = (touches.has('droite') ? 1 : 0) - (touches.has('gauche') ? 1 : 0);
         let dz = (touches.has('bas') ? 1 : 0) - (touches.has('haut') ? 1 : 0);
+        // Au manche, la force du geste règle l’allure
+        let allure = 1;
+        const pousse = Math.hypot(manche.x, manche.y);
+        if (!dx && !dz && pousse > 0.15) { dx = manche.x; dz = manche.y; allure = Math.min(1, pousse / 0.85); }
         if (ui.bloque) dx = dz = 0;
         const bouge = dx || dz;
         // Le pas s'accélère quand on avance sans s'arrêter : le cortège prend de l'élan
@@ -886,8 +922,8 @@ function demarrer() {
         if (bouge) {
             const l = Math.hypot(dx, dz);
             const s = Math.sin(etat.yaw), c = Math.cos(etat.yaw);
-            vx = (dx * c + dz * s) / l * vmax;
-            vz = (-dx * s + dz * c) / l * vmax;
+            vx = (dx * c + dz * s) / l * vmax * allure;
+            vz = (-dx * s + dz * c) / l * vmax * allure;
         }
         j.vx += (vx - j.vx) * Math.min(1, dt * 10);
         j.vz += (vz - j.vz) * Math.min(1, dt * 10);

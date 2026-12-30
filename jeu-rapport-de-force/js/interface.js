@@ -11,7 +11,34 @@ function el(balise, classe, texte) {
     return e;
 }
 
-const GENRES = { histoire: 'L’histoire de Rémi', dialogue: 'Conversation', patron: 'La direction réagit', bien: 'Bonne nouvelle', niveau: 'Nouvelle étape', nego: 'La table', fin: 'Fin de partie', action: 'Ensemble' };
+const GENRES = { histoire: 'L’histoire de Rémi', dialogue: 'Conversation', patron: 'La direction réagit', bien: 'Bonne nouvelle', niveau: 'Nouvelle étape', plan: 'Le terrain', nego: 'La table', fin: 'Fin de partie', action: 'Ensemble' };
+
+// Le plan dessiné : rouge pointillé là où personne n’a sa carte, plus soutenu quand la section grandit
+function dessinerPlan(zones, choisir) {
+    const creer = (nom, attributs, texte) => {
+        const e = document.createElementNS('http://www.w3.org/2000/svg', nom);
+        for (const [k, v] of Object.entries(attributs)) e.setAttribute(k, v);
+        if (texte) e.textContent = texte;
+        return e;
+    };
+    const svg = creer('svg', { viewBox: '0 0 300 230', role: 'img', 'aria-label': 'Plan de l’entreprise, syndiqué·es par service' });
+    for (const z of zones) {
+        const [x, y, l, h] = z.plan;
+        const part = Math.min(1, z.n / z.effectif / 0.3);
+        const g = creer('g', { 'data-zone': z.id });
+        g.append(creer('rect', {
+            x, y, width: l, height: h, rx: 6,
+            fill: z.n ? `rgba(227, 18, 31, ${0.22 + 0.68 * part})` : 'rgba(255, 255, 255, 0.05)',
+            stroke: z.n ? '#ff8a90' : '#ffd23f',
+            ...(z.n ? {} : { 'stroke-dasharray': '5 4' })
+        }));
+        g.append(creer('text', { x: x + l / 2, y: y + h / 2 - 2 }, z.court));
+        g.append(creer('text', { x: x + l / 2, y: y + h / 2 + 12, class: 'compte' }, `${z.n} / ${z.effectif}`));
+        g.addEventListener('click', () => choisir(z.id));
+        svg.append(g);
+    }
+    return svg;
+}
 
 export class Interface {
     constructor() {
@@ -131,7 +158,7 @@ export class Interface {
         const f = this.fiche;
         const voile = $('fenetre');
         voile.hidden = false;
-        voile.classList.toggle('centre', ['histoire', 'niveau', 'nego', 'fin'].includes(f.genre) || !!f.multiple);
+        voile.classList.toggle('centre', ['histoire', 'niveau', 'nego', 'fin', 'plan'].includes(f.genre) || !!f.multiple);
         $('f-genre').textContent = GENRES[f.genre] || '';
         $('f-titre').textContent = f.titre;
         // Les trois temps de la conversation : écouter, renseigner, proposer
@@ -143,6 +170,14 @@ export class Interface {
         });
         $('f-texte').textContent = f.texte || '';
         $('f-sous').textContent = f.sousTexte || '';
+
+        const plan = $('f-plan');
+        plan.hidden = !f.zones;
+        plan.replaceChildren();
+        if (f.zones) plan.append(dessinerPlan(f.zones, (id) => {
+            const b = $('f-choix').querySelector(`button[data-id="${id}"]`);
+            if (b && !b.disabled) b.click();
+        }));
 
         const lignes = $('f-lignes');
         lignes.hidden = !f.lignes;

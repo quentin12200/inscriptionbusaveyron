@@ -104,6 +104,8 @@ export class Partie {
         this.orientes = 0;           // parti·es, suivi·es par l’union locale
         this.departsEnAttente = null;
         this.justifie = false;       // la direction a entendu nos raisons, pour cette année
+        this.zones = {};             // cartes sans visage, par service
+        this.zoneVisee = null;
         this.incident = null;        // un chef s’en prend à quelqu’un
         this.prochainIncident = 45;
         this.prochaineReunion = 80;  // le chef réunit les salarié·es
@@ -1340,6 +1342,7 @@ export class Partie {
         if (this.fin) return;
         this.horloge += dt;
         for (const k of Object.keys(this.delais)) this.delais[k] = Math.max(0, this.delais[k] - dt);
+        this.repartir();
         for (const p of this.personnes) if (p.attente > 0) p.attente -= dt;
         if (this.session && (this.session.reste -= dt) <= 0) this.retourDeFormation();
         this.prochainEvenement -= dt;

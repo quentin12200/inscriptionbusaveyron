@@ -205,8 +205,37 @@ try {
     await fermerTout(invite);
     console.log('✔ l’invité propose une assemblée : l’hôte accepte ou non, et l’invité l’anime');
 
+    // Le bureau du syndicat : les deux doivent être d'accord sur chaque nom
+    await hote.evaluate(() => Object.assign(window.__jeu.partie, { interne: 120, adherents: 60, syndicatPropose: true }));
+    const nommer = async (page, label) => {
+        await attendre(page, (l) => !!window.__jeu.ui.fiche?.choix.some((c) => c.label === l), label);
+        await page.evaluate((l) => { const u = window.__jeu.ui; u.choisir([u.fiche.choix.find((c) => c.label === l).id]); }, label);
+    };
+    await menu(hote, 'syndicat');
+    await choisirDans(invite, 'oui');
+    await choisirDans(hote, 'consulter');
+    await choisirDans(hote, 'ag');
+    await choisirDans(hote, 'candidats');
+    await nommer(hote, 'Alice');
+    await fiche(invite, 'Rémi propose un nom');
+    await choisirDans(invite, 'non');
+    await attendre(hote, () => window.__jeu.ui.fiche?.sousTexte.includes('Pas d’accord'));
+    if (await hote.evaluate(() => !!window.__jeu.partie.bureau)) throw new Error('un bureau existe sans accord');
+    await nommer(hote, 'Alice');
+    await fiche(invite, 'Rémi propose un nom');
+    await choisirDans(invite, 'oui');
+    await nommer(hote, 'Rémi');
+    await attendre(invite, () => window.__jeu.ui.fiche?.texte.startsWith('Rémi prend'));
+    await photo(invite, '10-invite-bureau');
+    await choisirDans(invite, 'oui');
+    await attendre(hote, () => window.__jeu.partie.bureau?.sg === 'Alice' && window.__jeu.partie.bureau.tresorier === 'Rémi');
+    await invite.waitForTimeout(2000);
+    await fermerTout(hote);
+    await fermerTout(invite);
+    console.log('✔ le bureau du syndicat se choisit à deux');
+
     // Qui prend la tête d'une section : les deux doivent être d'accord
-    await hote.evaluate(() => { const p = window.__jeu.partie; Object.assign(p.faits, { syndicat: true }); Object.assign(p, { interne: 120, adherents: 60 }); Object.assign(p.zones, { montage: 20, maintenance: 20 }); });
+    await hote.evaluate(() => { const p = window.__jeu.partie; Object.assign(p, { interne: 120, adherents: 60, prochaineSection: 1e9, prochaineAssemblee: 1e9 }); Object.assign(p.zones, { montage: 20, maintenance: 20 }); });
     await hote.tap('#b-plan');
     await choisirDans(hote, 's-montage');
     await choisirDans(invite, 'oui');

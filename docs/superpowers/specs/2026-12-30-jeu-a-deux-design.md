@@ -9,6 +9,7 @@ Le jeu sert à la formation à la syndicalisation. À deux, on voit que le syndi
 - Il ou elle parle aux collègues, répond aux demandes des syndiqué·es, fait campagne dans les services.
 - Démocratie : une assemblée (et la signature d'un accord) ne se tient que si les deux sont d'accord. Chacun peut la proposer ; qui la propose l'anime.
 - Qui prend la tête d'une section : un nom proposé, l'autre accepte ou non. Seules les personnes du service sont proposées.
+- Le bureau du syndicat (secrétaire général·e, politique financière) se choisit de la même façon, un poste après l'autre.
 - Les autres actions (tracts, collecte, manifestation, campagne) se lancent chez l'hôte.
 - Version de test seulement, jusqu'à validation.
 

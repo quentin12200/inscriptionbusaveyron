@@ -281,6 +281,35 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     verifier(!('aDeux' in p.exporter()), 'jouer à deux ne s’enregistre pas avec la partie');
 }
 {
+    // Le bureau du syndicat : un poste après l’autre, avec l’accord des deux
+    const { p } = deux();
+    Object.assign(p, { niveau: 3, interne: 60 });
+    p.faits.section = true;
+    p.aDeux = true;
+    let fin, reponse;
+    const demandes = [];
+    const accord = (question, oui, non) => { demandes.push(question); reponse = { oui, non }; return { titre: 'attente', choix: [] }; };
+    let f = suivreAssemblee(p.a_syndicat(), (x) => { fin = x; }, accord);
+    f = f.suite(['consulter']).suite(['ag']).suite(['candidats']);
+    verifier(f.titre.includes('secrétaire général') && f.choix.some((c) => c.label === 'Alice') && !p.faits.syndicat, 'à deux, on propose qui devient secrétaire général·e');
+    f.suite([f.choix.find((c) => c.label === 'Alice').id]);
+    f = reponse.non();
+    verifier(f.sousTexte.includes('Pas d’accord') && !p.bureau, 'sans accord, pas de bureau');
+    f.suite([f.choix.find((c) => c.label === 'Alice').id]);
+    f = reponse.oui();
+    verifier(f.titre.includes('politique financière') && !f.choix.some((c) => c.label === 'Alice') && !p.faits.syndicat, 'la politique financière revient à une autre personne');
+    f.suite([f.choix.find((c) => c.label === 'Rémi').id]);
+    reponse.oui();
+    verifier(p.faits.syndicat && p.bureau.sg === 'Alice' && p.bureau.tresorier === 'Rémi' && !!fin && demandes.length === 3, 'le syndicat naît avec le bureau choisi à deux');
+}
+{
+    const p = new Partie(5);
+    p.faits.section = true;
+    p.interne = 60;
+    p.a_syndicat().suite(['consulter']).suite(['ag']).suite(['candidats']);
+    verifier(p.faits.syndicat && !!p.bureau.sg && p.bureau.sg !== p.bureau.tresorier, 'seul, le bureau se désigne comme avant');
+}
+{
     const p = new Partie(5);
     Object.assign(p.faits, { section: true, syndicat: true });
     const f = p.a_section_service('montage').suite(['ag']);

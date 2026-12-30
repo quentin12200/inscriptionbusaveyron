@@ -243,20 +243,45 @@ export const VIE = {
             ],
             suite: ([c]) => {
                 if (c === 'designer') { this.changer({ confiance: -5 }); this.faute(10); }
-                const volontaires = this.melanger(['Rémi', ...this.camarades(5)]);
-                this.bureau = { sg: volontaires[0], tresorier: volontaires[1] };
-                this.faits.syndicat = true;
-                this.competences.add('syndicat');
-                this.prochaineAssemblee = 25;
-                this.prochaineSection = 50;
-                this.jour += 2;
-                this.changer({ confiance: 6, opinion: 2 });
-                this.effets.push({ type: 'adhesion' });
-                return this.info('Le syndicat CGT Korvane est né',
-                    `Secrétaire général·e : ${this.bureau.sg}. Politique financière : ${this.bureau.tresorier}.\n\nLe procès-verbal, les statuts et la liste du bureau sont déposés à la mairie de Valmerande. L’union départementale et la fédération valident l’affiliation.`,
-                    `${c === 'designer' ? 'Des voix regrettent de n’avoir pas pu choisir. ' : ''}Code du travail, articles L2131-3 et R2131-1. La suite appartient aux syndiqué·es : assemblées, puis sections par service.`);
+                const designes = c === 'designer';
+                if (this.aDeux) return this.bureauADeux(designes);
+                const [sg, tresorier] = this.melanger(['Rémi', ...this.camarades(5)]);
+                return this.fonderSyndicat(sg, tresorier, designes);
             }
         };
+    },
+
+    // À deux : les noms se proposent, un poste après l’autre, et il faut être d’accord
+    bureauADeux(designes) {
+        const noms = [...new Set(['Rémi', ...this.camarades(5)])];
+        const poste = (intitule, devient, parmi, ensuite) => {
+            const nom = (c) => parmi[Number(c.slice(1))];
+            return {
+                genre: 'action',
+                titre: `Le bureau : ${intitule} ?`,
+                texte: 'Proposez un nom : il faut être d’accord.',
+                choix: parmi.map((n, i) => ({ id: `n${i}`, label: n })).concat({ id: 'non', label: 'Laisser pour l’instant' }),
+                aValider: ([c]) => (c === 'non' ? null : `${nom(c)} ${devient}`),
+                suite: ([c]) => (c === 'non' ? null : ensuite(nom(c)))
+            };
+        };
+        return poste('secrétaire général·e', 'devient secrétaire général·e', noms, (sg) =>
+            poste('politique financière', 'prend la politique financière', noms.filter((n) => n !== sg), (tresorier) =>
+                this.fonderSyndicat(sg, tresorier, designes)));
+    },
+
+    fonderSyndicat(sg, tresorier, designes) {
+        this.bureau = { sg, tresorier };
+        this.faits.syndicat = true;
+        this.competences.add('syndicat');
+        this.prochaineAssemblee = 25;
+        this.prochaineSection = 50;
+        this.jour += 2;
+        this.changer({ confiance: 6, opinion: 2 });
+        this.effets.push({ type: 'adhesion' });
+        return this.info('Le syndicat CGT Korvane est né',
+            `Secrétaire général·e : ${sg}. Politique financière : ${tresorier}.\n\nLe procès-verbal, les statuts et la liste du bureau sont déposés à la mairie de Valmerande. L’union départementale et la fédération valident l’affiliation.`,
+            `${designes ? 'Des voix regrettent de n’avoir pas pu choisir. ' : ''}Code du travail, articles L2131-3 et R2131-1. La suite appartient aux syndiqué·es : assemblées, puis sections par service.`);
     },
 
     // ---------- Les sections par service ----------

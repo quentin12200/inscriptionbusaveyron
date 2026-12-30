@@ -359,3 +359,5 @@ body.tactile .aide kbd { display: inline-block; }
 #f-plan rect { stroke-width: 1.5; }
 #f-plan text { fill: #fff; font: 600 11px system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
 #f-plan text.compte { font-size: 10px; font-weight: 400; }
+
+.bulle.nom.chef { background: #7a0d14; border-color: #ff6b6b; color: #fff; }

@@ -682,7 +682,7 @@ export const VIE = {
 
     fichePlan() {
         this.repartir();
-        const zones = ZONES.map((z) => ({ ...z, n: this.nombreZone(z.id), section: !!this.sections[z.id], attente: Math.ceil(this.delais['zone_' + z.id] || 0) }))
+        const zones = ZONES.map((z) => ({ ...z, n: this.nombreZone(z.id), section: !!this.sections[z.id], garde: this.gardes[z.id] || 0, attente: Math.ceil(this.delais['zone_' + z.id] || 0) }))
             .sort((a, b) => a.n / a.effectif - b.n / b.effectif);
         const vides = zones.filter((z) => !z.n);
         return {
@@ -694,6 +694,7 @@ export const VIE = {
             choix: zones.filter((z) => this.sectionPossible(z)).map((z) => ({ id: `s-${z.id}`, label: `★ Créer la section ${z.court}` })).concat(zones.map((z) => ({
                 id: z.id,
                 label: `${z.nom} · ${z.n} syndiqué·es sur ${z.effectif}`,
+                detail: z.garde ? `Un chef barre la route : venir à ${z.garde} syndiqué·es.` : null,
                 bloque: !this.faits.section ? 'Avec la section syndicale' : (z.attente ? `Déjà rencontré : à nouveau dans ${z.attente} s` : null)
             }))).concat({ id: 'ok', label: 'Fermer le plan' }),
             suite: ([id]) => {
@@ -710,6 +711,54 @@ export const VIE = {
 
     rencontre(id) {
         const z = ZONES.find((x) => x.id === id);
+        if (this.gardes[id]) return this.revenirNombreux(z);
+        if (!this.gardesVus[id] && !this.nombreZone(id) && this.adherents < 30) {
+            this.gardesVus[id] = true;
+            if (this.rng() < 0.6) return this.chefInterpose(z);
+        }
+        return this.sujetZone(z);
+    },
+
+    chefInterpose(z) {
+        const besoin = Math.max(8, this.adherents + 4);
+        const barrer = (seul) => {
+            this.gardes[z.id] = besoin;
+            this.zoneVisee = null;
+            if (seul) this.changer({ confiance: -4, pression: 3 });
+            return this.info(seul ? 'Seul, tu ne pèses pas' : 'Partie remise',
+                seul ? 'Le chef te raccompagne jusqu’à la porte sous les regards.' : 'Tu fais un signe aux collègues : on reviendra.',
+                `Reviens quand vous serez au moins ${besoin} syndiqué·es.`);
+        };
+        return {
+            genre: 'patron',
+            titre: `${z.nom} : un chef s’interpose`,
+            texte: '« Ce n’est pas l’heure de la réunion. Chacun à son poste, et toi aussi. » Les collègues baissent les yeux.',
+            choix: [
+                { id: 'revenir', label: 'Se retirer, et revenir à plusieurs' },
+                { id: 'insister', label: 'Insister, tout seul' }
+            ],
+            suite: ([c]) => barrer(c === 'insister')
+        };
+    },
+
+    revenirNombreux(z) {
+        const besoin = this.gardes[z.id];
+        if (this.adherents < besoin) {
+            this.zoneVisee = null;
+            return this.info('Il est toujours là', `Le chef garde l’entrée. Vous êtes ${this.adherents} : il faut être au moins ${besoin}.`, 'Syndiquer ailleurs, puis revenir ensemble.');
+        }
+        delete this.gardes[z.id];
+        this.changer({ confiance: 4, pression: -2 });
+        return {
+            genre: 'action',
+            titre: 'Cette fois, vous êtes plusieurs',
+            texte: `Des camarades t’accompagnent. Le chef ouvre la bouche, compte les visages, et retourne à son bureau.`,
+            choix: [{ id: 'ok', label: 'Aller voir les collègues' }],
+            suite: () => this.sujetZone(z)
+        };
+    },
+
+    sujetZone(z) {
         return {
             genre: 'dialogue',
             titre: z.nom,
@@ -746,6 +795,31 @@ export const VIE = {
         return this.info(reussite === 2 ? 'Le contact est pris' : 'Un premier pas',
             n ? `${n} collègue(s) du service prennent leur carte.` : 'Personne ne prend sa carte aujourd’hui, mais on sait maintenant qui aller voir.',
             avant ? '' : (n ? `Première présence de la CGT : ${z.nom}.` : ''));
+    },
+
+    // ---------- Le chef à portée de voix ----------
+    chefTropPres(p) {
+        return {
+            genre: 'patron',
+            titre: 'Le chef est à deux pas',
+            texte: `${p.nom} jette un œil par-dessus ton épaule : « Pas ici… Il entend tout. »`,
+            sousTexte: 'Peu de cartes et pas encore d’élu·es : on protège d’abord les collègues.',
+            choix: [
+                { id: 'ecart', label: '« On se retrouve à la pause, à l’écart. »' },
+                { id: 'attendre', label: 'Attendre qu’il s’éloigne' },
+                { id: 'parler', label: 'Parler quand même, tout de suite' }
+            ],
+            suite: ([c]) => {
+                if (c === 'ecart') {
+                    this.rendezVous = p.id;
+                    return this.info('Rendez-vous pris', `${p.nom} t’attendra près de la pause. Suis la flèche, et laisse le chef derrière toi.`);
+                }
+                if (c !== 'parler') return null;
+                p.attente = 45;
+                this.changer({ confiance: -4, pression: 2 });
+                return this.info(`${p.nom} se ferme`, 'Le chef s’est approché. « Vous n’avez pas de travail, tous les deux ? » Personne n’ose plus rien dire.', 'La prochaine fois, parle à l’écart. La loi protège, mais la peur est bien là.');
+            }
+        };
     },
 
     a_tournee() {

@@ -106,6 +106,9 @@ export class Partie {
         this.justifie = false;       // la direction a entendu nos raisons, pour cette année
         this.zones = {};             // cartes sans visage, par service
         this.zoneVisee = null;
+        this.gardes = {};            // services où un chef barre la route : il faut revenir à plusieurs
+        this.gardesVus = {};
+        this.rendezVous = null;      // un·e collègue attend à l’écart
         this.sections = {};          // services qui ont leur section, et qui l’anime
         this.sectionsProposees = {};
         this.decisions = [];         // ce que les assemblées ont adopté
@@ -189,6 +192,9 @@ export class Partie {
         }
         return liste;
     }
+
+    // Peu de cartes et pas d’élu·es : on ne parle pas syndicat sous les yeux du chef
+    get sousSurveillance() { return !this.faits.elus && this.adherents < SEUIL_SYNDICAT; }
 
     get mobilises() { return this.interne + this.externe; }
     get interpro() { return this.externe - this.habitants; }

@@ -552,6 +552,38 @@ function demarrer() {
         return meilleur;
     }
 
+    // Les chefs font leur ronde ; leur cercle rouge montre jusqu’où ils entendent
+    const PORTEE = 7.5;
+    const rondes = [
+        { nom: '👔 Chef d’atelier', ag: foule.ajouterRonde([[-38, 78], [-24, 78], [-24, 90], [-38, 90]]) },
+        { nom: '👔 Chef de service', ag: foule.ajouterRonde([[-30, 52], [-10, 52], [-10, 38], [-26, 38]]) }
+    ].filter((r) => r.ag);
+    const cercle = new THREE.RingGeometry(PORTEE - 0.35, PORTEE, 48).rotateX(-Math.PI / 2);
+    for (const r of rondes) {
+        r.cercle = new THREE.Mesh(cercle, new THREE.MeshBasicMaterial({ color: '#ff3b30', transparent: true, opacity: 0.5, depthWrite: false }));
+        r.cercle.renderOrder = 2;
+        scene.add(r.cercle);
+    }
+    const chefPres = (ag) => partie.sousSurveillance && rondes.some((r) => Math.hypot(r.ag.x - ag.x, r.ag.z - ag.z) < PORTEE);
+    // Les coins tranquilles, près des pauses
+    const ECARTS = { atelier: [-13, 94], cour: [-27, 61], logistique: [46, 72], bureaux: [51, 44] };
+    function aborder(p) {
+        const ag = foule.nommes.get(p.id);
+        if (chefPres(ag)) { ui.ouvrir(partie.chefTropPres(p)); return; }
+        ui.ouvrir(partie.dialogue(p.id), () => { if (partie.rendezVous === p.id) partie.rendezVous = null; });
+    }
+    function majChefs() {
+        const veille = partie.sousSurveillance;
+        for (const r of rondes) {
+            r.cercle.visible = veille && etat.lance;
+            r.cercle.position.set(r.ag.x, 0.06, r.ag.z);
+        }
+        for (const p of partie.personnes) {
+            const ag = foule.nommes.get(p.id);
+            if (ag.type === 'nomme') ag.aller = partie.rendezVous === p.id ? ECARTS[p.zone] || null : null;
+        }
+    }
+
     // Le service visé sur le plan
     function lieuVise() {
         const z = ZONES.find((x) => x.id === partie.zoneVisee);
@@ -565,7 +597,7 @@ function demarrer() {
         const danger = partie.dangersRestants().find((d) => distance(d) < 3.6);
         if (danger) return { texte: `🦺 Inspecter : ${danger.nom}`, faire: () => ui.ouvrir(partie.inspecter(danger.id)) };
         const p = voisin();
-        if (p) return { texte: `💬 Parler à ${p.nom}`, faire: () => ui.ouvrir(partie.dialogue(p.id)) };
+        if (p) return { texte: `💬 Parler à ${p.nom}`, faire: () => aborder(p) };
         for (const id of ['ul', 'ud', 'direction']) {
             const lieu = LIEUX[id];
             if (distance(lieu) > 7) continue;
@@ -806,6 +838,10 @@ function demarrer() {
     function cibleGuidage() {
         if (etat.manif) { const c = etat.manif.etapes[etat.manif.index]; return { x: c.x, z: c.z, nom: etat.manif.index === 0 ? 'Départ de la manif' : 'Cortège' }; }
         if (partie.incident) return lieuIncident();
+        if (partie.rendezVous) {
+            const p = partie.personne(partie.rendezVous), ag = foule.nommes.get(p.id);
+            return { x: ag.x, z: ag.z, nom: `Rendez-vous avec ${p.nom}` };
+        }
         if (partie.zoneVisee) return lieuVise();
         if (etat.repere) return LIEUX[etat.repere];
         if (partie.fin) return null;
@@ -879,6 +915,12 @@ function demarrer() {
             if (!m) { m = bulle(classe); marques.set(p.id, m); }
             if (m.dataset.t !== texte) { m.dataset.t = texte; m.className = `bulle ${classe}`; m.textContent = texte; }
             placer(m, ag.x, 2.35, ag.z);
+        }
+        // Les chefs se repèrent de loin
+        for (const r of rondes) {
+            if (distance(r.ag) > 40) { r.marque?.remove(); r.marque = null; continue; }
+            if (!r.marque) { r.marque = bulle('nom chef'); r.marque.textContent = r.nom; }
+            placer(r.marque, r.ag.x, 2.6, r.ag.z);
         }
         prochaineBulle -= dt;
         if (prochaineBulle <= 0 && foule.suiveurs.length >= 4) {
@@ -1105,6 +1147,7 @@ function demarrer() {
         if (etat.manif) foule.rejoindre();
         else foule.devant(partie.externe);
         if (etat.lance) majIncident(dt);
+        majChefs();
         const ecart = dansLeCortege() - foule.suiveurs.length;
         if (ecart !== 0) foule.accorder(foule.suiveurs.length + Math.sign(ecart) * Math.min(Math.abs(ecart), Math.max(1, Math.ceil(Math.abs(ecart) * dt * 1.5))));
         foule.avancer(dt, etat.vitesse);

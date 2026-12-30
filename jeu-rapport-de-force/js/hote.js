@@ -17,7 +17,7 @@ const memoire = {
     ecrire(v) { try { if (v) sessionStorage.setItem(CLE, v); else sessionStorage.removeItem(CLE); } catch { /* indisponible */ } }
 };
 
-export function creerHote({ ui, foule, etat, partie, pret, chefPres, rondes }) {
+export function creerHote({ ui, foule, etat, partie, pret, chefPres, rondes, entendre }) {
     let code = null, serveur = null, liaison = null, camarade = null, avatar = null;
     let cle = null, accueilli = null, finEnvoyee = false, tic = 0, rang = 0;
     let demande = null;     // j’attends sa réponse
@@ -273,6 +273,7 @@ export function creerHote({ ui, foule, etat, partie, pret, chefPres, rondes }) {
             return;
         }
         if (l !== liaison || !accueilli) return;
+        if (m.t === 'parole') { entendre(m.texte); return; }
         if (m.t === 'pos') {
             const [x, z, yaw] = [m.x, m.z, m.yaw].map(Number);
             if (avatar && [x, z, yaw].every(Number.isFinite) && Math.abs(x) < 200 && Math.abs(z) < 300) avatar.but = { x, z, yaw };
@@ -339,6 +340,7 @@ export function creerHote({ ui, foule, etat, partie, pret, chefPres, rondes }) {
         // Quelqu'un joue avec moi en ce moment : les assemblées se décident à deux
         get actif() { return !!(liaison && accueilli); },
         relayer(m) { if (accueilli) liaison?.envoyer(m); },
+        parler(texte) { if (accueilli) liaison?.envoyer({ t: 'parole', texte }); },
         get rendezVous() { return liaison ? camarade?.rendezVous : null; },
         get etiquette() { return liaison && accueilli && avatar ? { ag: avatar, nom: camarade.nom } : null; }
     };

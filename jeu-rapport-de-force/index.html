@@ -41,8 +41,9 @@
             </div>
         </div>
         <div class="barre" id="barre-korvane">
-            <div class="jauge" title="Salarié·es mobilisé·es">
-                <span class="etiq">Mobilisés</span><strong id="j-mob">0</strong>
+            <div class="jauge" title="Sympathisant·es : elles et ils suivent le mouvement, sans carte, et ne votent pas avec les syndiqué·es">
+                <span class="etiq"><span class="long">Sympathisants</span><span class="court">Sympathi.</span></span><strong id="j-mob">0</strong>
+                <small id="j-dehors"></small>
             </div>
             <div class="jauge adherents" title="Syndiqué·es : plus il y en a, plus le rapport de force monte">
                 <span class="etiq">Syndiqués<span class="long"> / 500</span></span><em id="j-formes"></em><strong id="j-adh">1</strong>
@@ -84,7 +85,17 @@
         <div id="messages" role="status" aria-live="polite"></div>
         <div id="fleche" hidden><span class="pointe">➤</span><span class="texte"></span></div>
 
+        <div id="parole" role="group" aria-labelledby="p-titre" hidden>
+            <p><strong id="p-titre"></strong><button type="button" id="p-fermer" aria-label="Fermer">✕</button></p>
+            <div id="p-rapides"></div>
+            <form id="p-form">
+                <input type="text" id="p-texte" maxlength="120" autocomplete="off" enterkeyhint="send" aria-label="Ton message" placeholder="Écris ton message">
+                <button type="submit" class="principal">Envoyer</button>
+            </form>
+        </div>
+
         <div class="commandes">
+            <button type="button" id="b-parler" hidden></button>
             <button type="button" id="b-agir" hidden></button>
             <button type="button" id="b-actions">✊ Actions <em id="n-demandes" hidden></em> <kbd>R</kbd></button>
         </div>

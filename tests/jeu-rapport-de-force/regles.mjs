@@ -114,7 +114,7 @@ const laisser = (p, secondes) => { for (let t = 0; t < secondes; t++) p.avancer(
 const c = partieAvecSection(3);
 const avantCampagne = c.adherents;
 const ag = c.action('syndiquer');
-verifier(ag.titre.startsWith('Assemblée générale') && c.adherents === avantCampagne, 'la campagne de syndicalisation se décide en assemblée');
+verifier(ag.titre.startsWith('Assemblée des syndiqué·es') && c.adherents === avantCampagne, 'la campagne de syndicalisation se décide en assemblée');
 ag.suite(['tous']);
 verifier(!!c.campagne && c.adherents === avantCampagne, 'elle ne rapporte rien d’un coup');
 verifier(!!c.listeActions().find((a) => a.id === 'syndiquer').bloque, 'pas deux campagnes à la fois');
@@ -338,6 +338,26 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     const ancienne = p.exporter();
     delete ancienne.courriers;
     verifier(Partie.restaurer(ancienne).courriers.every((c) => c.lu), 'une ancienne sauvegarde ne fait pas pleuvoir les messages');
+}
+
+// ---------- Qui vote ----------
+{
+    const p = new Partie(3);
+    Object.assign(p, { interne: 90, adherents: 24, externe: 40, confiance: 60 });
+    const voix = (v) => v.pour + v.contre + v.abstention;
+    p.faits.section = true;
+    const campagne = p.a_syndiquer().suite(['tous']).vote;
+    verifier(voix(campagne) === 24 && campagne.qui.includes('24 syndiqué·es'), 'la campagne de syndicalisation : autant de voix que de syndiqué·es');
+    const statuts = p.a_syndicat().suite(['consulter']);
+    verifier(voix(statuts.suite(['ag']).vote) === 24, 'les statuts du syndicat : les syndiqué·es seuls votent');
+    Object.assign(p.zones, { montage: 9 });
+    p.faits.syndicat = true;
+    p.adherents = 40;
+    const section = p.a_section_service('montage').suite(['ag']).vote;
+    verifier(voix(section) === p.nombreZone('montage'), 'une section : les syndiqué·es du service');
+    const lutte = p.voter(0.7);
+    verifier(voix(lutte) === 90 && lutte.qui.includes('salarié·es'), 'une lutte : les salarié·es mobilisé·es de l’entreprise, jamais l’extérieur');
+    verifier(p.sympathisants === 50 && p.composition.includes('50 sympathisant·es') && p.composition.includes('En dehors'), 'les sympathisant·es se comptent à part, dedans et dehors');
 }
 
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');

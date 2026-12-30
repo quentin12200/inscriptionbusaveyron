@@ -143,6 +143,29 @@ try {
     await photo(hote, '4-hote-voit');
     await photo(invite, '5-invite-voit');
 
+    // Côte à côte, on se parle : une phrase toute faite, puis un message écrit
+    const bulleDit = (page, texte) => attendre(page, (t) => [...document.querySelectorAll('.bulle.parole')].some((b) => b.textContent === t), texte);
+    await attendre(invite, () => !document.querySelector('#b-parler').hidden);
+    await invite.tap('#b-parler');
+    await invite.tap('#p-rapides button >> text=Salut camarade !');
+    await bulleDit(hote, 'Salut camarade !');
+    await bulleDit(invite, 'Salut camarade !');
+    await attendre(hote, () => document.querySelector('#messages').textContent.includes('Alice : Salut camarade !'));
+    await hote.tap('#b-parler');
+    const avantSaisie = await hote.evaluate(() => ({ ...window.__jeu.foule.joueur }));
+    await hote.locator('#p-texte').pressSequentially('zzz qqq <b>ok</b>');
+    await photo(hote, '11-hote-ecrit');
+    await hote.press('#p-texte', 'Enter');
+    await bulleDit(invite, 'zzz qqq <b>ok</b>'); // du texte, jamais de balisage
+    await photo(invite, '12-invite-lit');
+    const apresSaisie = await hote.evaluate(() => ({ ...window.__jeu.foule.joueur }));
+    if (Math.hypot(apresSaisie.x - avantSaisie.x, apresSaisie.z - avantSaisie.z) > 0.3) throw new Error('écrire a fait marcher Rémi');
+    const loin = await hote.evaluate(() => { const j = window.__jeu.foule.joueur, ici = { x: j.x, z: j.z }; Object.assign(j, { x: j.x + 14, vx: 0, vz: 0 }); return ici; });
+    await attendre(hote, () => document.querySelector('#b-parler').hidden);
+    await attendre(invite, () => document.querySelector('#b-parler').hidden);
+    await hote.evaluate((p) => Object.assign(window.__jeu.foule.joueur, p), loin);
+    console.log('✔ côte à côte, les deux joueurs se parlent ; à distance, le bouton disparaît');
+
     await hote.evaluate(() => window.__jeu.partie.demandesSyndiques.push({ id: 'planning', qui: 'Marie', age: 0 }));
     await attendre(invite, () => window.__jeu.partie.demandesSyndiques.length > 0);
     await invite.tap('#b-actions');

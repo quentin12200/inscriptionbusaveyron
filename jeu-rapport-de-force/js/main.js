@@ -16,6 +16,7 @@ import { reglages, memoriser, tactile, modeste } from './reglages.js';
 import { creerManche } from './manche.js';
 import { creerHote } from './hote.js';
 import { creerInvite } from './invite.js';
+import { creerParole } from './parole.js';
 import { seDecideADeux, assembleeAttendue, reporterAssemblee } from './duo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -322,6 +323,7 @@ function demarrer() {
         if (ui.panneau) { if (e.code === 'Escape') ui.fermerPanneau(); return; }
         if (ui.fiche) { if (ui.touche(e)) e.preventDefault(); return; }
         if (!etat.lance) return;
+        if (e.code === 'KeyT') { e.preventDefault(); parole?.ouvrir(); return; }
         // « M » sur un clavier français comme sur un clavier anglais
         if (e.key === 'm' || e.key === 'M') { basculerSon(); return; }
         if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); basculerPause(); return; }
@@ -1022,6 +1024,13 @@ function demarrer() {
             element.style.top = `${(-projection.y * 0.5 + 0.5) * hauteur}px`;
         }
     }
+    // Se parler entre joueurs, quand on est côte à côte
+    const parole = creerParole({
+        ui, foule, etat, bulle, placer,
+        autre: () => (hote || invite)?.etiquette,
+        envoyer: (texte) => (hote || invite)?.parler(texte)
+    });
+
     function majBulles(dt) {
         $('bulles').hidden = !etat.lance || ui.bloque || etat.pause;
         if ($('bulles').hidden) return;
@@ -1265,6 +1274,7 @@ function demarrer() {
     if (code !== null) {
         invite = creerInvite({
             code, ui, foule, etat, rondes,
+            entendre: (texte) => parole.entendre(texte),
             partie: () => partie,
             remplacer: (p) => { partie = p; },
             entrer: () => { entrer(); premiereImage = true; sonnerPrise(); }
@@ -1272,6 +1282,7 @@ function demarrer() {
     } else {
         hote = creerHote({
             ui, foule, etat, rondes,
+            entendre: (texte) => parole.entendre(texte),
             partie: () => partie,
             // L’histoire finie, la partie est là pour de bon
             pret: () => etat.lance && ui.fiche?.genre !== 'histoire',
@@ -1345,6 +1356,7 @@ function demarrer() {
             ui.agir(ui.bloque ? null : contexte()?.texte);
             majGuidage();
             majBulles(dt);
+            parole.maj(dt);
         }
 
         if (premierRendu) {

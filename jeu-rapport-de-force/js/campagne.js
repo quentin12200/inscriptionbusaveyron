@@ -198,7 +198,7 @@ export const CAMPAGNE = {
         const couverts = ZONES.length - this.servicesVides().length;
         return {
             genre: 'action',
-            titre: 'Assemblée générale : aller vers les collègues ?',
+            titre: 'Assemblée des syndiqué·es : aller vers les collègues ?',
             texte: `Vous êtes ${this.adherents} syndiqué·es. La CGT a quelqu’un dans ${couverts} services sur ${ZONES.length}. Une campagne se décide ensemble : sinon, personne ne la fait.`,
             lignes: this.etatServices(),
             choix: [
@@ -217,10 +217,10 @@ export const CAMPAGNE = {
                     const n = this.syndiquer(1);
                     return this.info('Seul, on ne va pas loin', `Après des jours de tour, ${n} carte. « On ne nous a rien demandé. »`, 'La force vient du collectif : la campagne doit être celle des syndiqué·es.');
                 }
-                const vote = this.voter(0.74 + (this.vieSyndicale() - 50) * 0.004 + (this.confiance - 50) * 0.004);
+                const vote = this.voterSyndiques(0.74 + (this.vieSyndicale() - 50) * 0.004 + (this.confiance - 50) * 0.004);
                 if (!vote.adopte) {
                     this.delais.syndiquer = 20;
-                    return { ...this.info('L’AG n’est pas prête', '« Commençons par répondre à ce qui nous remonte. »', 'La confiance et la vie du syndicat comptent : réponds, informe, puis repropose.'), vote };
+                    return { ...this.info('L’assemblée n’est pas prête', '« Commençons par répondre à ce qui nous remonte. »', 'La confiance et la vie du syndicat comptent : réponds, informe, puis repropose.'), vote };
                 }
                 this.lancerCampagne(c);
                 return { ...this.info('La campagne est lancée', 'Elle prend du temps : un service après l’autre, les syndiqué·es vont voir leurs collègues.', 'Pendant ce temps, continue : réponds aux demandes, informe, mobilise.'), vote };

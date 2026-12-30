@@ -80,6 +80,10 @@ kbd {
 .jauge.adherents { border-color: rgba(255, 204, 51, 0.8); }
 .etiq { display: block; font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--doux); white-space: nowrap; overflow: hidden; }
 .jauge.adherents { position: relative; }
+.etiq .court { display: none; }
+#j-dehors { display: block; font-size: 0.6rem; line-height: 1; color: var(--doux); white-space: nowrap; overflow: hidden; }
+.urne span { min-width: max-content; padding: 0 5px; }
+.votants { margin: 2px 0 0; font-size: 0.78rem; color: var(--doux); }
 #j-formes { position: absolute; right: 5px; bottom: 14px; font-style: normal; font-size: 0.66rem; color: var(--texte); }
 .jauge strong { display: block; font-size: 1.12rem; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .jauge.rapport strong { font-size: 1.3rem; }
@@ -301,6 +305,7 @@ body.tactile .aide kbd { display: inline-block; }
 /* ---------- Téléphone ---------- */
 @media (max-width: 1050px) {
     .jauge .long { display: none; }
+    .etiq .court { display: inline; }
 }
 @media (max-width: 640px) {
     .barre { gap: 3px; width: calc(100% - 8px); }
@@ -309,6 +314,7 @@ body.tactile .aide kbd { display: inline-block; }
     .jauge strong { font-size: 0.88rem; }
     .jauge.rapport strong { font-size: 0.98rem; }
     .jauge .long { display: none; }
+    #j-dehors { font-size: 0.5rem; }
     #objectifs { top: 66px; left: 4px; width: min(230px, 62vw); }
     #replier { font-size: 0.75rem; }
     #liste-objectifs { font-size: 0.72rem; }
@@ -410,6 +416,18 @@ body.tactile .aide kbd { display: inline-block; }
 
 /* Sur téléphone, les objectifs s’effacent pendant une assemblée : on regarde qui arrive */
 @media (max-width: 600px) { body.en-assemblee #objectifs { visibility: hidden; } }
+
+/* Parler à l’autre joueur. En haut de l’écran : le clavier du téléphone couvre le bas */
+#b-parler { background: #b84d00; border-color: #ffb37a; color: #fff; padding: 12px 18px; max-width: 70vw; }
+#parole { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); width: min(360px, calc(100vw - 16px)); z-index: 15; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: rgb(15, 14, 24); border: 1px solid #ffb37a; border-radius: 14px; }
+#parole[hidden] { display: none; }
+#parole p { display: flex; justify-content: space-between; align-items: center; margin: 0; }
+#parole button { padding: 8px 10px; font-size: 0.82rem; }
+#p-rapides { display: flex; flex-wrap: wrap; gap: 6px; }
+#p-form { display: flex; gap: 6px; }
+#p-texte { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 8px 10px; color: var(--texte); background: rgba(255, 255, 255, 0.08); border: 1px solid var(--bord); border-radius: 10px; }
+.bulle.parole { background: #fff; color: #17131a; border: 2px solid #b84d00; max-width: 200px; width: max-content; white-space: normal; text-align: center; font-size: 0.85rem; z-index: 2; }
+.message.parole { border-color: #ffb37a; }
 
 /* La messagerie */
 #b-courrier { position: relative; }

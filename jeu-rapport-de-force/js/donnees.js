@@ -394,9 +394,11 @@ export const AUTRES_SYNDICATS = ['les Transports Ribelle', 'la clinique des Till
 export const DEMANDES = [
     { id: 'planning', texte: '« Mon planning de la semaine prochaine a changé hier soir. Ils ont le droit ? »',
       oui: 'Vérifier ensemble l’accord et le délai de prévenance, puis l’écrire à la direction', non: 'Répondre que c’est comme ça partout',
+      relance: ['« Et si le chef refuse de revenir dessus ? »', 'Y retourner à deux, l’accord sous le bras, et saisir les élu·es', 'Dire qu’on ne pourra rien faire de plus'],
       suite: 'Le délai de prévenance est rappelé par écrit. Le planning est revu.' },
     { id: 'paie', texte: '« Il manque des heures sur ma fiche de paie. Tu peux regarder avec moi ? »',
       oui: 'Comparer avec les relevés d’heures et demander la régularisation', non: 'Envoyer voir les ressources humaines, sans accompagnement',
+      relance: ['« Et si la direction dit que c’est moi qui me trompe ? »', 'Garder les relevés et demander une réponse écrite ; il reste le conseil de prud’hommes', 'Conseiller de laisser tomber'],
       suite: 'Les heures sont retrouvées. Ça se raconte à la pause.' },
     { id: 'reunion', texte: '« On ne se voit jamais entre syndiqué·es. On pourrait se réunir ? »',
       oui: 'Fixer une date et préparer l’ordre du jour ensemble', non: 'Remettre à après les actions',
@@ -406,12 +408,14 @@ export const DEMANDES = [
       suite: 'La demande est déposée. Un·e syndiqué·e de plus formé·e.', formation: 'impliquer' },
     { id: 'collegue', texte: '« Quelqu’un de mon service est à bout. Tu peux passer ? »',
       oui: 'Y aller à deux, écouter, et alerter les élu·es si besoin', non: 'Dire que ce n’est pas le rôle du syndicat',
+      relance: ['« Et si la personne ne veut pas qu’on en parle ? »', 'Respecter, rester à ses côtés, et ne rien faire sans son accord', 'En parler au chef quand même'],
       suite: 'La personne n’est plus seule. Son service l’a vu.', gens: 2 },
     { id: 'cotisation', texte: '« Ma cotisation, elle sert à quoi exactement ? »',
       oui: 'Montrer comment elle se répartit et ce qu’elle finance ici', non: 'Dire que c’est compliqué',
       suite: 'C’est clair : la cotisation, c’est l’indépendance du syndicat.' },
     { id: 'parole', texte: '« Je voudrais dire un mot à la prochaine assemblée, mais je n’ose pas. »',
       oui: 'Préparer son intervention avec la personne', non: 'Proposer de parler à sa place',
+      relance: ['« Et si on me coupe au milieu ? »', 'La présidence de séance garantit la parole : chacun est écouté jusqu’au bout', 'Lui dire de parler plus fort que les autres'],
       suite: 'La voix tremble un peu, puis la salle applaudit.' },
     { id: 'tract', texte: '« Dans les tracts, on ne parle jamais de notre service. »',
       oui: 'Proposer d’en écrire un passage ensemble', non: 'Répondre que le bureau s’en occupe',
@@ -429,3 +433,24 @@ export const DEMANDES = [
 
 // Prénoms des camarades qu’on ne croise pas dans les ateliers : la section grandit au-delà des visages connus
 export const PRENOMS = ['Aline', 'Farid', 'Julie', 'Marc', 'Sonia', 'Yannick', 'Chloé', 'Denis', 'Amel', 'Pierre', 'Léa', 'Hamid', 'Nathalie', 'Cédric', 'Rosa', 'Bastien', 'Gwen', 'Idriss', 'Manon', 'Serge'];
+
+// La relance : la bonne réponse ne suffit pas toujours, la personne revient avec une question
+export const RELANCES = {
+    temps: ['Et les réunions, c’est le soir ? Moi, le soir, je ne peux pas.', 'On les cale là où les gens peuvent : à la pause, au changement d’équipe. Et un mot suffit quand tu ne viens pas.', 'Une fois de temps en temps, tu peux bien faire un effort.', 'Ne t’inquiète pas, tu n’auras jamais à venir.'],
+    peur: ['Et si quelqu’un le dit au chef ?', 'Entre syndiqués, on ne donne pas les noms. Et toute mesure contre toi pour ça est interdite : on monterait le dossier ensemble.', 'Personne n’osera, crois-moi.', 'Tant pis, il faut avoir du courage.'],
+    cout: ['Et si un mois je suis juste ?', 'On en parle avec la trésorerie, sans gêne : la cotisation suit ton salaire, et une partie revient en crédit d’impôt.', 'C’est le prix de quelques cafés, tu trouveras bien.', 'Tu paieras quand tu y penseras.'],
+    image: ['Et quand la CGT dit non à tout, au national, tu défends ?', 'On peut en débattre, et tu as le droit de ne pas être d’accord. Ici, juge sur ce qu’on propose : le cahier.', 'La CGT a toujours raison.', 'Le national, on s’en fiche complètement.'],
+    politique: ['Et on ne va pas me dire pour qui voter ?', 'Non. Ton vote est à toi. La carte engage à défendre les salariés, pas un parti.', 'On te donnera quelques conseils.', 'Tu verras vite qu’il n’y a qu’un bon choix.'],
+    greve: ['Et si les autres débrayent et pas moi, on me regardera de travers ?', 'Chacun décide selon ce qu’il peut. On ne juge pas une fiche de paie, et il y a d’autres façons d’aider.', 'Franchement, un peu.', 'On n’aura sûrement jamais besoin de débrayer.'],
+    resignation: ['Et si on perd, encore ?', 'Alors on aura appris, et on repartira plus nombreux. Commençons par une chose précise qu’on peut obtenir ici.', 'Avec moi, on ne perdra pas.', 'Si tu penses comme ça, c’est sûr qu’on perdra.'],
+    precaire: ['Et si mon contrat s’arrête le mois prochain ?', 'Ta carte continue. On te met en lien avec l’union locale, et on regarde ce que tu peux faire valoir avant de partir.', 'Avec la carte, tu seras embauché.', 'Alors attends d’être en CDI.'],
+    cadre: ['Et à l’atelier, on ne va pas me prendre pour quelqu’un de la direction ?', 'On part de ton travail et du leur : charge, horaires, reconnaissance. Les intérêts se rejoignent plus qu’on ne croit.', 'Tu n’auras qu’à te faire discret.', 'Oui, au début, mais ça passe.'],
+    delegation: ['Concrètement, ma carte, elle change quoi à la table ?', 'La direction compte les cartes et les voix : elle ne traite pas pareil une section nombreuse. Et tu dis ce qu’on y porte.', 'Rien tout de suite, c’est pour le principe.', 'Elle paie surtout les affiches.'],
+    experience: ['Et si ça recommence, qu’on m’oublie une fois la carte prise ?', 'Tu le dis à la réunion des syndiqués : c’est à nous de rendre des comptes. Et on se fixe tout de suite un point dans un mois.', 'Moi, je ne t’oublierai jamais.', 'Ici c’est différent, point.'],
+    competence: ['Et si on me pose une question et que je ne sais pas ?', 'Tu réponds « je me renseigne ». On cherche ensemble, et la formation est là. Personne ne sait tout.', 'Tu dis quelque chose au hasard, ça passera.', 'On ne te demandera jamais rien.'],
+    engagement: ['Et quand le bureau cherchera du monde, on viendra me voir ?', 'Peut-être qu’on te le proposera. Tu dis oui ou non, et un non ne change rien à ta place.', 'Une petite responsabilité, ça ne se refuse pas.', 'Jamais, on a tout le monde qu’il faut.'],
+    entourage: ['Et si chez moi ils l’apprennent quand même ?', 'Tu pourras raconter ce que vous avez obtenu à plusieurs : ça parle plus qu’un sigle. Et le choix reste le tien.', 'Tu n’as qu’à mentir.', 'Ils finiront bien par se taire.'],
+    carriere: ['Et si la promotion passe quand même à quelqu’un d’autre ?', 'On demandera les critères et on comparera. Une différence liée à la carte, c’est de la discrimination, et ça se prouve à plusieurs.', 'Ça n’arrivera pas, je te le garantis.', 'Une promotion, ce n’est pas si important.'],
+    concurrence: ['Et avec les autres syndicats, vous travaillez ou vous vous tirez dans les pattes ?', 'D’accord sur le fond, on y va ensemble, en intersyndicale. Pas d’accord, on le dit, avec nos raisons.', 'Les autres sont tous avec le patron.', 'On ne leur parle jamais.'],
+    individuel: ['Moi, mon chef m’a déjà accordé des choses.', 'Tant mieux. Et le jour où il change, ou dit non ? Ce qui est écrit dans un accord reste, pour toi aussi.', 'Il t’a bien eu, alors.', 'Continue comme ça, alors.']
+};

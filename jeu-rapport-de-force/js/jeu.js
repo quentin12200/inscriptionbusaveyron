@@ -4,7 +4,7 @@
 
 import {
     PROBLEMES, VOISINS, FREINS, COMPETENCES, FORMATIONS, REPONSES_OUI, REPONSES_NON, PERSONNES,
-    REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF
+    RELANCES, REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF
 } from './donnees.js';
 import { COLLEGUES } from './collegues.js';
 import { VIE, SEUIL_SYNDICAT } from './vie.js';
@@ -103,6 +103,7 @@ export class Partie {
         this.retraites = 0;          // section des retraité·es
         this.orientes = 0;           // parti·es, suivi·es par l’union locale
         this.departsEnAttente = null;
+        this.justifie = false;       // la direction a entendu nos raisons, pour cette année
         this.incident = null;        // un chef s’en prend à quelqu’un
         this.prochainIncident = 45;
         this.prochaineReunion = 80;  // le chef réunit les salarié·es
@@ -474,30 +475,63 @@ export class Partie {
             suite: ([choix]) => {
                 if (choix === 'plaider') {
                     this.changer({ confiance: -2 });
-                    return this.pasEncore('Trop vite', `${p.nom} : « Tu ne m’as même pas demandé ce qui me gêne. »`, 'Répondre avant d’avoir compris ne lève aucun frein.');
+                    return this.seReprendre(p, 'Trop vite', `${p.nom} : « Tu ne m’as même pas demandé ce qui me gêne. »`, 'Répondre avant d’avoir compris ne lève aucun frein.');
                 }
                 if (choix === 'deviner' && devine !== p.frein) {
-                    return this.pasEncore('Ce n’est pas ça', `${p.nom} : « Non… ce n’est pas ça. » La conversation s’arrête là.`, 'Deviner à la place des gens ferme la porte : mieux vaut demander.');
+                    return this.seReprendre(p, 'Ce n’est pas ça', `${p.nom} : « Non… ce n’est pas ça. »`, 'Deviner à la place des gens ferme la porte : mieux vaut demander.');
                 }
                 return this.entendreFrein(p);
             }
         };
     }
 
-    // La réponse ne nomme pas le frein : à Rémi de l’entendre
-    entendreFrein(p) {
+    // Une maladresse se rattrape, si on sait revenir en arrière et écouter
+    seReprendre(p, titre, texte, lecon) {
+        return {
+            genre: 'dialogue',
+            etape: 3,
+            titre,
+            texte,
+            sousTexte: lecon,
+            choix: [
+                { id: 'redemander', label: '« Excuse-moi, je suis allé trop vite. Dis-moi ce qui te retient. »' },
+                { id: 'laisser', label: 'Ne pas insister pour aujourd’hui' }
+            ],
+            suite: ([c]) => c === 'redemander' ? this.entendreFrein(p, 0.8) : this.pasEncore('À reprendre', `${p.nom} retourne à son poste.`, lecon)
+        };
+    }
+
+    // La réponse ne nomme pas le frein : à Rémi de l’entendre. Une erreur laisse une seconde chance
+    entendreFrein(p, base = 0.92, ecartes = null) {
         const nom = FREINS[p.frein].nom;
         const autres = this.melanger(Object.keys(FREINS).filter((id) => id !== p.frein)).slice(0, 2);
+        const proposes = ecartes || this.melanger([p.frein, ...autres]);
         return {
             genre: 'dialogue',
             etape: 3,
             titre: `L’adhésion — ${p.nom}`,
-            texte: `${p.nom} : ${p.indice}`,
-            sousTexte: 'Qu’est-ce que ça dit vraiment ? Les trois réponses se défendent, une seule touche juste.',
-            choix: this.melanger([p.frein, ...autres]).map((id) => ({ id, label: FREINS[id].argument })),
-            suite: ([id]) => id === p.frein
-                ? this.conclureAdhesion(p, 0.92, nom)
-                : this.pasEncore('Pas encore', `${p.nom} : « C’est sans doute vrai. Mais ce n’est pas ça qui me retient. »`, `Son frein, c’était ${nom}.`)
+            texte: ecartes ? `« C’est sans doute vrai, mais ce n’est pas ça. » ${p.nom} reprend : ${p.indice}` : `${p.nom} : ${p.indice}`,
+            sousTexte: ecartes ? 'Réécoute. Qu’est-ce que ça dit vraiment ?' : 'Qu’est-ce que ça dit vraiment ? Les trois réponses se défendent, une seule touche juste.',
+            choix: proposes.map((id) => ({ id, label: FREINS[id].argument })),
+            suite: ([id]) => {
+                if (id === p.frein) return this.relancer(p, base, nom);
+                if (!ecartes) return this.entendreFrein(p, base - 0.22, proposes.filter((x) => x !== id));
+                return this.pasEncore('Pas encore', `${p.nom} : « Non, vraiment. Une autre fois. »`, `Son frein, c’était ${nom}.`);
+            }
+        };
+    }
+
+    // Le frein est entendu : reste la question qui vient derrière
+    relancer(p, base, nom) {
+        const [question, bonne, ...fausses] = RELANCES[p.frein];
+        return {
+            genre: 'dialogue',
+            etape: 3,
+            titre: `L’adhésion — ${p.nom}`,
+            texte: `${p.nom} : « ${question} »`,
+            sousTexte: 'La réponse compte autant que la première.',
+            choix: this.melanger([['bon', bonne], ['faux1', fausses[0]], ['faux2', fausses[1]]]).map(([id, t]) => ({ id, label: `« ${t} »` })),
+            suite: ([c]) => this.conclureAdhesion(p, c === 'bon' ? base + 0.05 : base - 0.45, nom)
         };
     }
 
@@ -1037,7 +1071,37 @@ export class Partie {
         return { score: Math.round(force * 100), lignes };
     }
 
+    // La direction demande des comptes avant de poser quoi que ce soit sur la table
+    justifier() {
+        return {
+            genre: 'nego',
+            titre: 'La direction vous interpelle',
+            texte: '« Vos demandes coûtent une fortune. Sur quoi vous appuyez-vous ? »',
+            choix: [
+                { id: 'chiffres', label: 'Les comptes et les résultats consultés par le CSE', detail: 'Des chiffres qu’elle ne peut pas contester.' },
+                { id: 'terrain', label: 'Ce que vivent les salarié·es, avec leurs exemples', detail: 'Heures non payées, presse n° 3, contrats précaires.' },
+                { id: 'menace', label: '« C’est ça ou la grève. »', detail: 'Sans argument, elle se braque.' }
+            ],
+            suite: ([c]) => ({
+                genre: 'nego',
+                titre: 'Elle insiste',
+                texte: c === 'menace' ? '« Des menaces ? Ce n’est pas un argument. »' : '« Et si nous disons qu’il n’y a pas d’argent ? »',
+                choix: [
+                    { id: 'partage', label: '« Alors montrez-le, et parlons de ce que touchent les actionnaires. »', detail: 'La question du partage, chiffres à l’appui.' },
+                    { id: 'mandat', label: '« L’assemblée générale nous a donné un mandat : nous attendons une proposition écrite. »', detail: 'On ne négocie pas seul.' },
+                    { id: 'plier', label: '« On peut revoir nos demandes à la baisse. »', detail: 'Lâcher avant d’avoir vu une proposition.' }
+                ],
+                suite: ([d]) => {
+                    this.justifie = true;
+                    this.bonusNego += (c === 'menace' ? -2 : 1) + (d === 'plier' ? -4 : 2);
+                    return this.a_nego();
+                }
+            })
+        };
+    }
+
     a_nego() {
+        if (!this.justifie) return this.justifier();
         const offre = this.offre();
         const cout = this.coutJour();
         return {

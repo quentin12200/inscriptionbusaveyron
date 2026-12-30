@@ -84,23 +84,38 @@ export const VIE = {
             choix: this.melanger([{ id: 'oui', label: d.oui }, { id: 'esquive', label: d.non }]).concat({ id: 'non', label: 'Plus tard' }),
             suite: ([c]) => {
                 if (c === 'non') return null;
-                this.demandesSyndiques = this.demandesSyndiques.filter((y) => y !== x);
-                this.delais.promesses = 6;
-                this.jour += 1;
-                if (c === 'esquive') {
-                    this.changer({ confiance: -6 });
-                    return this.info('Déception', `${x.qui} repart sans réponse. Un syndicat, c’est d’abord répondre à ses syndiqué·es.`);
+                // Certaines demandes appellent une seconde question
+                if (c === 'oui' && d.relance) {
+                    const [question, bien, mal] = d.relance;
+                    return {
+                        genre: 'dialogue',
+                        titre: `${x.qui} revient`,
+                        texte: question,
+                        choix: this.melanger([{ id: 'oui', label: bien }, { id: 'esquive', label: mal }]),
+                        suite: ([e]) => this.conclureDemande(x, d, e)
+                    };
                 }
-                this.changer({ confiance: 5, interne: d.gens || 0 });
-                if (d.infos) this.infos = Math.max(this.infos, d.infos);
-                let carte = '';
-                if (d.formation && this.aFormer(d.formation) > 0) {
-                    this.formes[d.formation]++;
-                    if (d.formation === 'decouvrir') carte = this.cartes(1);
-                }
-                return this.info('Réponse apportée', `${d.suite}${carte}`);
+                return this.conclureDemande(x, d, c);
             }
         };
+    },
+
+    conclureDemande(x, d, c) {
+        this.demandesSyndiques = this.demandesSyndiques.filter((y) => y !== x);
+        this.delais.promesses = 6;
+        this.jour += 1;
+        if (c === 'esquive') {
+            this.changer({ confiance: -6 });
+            return this.info('Déception', `${x.qui} repart sans réponse. Un syndicat, c’est d’abord répondre à ses syndiqué·es.`);
+        }
+        this.changer({ confiance: 5, interne: d.gens || 0 });
+        if (d.infos) this.infos = Math.max(this.infos, d.infos);
+        let carte = '';
+        if (d.formation && this.aFormer(d.formation) > 0) {
+            this.formes[d.formation]++;
+            if (d.formation === 'decouvrir') carte = this.cartes(1);
+        }
+        return this.info('Réponse apportée', `${d.suite}${carte}`);
     },
 
     // ---------- Les relais de terrain : ces métiers qui voient tout le monde ----------
@@ -222,14 +237,29 @@ export const VIE = {
                 { id: 'question', label: 'Laisser les collègues l’interroger', detail: 'Leurs questions pèsent plus lourd que nos phrases.' },
                 { id: 'colere', label: 'Crier plus fort que lui', detail: 'Ça soulage. Ça convainc rarement.' }
             ],
-            suite: ([c]) => this.issueReunion(c)
+            suite: ([c]) => c === 'colere' ? this.issueReunion(c) : this.repliqueReunion(c)
         };
     },
 
-    issueReunion(choix) {
+    // Le chef ne lâche pas : il faut tenir une seconde fois
+    repliqueReunion(premier) {
+        return {
+            genre: 'patron',
+            titre: 'Il revient à la charge',
+            texte: '« Des preuves ? Vous ne cherchez que le conflit. Et d’ailleurs, qui vous paie ? »',
+            choix: this.melanger([
+                { id: 'comptes', label: '« Nos comptes, ce sont les syndiqués qui les votent. Et voici nos demandes, écrites. »' },
+                { id: 'salle', label: '« Qui, ici, a déjà fait des heures sans les voir sur sa paie ? » Et attendre les mains.' },
+                { id: 'retour', label: '« Et vous, qui vous paie pour dire ça ? »' }
+            ]),
+            suite: ([c]) => this.issueReunion(premier, c === 'retour' ? -0.2 : 0.1)
+        };
+    },
+
+    issueReunion(choix, replique = 0) {
         // Plus il y a de cartes dans la salle, moins son discours passe
         const chances = 0.2 + Math.min(0.55, this.adherents / 180) + (this.confiance - 60) * 0.006 + (this.infos >= 80 ? 0.08 : -0.05)
-            + Math.min(0.12, this.relais.length * 0.04) + { faits: 0.18, question: 0.15, colere: -0.2 }[choix];
+            + Math.min(0.12, this.relais.length * 0.04) + { faits: 0.12, question: 0.1, colere: -0.2 }[choix] + replique;
         if (this.rng() < chances) {
             this.changer({ confiance: 3, pression: -2 });
             const [titre, texte] = this.adherents >= 100
@@ -410,7 +440,27 @@ export const VIE = {
                 { id: 'ecrit', label: this.faits.elus ? 'Noter les faits et faire exercer le droit d’alerte par les élu·es' : 'Noter les faits, avec les témoins, pour les écrire à la direction', detail: 'Ce qui est écrit ne s’oublie pas.' },
                 { id: 'insulte', label: 'Lui dire ses quatre vérités, en criant', detail: 'Il n’attend que ça.' }
             ],
-            suite: ([c]) => this.issueBloc(c)
+            suite: ([c]) => c === 'insulte' ? this.issueBloc(c) : this.repliqueChef(c)
+        };
+    },
+
+    repliqueChef(premier) {
+        const p = this.personne(this.incident.id);
+        return {
+            genre: 'patron',
+            titre: 'Le chef ne cède pas tout de suite',
+            texte: '« Ça ne vous regarde pas. Retournez à vos postes, ou je note les noms. »',
+            choix: this.melanger([
+                { id: 'rester', label: `« Nous repartirons quand ${p.nom} aura eu sa réponse. »` },
+                { id: 'droit', label: '« La santé de chacun·e, c’est votre obligation. Et c’est l’affaire de tous. »' },
+                { id: 'partir', label: '« Bon… on y retourne. »' }
+            ]),
+            suite: ([c]) => {
+                if (c !== 'partir') return this.issueBloc(premier);
+                this.incident = null;
+                this.changer({ confiance: -4, pression: 2 });
+                return this.info('Le bloc se défait', `${p.nom} se retrouve à nouveau face au chef. Il fallait tenir encore un instant.`);
+            }
         };
     },
 
@@ -650,7 +700,7 @@ export const VIE = {
             opinion: 45,
             caisse: Math.round(this.caisse * 0.5),
             pression: Math.min(12, 2 + 2 * this.annee),
-            infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80, incident: null, prochainIncident: 50,
+            infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80, incident: null, prochainIncident: 50, justifie: false,
             demandesSyndiques: [], demandesVues: [], dernierTract: null,
             prochainEvenement: 80, prochainSpontane: 14, prioriteNego: null
         });

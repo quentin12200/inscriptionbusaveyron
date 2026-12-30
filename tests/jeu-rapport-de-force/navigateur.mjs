@@ -50,7 +50,7 @@ try {
     await page.tap('#auto-lancer');
     await page.waitForSelector('#auto-recit ol li', { timeout: 240000 });
     const comparaison = await page.evaluate(() => [...document.querySelectorAll('#auto-resultats tr')].map((tr) => [...tr.children].map((c) => c.textContent)));
-    if (comparaison[0].join() !== ',Rémi A,Rémi B' || !comparaison.some(([nom, a, b]) => nom === 'Victoire' && a !== b)) throw new Error(`le mode automatique ne compare pas : ${JSON.stringify(comparaison)}`);
+    if (comparaison[0].join() !== ',Rémi A,Rémi B' || !comparaison.some(([nom, a, b]) => nom === 'Syndiqué·es à la fin' && Number(b) > Number(a))) throw new Error(`le mode automatique ne compare pas : ${JSON.stringify(comparaison)}`);
     await page.tap('#auto-fermer');
     if (await page.isVisible('#auto') || !await page.isVisible('#accueil')) throw new Error('le mode automatique ne se referme pas sur l’accueil');
     console.log('✔ le mode automatique joue les parties et compare deux Rémi');

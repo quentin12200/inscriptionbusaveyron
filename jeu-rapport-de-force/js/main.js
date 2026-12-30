@@ -608,26 +608,49 @@ function demarrer() {
         contexte()?.faire();
     }
 
+    const VOLETS = [['convaincre', '📣 Aller vers les collègues'], ['vie', '🤝 La vie du syndicat'], ['droits', '⚖️ Élus et droits'], ['lutte', '✊ La lutte'], ['ville', '🏙️ Dans la ville']];
+
     function menuActions() {
         if (ui.bloque || etat.pause || !etat.lance) return;
         const liste = partie.listeActions();
-        // On montre ce qui est possible maintenant, et un aperçu du niveau suivant
-        // Le possible d’abord : la liste est longue sur un téléphone
-        const visibles = liste.filter((a) => a.niveau <= partie.niveau + 1 && !a.fini).sort((a, b) => !!a.bloque - !!b.bloque);
+        // D’abord ce qui presse, puis le possible, rangé par volet. Le reste attend à part
+        const possibles = liste.filter((a) => a.niveau <= partie.niveau && !a.fini && !a.bloque);
+        const fermees = liste.filter((a) => a.niveau <= partie.niveau + 1 && !a.fini && (a.bloque || a.niveau > partie.niveau));
+        const volets = [...possibles.filter((a) => a.urgent).map((a) => ({ ...a, volet: '🔴 En priorité' })),
+            ...VOLETS.flatMap(([cle, nom]) => possibles.filter((a) => !a.urgent && a.groupe === cle).map((a) => ({ ...a, volet: nom })))];
         const competences = partie.competencesEtat();
         const acquises = competences.filter((c) => c.acquise).length;
         const prochaine = competences.find((c) => !c.acquise);
+        const notes = [];
+        if (partie.retards()) notes.push({ texte: 'Des demandes sont en retard : y répondre avant toute campagne.', ton: 'mal' });
+        if (partie.campagne) notes.push({ texte: `📣 Campagne de syndicalisation : ${partie.campagne.rang} services vus sur 7.` });
+        if (partie.campagneCse) notes.push({ texte: `🗳️ Campagne des élections : ${partie.campagneCse.rang} services vus sur 7.` });
+        if (partie.rival) notes.push({ texte: `⚠️ ${partie.rival.type === 'maison' ? 'Le « syndicat maison »' : 'L’autre organisation'} : ${partie.rival.audience} % d’audience.`, ton: 'mal' });
         ui.ouvrir({
             genre: 'action',
+            menu: true,
             titre: 'Que fait-on ?',
             sousTexte: prochaine ? `Prochaine compétence : ${prochaine.nom.toLowerCase()}, à ${prochaine.seuil} syndiqué·es (${partie.adherents}/${prochaine.seuil}).` : 'Toutes les compétences sont débloquées.',
             texte: `Niveau ${partie.niveau} · Mobilisé·es : ${partie.mobilises}${partie.externe ? ` (${partie.composition})` : ''} · Syndiqué·es : ${partie.adherents}`,
-            choix: visibles.map((a) => ({
-                id: a.id, label: a.nom, bloque: a.bloque,
+            tableau: partie.faits.section ? { vie: partie.vieSyndicale(), services: ZONES.map((z) => ({ court: z.court, n: partie.nombreZone(z.id) })), notes } : null,
+            choix: volets.map((a) => ({
+                id: a.id, label: a.nom, groupe: a.volet, urgent: a.urgent,
                 detail: a.lieu && distance(LIEUX[a.lieu]) > 8 ? `${a.detail} → Je t’y guide.` : a.detail
-            })).concat({ id: 'competences', label: `🔓 Compétences (${acquises}/${competences.length})`, detail: 'Ce que la section sait faire, et ce qui s’ouvre en grandissant.' }, { id: 'non', label: 'Fermer' }),
+            })).concat(
+                fermees.length ? { id: 'bientot', label: `🔒 Pas encore (${fermees.length})`, groupe: 'Aussi', detail: 'Ce qui reste à débloquer, et comment.' } : [],
+                { id: 'competences', label: `🔓 Compétences (${acquises}/${competences.length})`, groupe: 'Aussi', detail: 'Ce que la section sait faire, et ce qui s’ouvre en grandissant.' },
+                { id: 'non', label: 'Fermer', groupe: 'Aussi' }),
             suite: ([id]) => {
                 if (id === 'non') return null;
+                if (id === 'bientot') {
+                    return {
+                        genre: 'action',
+                        titre: 'Pas encore possible',
+                        texte: 'Chaque chose a son moment.',
+                        lignes: fermees.map((a) => ({ nom: a.nom, texte: a.bloque || `Débloqué au niveau ${a.niveau}` })),
+                        choix: [{ id: 'ok', label: 'Fermer' }]
+                    };
+                }
                 if (id === 'competences') {
                     return {
                         genre: 'action',

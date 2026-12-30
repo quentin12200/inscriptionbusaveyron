@@ -380,3 +380,24 @@ body.tactile .aide kbd { display: inline-block; }
 #accueil .f-boutons { position: sticky; bottom: -20px; margin: 6px -22px -20px; padding: 10px 22px 20px; background: rgb(15, 14, 24); z-index: 1; }
 @media (max-width: 640px) { #accueil .f-boutons { bottom: -15px; margin: 6px -16px -15px; padding: 10px 16px 15px; } }
 @media (max-height: 500px) { #accueil .f-boutons { bottom: -12px; margin: 6px -16px -12px; padding: 8px 16px 12px; } }
+
+/* Le menu des actions : priorités, volets, santé du syndicat */
+#fenetre.menu .carte { max-width: 760px; width: 100%; }
+#fenetre.menu #f-choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+#f-choix h3 { grid-column: 1 / -1; margin: 8px 0 0; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--jaune); }
+#f-choix h3.urgent { color: #ff8a90; }
+#f-choix button.urgent { border-color: var(--rouge); background: rgba(227, 18, 31, 0.22); animation: presse 1.6s ease-in-out infinite; }
+@keyframes presse { 50% { box-shadow: 0 0 0 4px rgba(227, 18, 31, 0.28); } }
+@media (prefers-reduced-motion: reduce) { #f-choix button.urgent { animation: none; } }
+#f-tableau { margin: 4px 0 8px; }
+#f-tableau[hidden] { display: none; }
+#f-tableau p { margin: 0 0 6px; font-size: 0.82rem; }
+#f-tableau .vie { display: flex; align-items: center; gap: 8px; }
+.barre-vie { flex: 1; height: 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.barre-vie i { display: block; height: 100%; background: var(--jaune); }
+#f-tableau .vie.bien i { background: #46c46e; }
+#f-tableau .vie.mal i { background: var(--rouge); }
+#f-tableau .services { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0 0 6px; padding: 0; }
+#f-tableau .services li { font-size: 0.72rem; padding: 2px 7px; border-radius: 8px; border: 1px dashed var(--jaune); color: var(--doux); }
+#f-tableau .services li.la { border-style: solid; border-color: #ff8a90; background: rgba(227, 18, 31, 0.3); color: #fff; }
+#f-tableau .note.mal { color: #ff8a90; }

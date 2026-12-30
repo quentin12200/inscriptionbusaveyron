@@ -15,8 +15,8 @@ export function jouerSur(p, graine, style) {
     }
     if (style === 'hasard') return [libres[Math.floor(r() * libres.length)]];
     const bon = style === 'patient'
-      ? ['ecouter','aider','collectif','convaincre','commun','ag','comptes','accompagner','cse','conf','defendre','bilan','voter','merci','collecte','ok','table','devant','public','tract','faits','exiger','garder','orienter','verifier','bloc','ecrit','redemander','chiffres','partage','mandat','comptes','salle','rester','droit','bon','consulter','candidats','debat','volontaires']
-      : ['seul','lire','designer','annoncer','remi','nommer','menace','action','moi','barrer','seuls','voter','ag','devant','tract','public','colere','tenir','ok','table','bilan','commun','collecte','porte','merci','rien'];
+      ? ['ecouter','aider','collectif','convaincre','commun','ag','comptes','accompagner','cse','conf','defendre','bilan','voter','merci','collecte','ok','table','devant','public','tract','faits','exiger','garder','orienter','verifier','bloc','ecrit','redemander','chiffres','partage','mandat','comptes','salle','rester','droit','bon','consulter','candidats','debat','volontaires','tous','equipes','terrain','preuves']
+      : ['presents','seul','lire','designer','annoncer','remi','nommer','menace','action','moi','barrer','seuls','affiches','insulte','voter','ag','devant','tract','public','colere','tenir','ok','table','bilan','commun','collecte','porte','merci','rien'];
     const auHasard = () => [libres[Math.floor(r() * libres.length)]];
     if (libres.includes('proposer')) {
       if (style === 'frontal') return ['proposer'];
@@ -60,7 +60,9 @@ export function jouerSur(p, graine, style) {
     if (cible) derouler(p.dialogue(cible.id));
     const actions = p.listeActions().filter((a) => !a.bloque && !a.fini);
     const ordre = ['section','cahier','elections','syndicat','debrayage','piquet','ul','ud','inter','manif','reconductible'];
-    let a = ordre.map((id) => actions.find((x) => x.id === id)).find(Boolean);
+    // Une campagne bloquée par une demande en retard : même pressé, on finit par répondre
+    let a = style === 'patient' || p.retards() ? actions.find((x) => x.id.startsWith('d:') || (style === 'patient' && x.id === 'rival')) : null;
+    if (!a) a = ordre.map((id) => actions.find((x) => x.id === id)).find(Boolean);
     const carte = actions.find((x) => x.id === 'syndiquer');
     // On relance des cartes quand l'objectif le demande, ou quand elles manquent pour mobiliser
     const manquent = p.objectifs().some((o) => !o.fait && o.texte.includes('il faut plus de'));

@@ -79,7 +79,7 @@ export class Interface {
             'j-opi': [Math.round(partie.opinion), String(Math.round(partie.opinion))],
             'j-rap': [partie.rapport, `${partie.rapport} %`]
         };
-        const demandes = partie.demandesSyndiques.length;
+        const demandes = partie.demandesSyndiques.length + (partie.rival ? 1 : 0);
         $('n-demandes').hidden = !demandes;
         $('n-demandes').textContent = demandes;
         $('j-formes').textContent = partie.formes.impliquer ? `🎓${partie.formes.impliquer}` : '';
@@ -111,14 +111,20 @@ export class Interface {
     objectifs(partie, niveau, heure) {
         const liste = partie.objectifs();
         const part = Math.round(100 * partie.adherents / EFFECTIF);
-        const cle = JSON.stringify([partie.niveau, partie.jour, liste, part, partie.infos, partie.annee, partie.faits.section, partie.composition, partie.retraites, partie.faits.syndicat, Object.keys(partie.sections).length]);
+        const suivi = [
+            partie.faits.section ? `Vie ${partie.vieSyndicale()} %` : '',
+            partie.campagne ? `📣 ${partie.campagne.rang}/7` : '',
+            partie.campagneCse ? `🗳️ ${partie.campagneCse.rang}/7` : '',
+            partie.rival ? `⚠️ Concurrence ${partie.rival.audience} %` : ''
+        ].filter(Boolean).join(' · ');
+        const cle = JSON.stringify([partie.niveau, partie.jour, liste, part, partie.infos, partie.annee, partie.faits.section, partie.composition, partie.retraites, partie.faits.syndicat, Object.keys(partie.sections).length, suivi]);
         if (cle === this.cleObjectifs) return;
         this.cleObjectifs = cle;
         $('niveau-titre').textContent = `${partie.niveau}. ${niveau.titre}`;
         $('niveau-heure').textContent = `${partie.annee > 1 ? `An ${partie.annee} · ` : ''}J${partie.jour} · ${heure}`;
         const nbSections = Object.keys(partie.sections).length;
         const organisation = partie.faits.syndicat ? `★ Syndicat CGT Korvane${nbSections ? ` · ${nbSections} section${nbSections > 1 ? 's' : ''}` : ''}\n` : (partie.faits.section ? 'Section CGT\n' : '');
-        $('effectif').textContent = `${organisation}${EFFECTIF} salarié·es · ${part} % syndiqué·es${partie.faits.section ? ` · ${partie.infos} % informé·es` : ''}${partie.retraites ? ` · ${partie.retraites} à la retraite` : ''}${partie.externe ? `\nMobilisé·es : ${partie.composition}` : ''}`;
+        $('effectif').textContent = `${organisation}${EFFECTIF} salarié·es · ${part} % syndiqué·es${partie.faits.section ? ` · ${partie.infos} % informé·es` : ''}${partie.retraites ? ` · ${partie.retraites} à la retraite` : ''}${partie.externe ? `\nMobilisé·es : ${partie.composition}` : ''}${suivi ? `\n${suivi}` : ''}`;
         $('liste-objectifs').replaceChildren(...liste.map((o) => el('li', o.fait ? 'fait' : '', o.texte)));
     }
 
@@ -160,7 +166,9 @@ export class Interface {
         const f = this.fiche;
         const voile = $('fenetre');
         voile.hidden = false;
-        voile.classList.toggle('centre', ['histoire', 'niveau', 'nego', 'fin', 'plan', 'bilan', 'congres'].includes(f.genre) || !!f.multiple);
+        voile.classList.toggle('centre', ['histoire', 'niveau', 'nego', 'fin', 'plan', 'bilan', 'congres'].includes(f.genre) || !!f.multiple || !!f.menu);
+        voile.classList.toggle('menu', !!f.menu);
+        this.afficherTableau(f.tableau);
         $('f-genre').textContent = GENRES[f.genre] || '';
         $('f-titre').textContent = f.titre;
         // Les trois temps de la conversation : écouter, renseigner, proposer
@@ -201,10 +209,16 @@ export class Interface {
         zone.replaceChildren();
         const selection = new Set();
         let valider = null;
+        let volet = null;
         f.choix.forEach((c, i) => {
+            if (c.groupe && c.groupe !== volet) {
+                volet = c.groupe;
+                zone.append(el('h3', c.urgent ? 'urgent' : '', volet));
+            }
             const b = el('button');
             b.type = 'button';
             b.dataset.id = c.id;
+            if (c.urgent) b.classList.add('urgent');
             const corps = el('span');
             corps.append(document.createTextNode(c.label));
             if (c.bloque || c.detail) corps.append(el('small', null, c.bloque || c.detail));
@@ -234,6 +248,29 @@ export class Interface {
         }
         $('fenetre').firstElementChild.scrollTop = 0;
         zone.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+    }
+
+    // En tête du menu : la santé du syndicat et sa présence dans les services
+    afficherTableau(t) {
+        const zone = $('f-tableau');
+        zone.hidden = !t;
+        zone.replaceChildren();
+        if (!t) return;
+        if (t.vie !== undefined) {
+            const ligne = el('p', `vie ${t.vie >= 70 ? 'bien' : (t.vie < 40 ? 'mal' : '')}`);
+            const barre = el('span', 'barre-vie');
+            const plein = el('i');
+            plein.style.width = `${t.vie}%`;
+            barre.append(plein);
+            ligne.append(el('span', null, 'Vie du syndicat'), barre, el('strong', null, `${t.vie} %`));
+            zone.append(ligne);
+        }
+        if (t.services) {
+            const ul = el('ul', 'services');
+            for (const s of t.services) ul.append(el('li', s.n ? 'la' : '', `${s.court} ${s.n || '—'}`));
+            zone.append(ul);
+        }
+        for (const n of t.notes || []) zone.append(el('p', `note ${n.ton || ''}`, n.texte));
     }
 
     // Touches 1 à 9 pour choisir, Échap pour les choix sans conséquence

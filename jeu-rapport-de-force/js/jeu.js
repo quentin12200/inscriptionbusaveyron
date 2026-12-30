@@ -4,10 +4,11 @@
 
 import {
     PROBLEMES, VOISINS, FREINS, COMPETENCES, FORMATIONS, REPONSES_OUI, REPONSES_NON, PERSONNES,
-    RELANCES, REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF
+    RELANCES, REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF, ZONES
 } from './donnees.js';
 import { COLLEGUES } from './collegues.js';
 import { VIE, SEUIL_SYNDICAT } from './vie.js';
+import { CAMPAGNE, DELAI_RETARD } from './campagne.js';
 
 // Les règles ont été équilibrées pour 180 salarié·es : au-delà, tout ce qui compte
 // en nombre de collègues (renforts, seuils, poids) suit la taille de l'entreprise
@@ -44,6 +45,15 @@ const AFFINITES = {
     precarite: { ecouter: 0.5, expliquer: 0.4, action: 0.15, aider: 0.72 },
     harcelement: { ecouter: 0.65, expliquer: 0.2, action: 0.1, aider: 0.82 },
     represailles: { ecouter: 0.5, expliquer: 0.66, action: 0.08, aider: 0.55 }
+};
+
+// Dans quel volet du menu des actions se range chaque action
+const GROUPE = {
+    promesses: 'convaincre', tract: 'convaincre', syndiquer: 'convaincre', informer: 'convaincre', relais: 'convaincre', collecte: 'convaincre',
+    section: 'vie', syndicat: 'vie', assemblee: 'vie', formation: 'vie', ag: 'vie', rival: 'vie', bloc: 'vie',
+    cahier: 'droits', elections: 'droits', tournee: 'droits', heures: 'droits', rp: 'droits', suivi: 'droits',
+    debrayage: 'lutte', piquet: 'lutte', reconductible: 'lutte', blocage: 'lutte', nego: 'lutte',
+    ul: 'ville', ud: 'ville', inter: 'ville', manif: 'ville', ulreunion: 'ville', compte: 'ville'
 };
 
 export class Partie {
@@ -120,6 +130,15 @@ export class Partie {
         this.prochainIncident = 45;
         this.prochaineReunion = 80;  // le chef réunit les salarié·es
         this.riposte = false;        // il a marqué des points : repartir tracter
+        this.campagne = null;        // syndicalisation décidée en AG, en cours
+        this.campagneCse = null;     // campagne des élections, en cours
+        this.bilans = [];            // comptes rendus à présenter
+        this.malaise = 0;            // ce que les mauvais choix laissent derrière eux
+        this.prochaineVie = 45;
+        this.risque = -40;           // la place qu’une autre organisation pourrait prendre
+        this.rivalAnnonce = false;
+        this.rivalPret = false;
+        this.rival = null;
 
         // Chaque collègue a son histoire ; celles des autres entreprises sont dans VOISINS
         this.personnes = PERSONNES.map((p) => ({
@@ -234,6 +253,8 @@ export class Partie {
         r += Math.min(2, this.relais.length);
         r += f.rp ? 2 : 0;
         r -= this.riposte ? 3 : 0; // la version du chef court encore
+        if (f.section) { const vie = this.vieSyndicale(); r += vie >= 75 ? 2 : (vie < 40 ? -5 : 0); }
+        r -= this.rival ? this.rival.audience / 6 : 0;
         r -= this.pression;
         return Math.round(borne(r));
     }
@@ -570,7 +591,10 @@ export class Partie {
 
     listeActions() {
         const f = this.faits;
-        const en = this.promesses.filter((p) => !p.tenue).length + this.demandesSyndiques.length;
+        const en = this.promesses.filter((p) => !p.tenue).length;
+        const retard = this.retards();
+        const enCampagne = this.campagne || this.campagneCse ? 'Une campagne est en cours' : null;
+        const dAbord = retard ? 'D’abord répondre aux demandes des syndiqué·es' : null;
         // fini : ce qui est fait une fois pour toutes disparaît du menu
         const a = (id, nom, niveau, detail, bloque = null, lieu = null, fini = false) => {
             if (niveau > this.niveau) bloque = `Débloqué au niveau ${niveau}`;
@@ -578,12 +602,17 @@ export class Partie {
             return { id, nom, niveau, detail, bloque, lieu, fini };
         };
         const relais = this.relaisAFormer();
-        return [
-            a('promesses', `Promesses et demandes (${en})`, 1, 'Ce qu’on a promis, et ce que les syndiqué·es demandent. La confiance se gagne là.', en ? null : 'Rien en attente'),
+        const demandes = this.demandesSyndiques.map((x) => a(`d:${x.id}`, `📩 ${x.qui} attend une réponse`, 1,
+            x.age > DELAI_RETARD ? '⚠️ En retard : sans réponse, la carte sera rendue.' : 'Les demandes des syndiqué·es passent avant le reste.'));
+        const liste = [
+            ...demandes,
+            a('rival', this.rival?.type === 'maison' ? 'Face au « syndicat maison »' : 'Face à l’autre organisation', 2, `Son audience : ${this.rival?.audience} %.`, null, null, !this.rival),
+            a('promesses', `Promesses à tenir (${en})`, 1, 'Ce qu’on a promis. La confiance se gagne là.', en ? null : 'Rien en attente'),
             a('tract', 'Tractage', 2, this.riposte ? '⚠️ Le chef a marqué des points : il faut repartir tracter.' : 'Choisir le sujet que les collègues font remonter, puis distribuer.'),
             a('section', 'Créer la section syndicale', 2, 'Il faut au moins deux syndiqué·es.', f.section ? 'Déjà créée' : (this.adherents < 2 ? 'Il faut au moins 2 syndiqué·es' : null)),
-            a('syndiquer', 'Campagne de syndicalisation', 2, `Proposer la carte aux mobilisé·es. Aujourd’hui : ${this.adherents} syndiqué·es.`,
-                this.adherents > this.interne ? 'Tous les mobilisés ont leur carte : mobilise d’abord' : null),
+            a('syndiquer', f.section ? 'AG : campagne de syndicalisation' : 'Proposer la carte autour de toi', 2,
+                f.section ? `Décidée en assemblée, menée par les syndiqué·es de chaque service. Aujourd’hui : ${this.adherents}.` : 'Seul, un par un : la vraie campagne viendra avec la section.',
+                enCampagne || (f.section ? dAbord : null)),
             a('formation', 'Formation syndicale', 2, `Le parcours CGT, étape par étape. « S’impliquer » : ${this.formes.impliquer} sur ${this.adherents} syndiqué·es.`,
                 !f.section ? 'Crée d’abord la section' : (this.session ? 'Une session est en cours' : null)),
             a('informer', 'Informer les syndiqué·es et communiquer', 2, `Courriel, en direct, téléphone ; puis UL, UD, presse, Facebook. À jour : ${this.infos} %.`,
@@ -607,7 +636,8 @@ export class Partie {
             a('bloc', '✊ Faire bloc', 2, 'Un chef s’en prend à un·e collègue : tout le monde sur place.', null, null, !this.incident || this.incident.bloc),
             a('assemblee', 'Assemblée des syndiqué·es', 2, 'Elles et ils proposent, décident et font.', !f.syndicat ? 'Crée d’abord le syndicat' : null),
             a('cahier', 'Cahier revendicatif', 2, 'Choisir les revendications, puis les faire voter en AG.', !f.section ? 'Crée d’abord la section' : (f.cahier ? 'Déjà adopté' : null)),
-            a('elections', 'Élections du CSE', 2, `Plus il y a de syndiqué·es pour faire campagne, plus la liste fait de voix. Aujourd’hui : ${this.adherents}.`, !f.cahier ? 'Adopte d’abord le cahier revendicatif' : (f.elus ? 'Élections passées' : null)),
+            a('elections', 'Campagne des élections du CSE', 2, `Il faut des syndiqué·es dans tous les services. Aujourd’hui : ${ZONES.length - this.servicesVides().length} sur ${ZONES.length}.`,
+                !f.cahier ? 'Adopte d’abord le cahier revendicatif' : (f.elus ? 'Élections passées' : enCampagne || dAbord)),
             a('ag', 'Assemblée générale', 2, 'Faire le point, débattre, décider ensemble.', !f.section ? 'Crée d’abord la section' : null),
             a('debrayage', 'Débrayage d’une heure', 3, 'Proposé au vote de l’AG.', !f.cahier ? 'Il faut des revendications' : (f.debrayage ? 'Déjà fait' : null)),
             a('collecte', 'Collecte pour la caisse de grève', 2, 'La cagnotte de la section : la solidarité, c’est ce qui permet de tenir.', !f.section ? 'Débloquée avec la section syndicale' : null),
@@ -622,12 +652,18 @@ export class Partie {
             a('blocage', 'Blocage des livraisons', 5, 'Très fort, mais juridiquement risqué.', f.blocage ? 'En cours' : null),
             a('nego', 'NAO : la négociation', 5, 'Retrouver la direction au siège (bâtiment des bureaux).', null, 'direction')
         ];
+        for (const x of liste) {
+            x.groupe = GROUPE[x.id] || 'vie';
+            x.urgent = !x.bloque && !x.fini && (x.id.startsWith('d:') || x.id === 'rival' || x.id === 'bloc'
+                || x.id === 'promesses' || (x.id === 'tract' && this.riposte) || (x.id === 'informer' && this.infos < 50));
+        }
+        return liste;
     }
 
     action(id) {
         const a = this.listeActions().find((x) => x.id === id);
         if (!a || a.bloque) return null;
-        return this['a_' + id]();
+        return id.startsWith('d:') ? this.repondreDemande(id.slice(2)) : this['a_' + id]();
     }
 
     info(titre, texte, sousTexte = '') {
@@ -651,12 +687,10 @@ export class Partie {
     a_promesses() {
         const attente = this.promesses.filter((p) => !p.tenue);
         return {
-            titre: 'Promesses et demandes',
-            texte: 'On ne gagne pas la confiance avec des mots. De quoi t’occupes-tu maintenant ?',
-            choix: this.demandesSyndiques.map((x) => ({ id: `d:${x.id}`, label: `📩 ${x.qui} a une demande`, detail: 'Demande d’un·e syndiqué·e.' }))
-                .concat(attente.map((p) => ({ id: p.id, label: p.texte, detail: 'Promesse faite.' })), { id: 'non', label: 'Plus tard' }),
+            titre: 'Promesses à tenir',
+            texte: 'On ne gagne pas la confiance avec des mots. Quelle promesse tiens-tu maintenant ?',
+            choix: attente.map((p) => ({ id: p.id, label: p.texte, detail: 'Promesse faite.' })).concat({ id: 'non', label: 'Plus tard' }),
             suite: ([id]) => {
-                if (id.startsWith('d:')) return this.repondreDemande(id.slice(2));
                 const p = attente.find((x) => x.id === id);
                 if (!p) return null;
                 p.tenue = true;
@@ -682,20 +716,6 @@ export class Partie {
         return this.info('La section syndicale CGT est créée',
             `Vous êtes ${this.adherents} syndiqué·es. La section a un local, un panneau d’affichage et des réunions régulières.\n\n🔓 Nouvelle compétence : la caisse de grève. La section peut maintenant ouvrir une cagnotte et lancer des collectes, pour tenir quand on débraie.${aussi}`,
             'Les décisions se prennent à plusieurs, pas dans la tête d’une seule personne.');
-    }
-
-    a_syndiquer() {
-        this.delais.syndiquer = 22;
-        this.jour += 1;
-        const reserve = this.interne + 1 - this.adherents;
-        const relais = (this.faits.elus ? 1 : 0) + (this.faits.ul ? 1 : 0) + this.relais.length + (this.faits.heuresCamarade ? 3 : 0) + (this.faits.rp ? 2 : 0);
-        const formes = 1 + 0.5 * Math.min(1, this.formes.impliquer / this.adherents);
-        const n = this.syndiquer(Math.max(1, reserve * (0.06 + this.confiance * 0.0022) * formes + relais));
-        this.changer({ confiance: 2 });
-        this.effets.push({ type: 'adhesion' });
-        return this.info('Campagne de syndicalisation',
-            `${n} nouvelle(s) carte(s). Vous êtes maintenant ${this.adherents} syndiqué·es.`,
-            'Chaque carte, c’est une voix de plus aux élections, un relais dans son service et du poids à la NAO.');
     }
 
     // ---------- Formation syndicale ----------
@@ -809,37 +829,7 @@ export class Partie {
         };
     }
 
-    a_elections() {
-        // Ce sont d'abord les syndiqué·es qui font campagne et ramènent des voix
-        const score = borne(8 + this.adherents * 3 + this.relais.length * 2 + this.formes.impliquer * 0.5 + this.confiance * 0.15 + this.interne / ECHELLE * 0.15 + (this.rng() - 0.5) * 6, 8, 82);
-        const sieges = 13; // de 500 à 599 salarié·es (article R2314-1)
-        const elus = Math.max(score >= 10 ? 1 : 0, Math.round(sieges * score / 100));
-        this.faits.elus = elus;
-        this.nouvelle();
-        this.voix = Math.round(score);
-        const poids = this.voix >= 50
-            ? 'Majorité des voix : aucun accord majoritaire ne peut se faire sans la CGT.'
-            : 'Avec au moins 10 %, la CGT est représentative et peut négocier. Au-delà de 50 %, aucun accord majoritaire ne se ferait sans elle.';
-        this.jour += 14;
-        this.changer({ confiance: 5, interne: this.entier(3, 7) });
-        this.effets.push({ type: 'tracts' });
-        return {
-            titre: 'Élections du CSE',
-            texte: `Avec ${this.adherents} syndiqué·es pour faire campagne, la liste CGT obtient ${this.voix} % des voix au premier tour et ${elus} élu·e(s) sur ${sieges}.`,
-            sousTexte: `${poids} Reste à désigner le délégué syndical : qui les syndiqué·es proposent-ils ?`,
-            choix: [
-                { id: 'collectif', label: 'Choisir en réunion des syndiqués', detail: 'On débat, on vote, la personne rend des comptes.' },
-                { id: 'moi', label: 'Me désigner tout de suite', detail: 'Plus rapide, mais personne n’a été consulté.' }
-            ],
-            suite: ([c]) => {
-                this.faits.ds = true;
-                this.changer({ confiance: c === 'collectif' ? 6 : -5 });
-                return this.info('Délégué·e syndical·e désigné·e',
-                    c === 'collectif' ? 'La réunion des syndiqué·es a choisi. Le mandat est clair et collectif.'
-                        : 'Le mandat existe, mais des collègues disent qu’on a décidé sans eux.');
-            }
-        };
-    }
+    a_elections() { return this.ficheCampagneCse(); }
 
     a_ag() {
         return {
@@ -856,9 +846,11 @@ export class Partie {
                 this.delais.ag = 40;
                 this.jour += 1;
                 if (c === 'bilan') {
+                    this.reparer(8);
                     this.changer({ confiance: 7 });
                     return this.info('La parole circule', 'Des désaccords s’expriment, des idées aussi. On repart avec un plan partagé.');
                 }
+                this.reparer(5);
                 this.changer({ confiance: 4, pression: -4, caisse: 120 });
                 return this.info('Comptes présentés', 'Chaque euro est expliqué. Plusieurs collègues remettent au pot.');
             }
@@ -1297,7 +1289,7 @@ export class Partie {
                 n('Syndiquer des collègues', this.adherents, 6),
                 n('Formation « S’impliquer »', this.formes.impliquer, 4),
                 o('Faire adopter le cahier revendicatif', f.cahier),
-                o('Se présenter aux élections du CSE', f.elus > 0 && f.ds),
+                o('Faire campagne aux élections du CSE', f.elus > 0 && f.ds),
                 mobiliser('Mobiliser', OBJECTIF_SECTION)
             ];
             case 3: return [
@@ -1373,6 +1365,7 @@ export class Partie {
         }
         this.prochainSpontane -= dt;
         this.vieillirDemandes(dt);
+        this.animer(dt);
         if ((this.prochaineDemande -= dt) <= 0) {
             this.prochaineDemande = 45;
             this.nouvelleDemande();
@@ -1399,7 +1392,7 @@ export class Partie {
     }
 
     evenementPret() {
-        return !this.fin && this.niveau >= 2 && (!!this.departsEnAttente || this.syndicatDemande() || this.assembleePrete() || (this.prochaineSection <= 0 && !!this.sectionAProposer()) || this.prochainEvenement <= 0 || this.prochaineReunion <= 0 || (!this.incident && this.prochainIncident <= 0));
+        return !this.fin && this.niveau >= 2 && (!!this.departsEnAttente || this.bilans.length > 0 || this.rivalPret || this.syndicatDemande() || this.assembleePrete() || (this.prochaineSection <= 0 && !!this.sectionAProposer()) || this.prochainEvenement <= 0 || this.prochaineReunion <= 0 || (!this.incident && this.prochainIncident <= 0));
     }
 
     // Les syndiqué·es demandent d’eux-mêmes le syndicat, puis tiennent leurs assemblées
@@ -1408,6 +1401,8 @@ export class Partie {
 
     evenement(forcer = null) {
         if (!forcer && this.departsEnAttente) return this.ficheDeparts();
+        if (!forcer && this.bilans.length) return this.ficheBilan();
+        if (!forcer && this.rivalPret) return this.ficheRival();
         if (!forcer && this.prochaineReunion <= 0) return this.reunionChef();
         if (!forcer && !this.incident && this.prochainIncident <= 0) return this.alerteChef();
         if (!forcer && this.syndicatDemande()) return this.a_syndicat();
@@ -1542,6 +1537,6 @@ export class Partie {
     }
 }
 
-Object.assign(Partie.prototype, VIE);
+Object.assign(Partie.prototype, VIE, CAMPAGNE);
 
 export { ENTREPRISE, EFFECTIF };

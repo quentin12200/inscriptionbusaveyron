@@ -99,5 +99,63 @@ for (let g = 1; g <= 100; g++) {
 }
 verifier(chefs > 0 && restes === 0 && bloquees === 0, `les chefs s’interposent (${chefs} fois) sans rien bloquer pour toujours`);
 
+// ---------- La vie du syndicat : campagnes, demandes, concurrence ----------
+const partieAvecSection = (g, adherents = 4) => {
+    const p = new Partie(g);
+    Object.assign(p, { niveau: 2, interne: 40, adherents, confiance: 70 });
+    p.faits.section = true;
+    return p;
+};
+const laisser = (p, secondes) => { for (let t = 0; t < secondes; t++) p.avancer(1); };
+
+// La campagne de syndicalisation passe par l’assemblée et prend du temps
+const c = partieAvecSection(3);
+const avantCampagne = c.adherents;
+const ag = c.action('syndiquer');
+verifier(ag.titre.startsWith('Assemblée générale') && c.adherents === avantCampagne, 'la campagne de syndicalisation se décide en assemblée');
+ag.suite(['tous']);
+verifier(!!c.campagne && c.adherents === avantCampagne, 'elle ne rapporte rien d’un coup');
+verifier(!!c.listeActions().find((a) => a.id === 'syndiquer').bloque, 'pas deux campagnes à la fois');
+const reprise = Partie.restaurer(JSON.parse(JSON.stringify(c.exporter())));
+laisser(c, 70); laisser(reprise, 70);
+verifier(!c.campagne && c.adherents > avantCampagne && c.bilans.length === 1, `au bout du temps, des cartes et un bilan (${avantCampagne} → ${c.adherents})`);
+verifier(c.servicesVides().length === 0, 'les binômes apportent la CGT dans tous les services');
+verifier(reprise.adherents === c.adherents, 'une campagne reprise en cours de route se termine pareil');
+
+// Les demandes passent avant le reste
+const d = partieAvecSection(5, 12);
+d.demandesSyndiques.push({ id: 'paie', qui: 'Un·e syndiqué·e', age: 70, reprochee: true });
+verifier(!!d.listeActions().find((a) => a.id === 'syndiquer').bloque && d.listeActions().find((a) => a.id === 'd:paie').urgent, 'une demande en retard bloque la campagne et passe en tête');
+d.demandesSyndiques[0].age = 149;
+laisser(d, 3);
+verifier(!d.demandesSyndiques.some((x) => x.id === 'paie') && d.adherents === 11, 'sans réponse, la carte est rendue');
+
+// Trop peu nombreux : une autre organisation s’installe
+const faible = partieAvecSection(7, 3);
+faible.prochaineDemande = 1e9;
+laisser(faible, 400);
+verifier(faible.rivalPret, 'trop peu de syndiqué·es : une autre organisation arrive');
+faible.ficheRival().suite(['insulte']);
+verifier(faible.rival && faible.rival.audience >= 20, 'mal y répondre la renforce');
+const fort = partieAvecSection(7, 30);
+fort.zones = Object.fromEntries(ZONES.map((z) => [z.id, 4]));
+fort.prochaineDemande = 1e9;
+laisser(fort, 400);
+verifier(!fort.rivalPret && !fort.rival, 'une CGT présente et nombreuse ne lui laisse pas de place');
+
+// Gagner le CSE : des syndiqué·es dans tous les services
+const voter = (zones) => {
+    const p = partieAvecSection(11, 14);
+    p.faits.cahier = ['salaires', 'conditions', 'embauches'];
+    p.zones = zones;
+    p.prochaineDemande = 1e9;
+    p.action('elections').suite(['equipes']);
+    laisser(p, 60);
+    return p;
+};
+const partout = voter(Object.fromEntries(ZONES.map((z) => [z.id, 2])));
+const coin = voter({ montage: 14 });
+verifier(partout.faits.elus > 0 && partout.voix > coin.voix + 10, `présente partout, la CGT fait bien plus de voix (${partout.voix} % contre ${coin.voix} %)`);
+
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');
 process.exit(echecs ? 1 : 0);

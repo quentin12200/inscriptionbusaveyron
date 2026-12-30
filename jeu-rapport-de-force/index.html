@@ -27,7 +27,7 @@
                 <span class="etiq">Mobilisés</span><strong id="j-mob">0</strong>
             </div>
             <div class="jauge adherents" title="Syndiqué·es : plus il y en a, plus le rapport de force monte">
-                <span class="etiq">Syndiqués</span><em id="j-formes"></em><strong id="j-adh">1</strong>
+                <span class="etiq">Syndiqués<span class="long"> / 500</span></span><em id="j-formes"></em><strong id="j-adh">1</strong>
                 <span class="trait"><i id="t-adh"></i></span>
             </div>
             <div class="jauge" title="Confiance">
@@ -50,6 +50,7 @@
         <aside id="objectifs">
             <button type="button" id="replier" aria-expanded="true"><span id="niveau-titre"></span><span id="niveau-heure"></span></button>
             <ul id="liste-objectifs"></ul>
+            <p id="effectif"></p>
         </aside>
 
         <nav class="outils" aria-label="Menu du jeu">
@@ -64,7 +65,7 @@
 
         <div class="commandes">
             <button type="button" id="b-agir" hidden></button>
-            <button type="button" id="b-actions">✊ Actions <kbd>R</kbd></button>
+            <button type="button" id="b-actions">✊ Actions <em id="n-demandes" hidden></em> <kbd>R</kbd></button>
         </div>
 
         <div id="croix" aria-label="Se déplacer">
@@ -94,6 +95,7 @@
             <p>La lutte attendra une minute.</p>
             <div class="f-boutons">
                 <button type="button" class="principal" id="b-reprendre">Reprendre</button>
+                <button type="button" class="b-son-texte">🔊 Couper le son</button>
                 <button type="button" id="b-recommencer">Recommencer la partie</button>
                 <a class="bouton" href="../index.html">Retour au site</a>
             </div>
@@ -111,7 +113,7 @@
             <label><input type="checkbox" data-effet="pluie"> Pluie</label>
             <label><input type="checkbox" data-effet="particules"> Fumigènes, tracts, confettis</label>
             <label><input type="checkbox" data-effet="fine"> Image fine (haute résolution)</label>
-            <label><input type="checkbox" data-effet="son"> Son de l’atelier et de la pluie</label>
+            <label><input type="checkbox" data-effet="son"> Son (machines, pluie, sirène)</label>
             <div class="f-boutons"><button type="button" class="principal" data-fermer>Fermer</button></div>
         </div>
     </div>
@@ -123,7 +125,7 @@
             <dl>
                 <dt>Écouter</dt><dd>Poser une question ouverte et partir de ce que vit la personne.</dd>
                 <dt>Renseigner</dt><dd>Dire ce que prévoit le droit sur son problème, et montrer que d’autres le vivent.</dd>
-                <dt>Proposer</dt><dd>Proposer l’adhésion. Si ça hésite, demander pourquoi, écouter ce que la réponse dit vraiment (temps, peur, prix, image, politique, grève, résignation) et répondre à ce frein-là, sans forcer.</dd>
+                <dt>Proposer</dt><dd>Proposer l’adhésion. Si ça hésite, demander pourquoi, écouter ce que la réponse dit vraiment (le temps, la peur, le prix, l’image, la carrière, le sentiment de ne pas être à la hauteur… chaque personne a le sien) et répondre à ce frein-là, sans forcer.</dd>
             </dl>
             <h3>Se former : le parcours</h3>
             <dl>
@@ -132,6 +134,9 @@
                 <dt>Participer</dt><dd>Pour prendre des responsabilités dans la vie de la CGT.</dd>
                 <dt>Au mandat</dt><dd>Pour les élu·es et mandaté·es. Le congé de formation est de 12 jours par an, avec maintien du salaire ; la demande se dépose au moins 30 jours avant.</dd>
             </dl>
+            <h3>Le bouclier : les 9 principes de prévention</h3>
+            <p>Ils obligent l’employeur (article L4121-2 du Code du travail).</p>
+            <ol id="liste-principes"></ol>
             <h3>L’organisation de la CGT</h3>
             <dl id="liste-orga"></dl>
             <h3>Quelques dates</h3>
@@ -143,9 +148,10 @@
 
     <div id="accueil" class="voile">
         <div class="carte large">
+            <button type="button" id="b-son-accueil" class="b-son-coin" aria-label="Couper le son">🔊</button>
             <p class="genre">Un jeu sur la lutte syndicale</p>
             <h1>Rapport <span>de force</span></h1>
-            <p>Tu es <strong>Rémi</strong>, opérateur chez <strong>Korvane Industries</strong>, à Valmerande. Au nom de la compétitivité, le droit n’y est plus respecté. Seul, tu n’obtiendras rien. À plusieurs, tout change.</p>
+            <p>Tu es <strong>Rémi</strong>, opérateur chez <strong>Korvane Industries</strong>, à Valmerande (500 salariés). Au nom de la compétitivité, le droit n’y est plus respecté. Seul, tu n’obtiendras rien. À plusieurs, tout change.</p>
             <ul class="aide">
                 <li><strong>Se déplacer</strong> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches ; boutons à l’écran sur téléphone.</li>
                 <li><strong>Parler</strong> : <kbd>Espace</kbd> près d’un collègue marqué d’un «&nbsp;!&nbsp;».</li>

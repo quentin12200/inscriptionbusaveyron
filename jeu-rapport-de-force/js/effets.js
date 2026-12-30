@@ -73,7 +73,7 @@ export function creerHalos(scene, halos) {
 
 const ShaderSolMouille = {
     name: 'SolMouille',
-    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uT: { value: 0 }, uMouille: { value: 1 }, uPluie: { value: 1 }, uSec: { value: new THREE.Vector4() } },
+    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uT: { value: 0 }, uMouille: { value: 1 }, uPluie: { value: 1 }, uSec: { value: new THREE.Vector4() }, uSec2: { value: new THREE.Vector4() } },
     vertexShader: /* glsl */`
         uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vMonde;
         void main(){
@@ -82,7 +82,7 @@ const ShaderSolMouille = {
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
     fragmentShader: /* glsl */`
-        uniform sampler2D tDiffuse; uniform vec3 color; uniform float uT, uMouille, uPluie; uniform vec4 uSec;
+        uniform sampler2D tDiffuse; uniform vec3 color; uniform float uT, uMouille, uPluie; uniform vec4 uSec, uSec2;
         varying vec4 vUv; varying vec3 vMonde;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float bruit(vec2 p){
@@ -93,6 +93,7 @@ const ShaderSolMouille = {
             vec2 m = vMonde.xz;
             // Sous un toit, pas de flaques
             if (m.x > uSec.x && m.y > uSec.y && m.x < uSec.z && m.y < uSec.w) discard;
+            if (m.x > uSec2.x && m.y > uSec2.y && m.x < uSec2.z && m.y < uSec2.w) discard;
             float flaque = smoothstep(0.45, 0.66, bruit(m * 0.17) * 0.72 + bruit(m * 0.6) * 0.28);
             // Ronds des gouttes
             vec2 cel = floor(m * 1.5), f = fract(m * 1.5) - 0.5;
@@ -119,7 +120,7 @@ const ShaderSolMouille = {
         }`
 };
 
-export function creerSolMouille(scene, taille, abri) {
+export function creerSolMouille(scene, taille, [abri, abri2]) {
     const sol = new Reflector(new THREE.PlaneGeometry(200, 400), {
         shader: ShaderSolMouille, textureWidth: taille.x, textureHeight: taille.y,
         multisample: 0, color: 0xffffff, clipBias: 0.003
@@ -130,13 +131,14 @@ export function creerSolMouille(scene, taille, abri) {
     sol.material.depthWrite = false;
     sol.material.blending = THREE.AdditiveBlending;
     sol.material.uniforms.uSec.value.set(abri.x0, abri.z0, abri.x1, abri.z1);
+    sol.material.uniforms.uSec2.value.set(abri2.x0, abri2.z0, abri2.x1, abri2.z1);
     scene.add(sol);
     return sol;
 }
 
 // ---------- Particules ----------
 
-export function creerPluie(scene, nombre, abri) {
+export function creerPluie(scene, nombre, [abri, abri2]) {
     const pos = new Float32Array(nombre * 2 * 3);
     const graine = new Float32Array(nombre * 2 * 4);
     for (let i = 0; i < nombre; i++) {
@@ -147,11 +149,11 @@ export function creerPluie(scene, nombre, abri) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('graine', new THREE.BufferAttribute(graine, 4));
-    const u = { uT: { value: 0 }, uC: { value: new THREE.Vector3() }, uForce: { value: 1 }, uSec: { value: new THREE.Vector4(abri.x0, abri.z0, abri.x1, abri.z1) } };
+    const u = { uT: { value: 0 }, uC: { value: new THREE.Vector3() }, uForce: { value: 1 }, uSec: { value: new THREE.Vector4(abri.x0, abri.z0, abri.x1, abri.z1) }, uSec2: { value: new THREE.Vector4(abri2.x0, abri2.z0, abri2.x1, abri2.z1) } };
     const pluie = new THREE.LineSegments(g, new THREE.ShaderMaterial({
         uniforms: u, transparent: true, depthWrite: false,
         vertexShader: /* glsl */`
-            attribute vec4 graine; uniform float uT; uniform vec3 uC; uniform vec4 uSec; varying float a; varying float sec;
+            attribute vec4 graine; uniform float uT; uniform vec3 uC; uniform vec4 uSec, uSec2; varying float a; varying float sec;
             void main(){
                 vec3 boite = vec3(52.0, 26.0, 52.0);
                 vec3 p = graine.xyz * boite;
@@ -161,7 +163,8 @@ export function creerPluie(scene, nombre, abri) {
                 p = mod(p - centre + boite * 0.5, boite) - boite * 0.5 + centre;
                 p += graine.w * vec3(-0.06, 0.75, 0.0);
                 a = 1.0 - graine.w;
-                sec = step(uSec.x, p.x) * step(p.x, uSec.z) * step(uSec.y, p.z) * step(p.z, uSec.w);
+                sec = step(uSec.x, p.x) * step(p.x, uSec.z) * step(uSec.y, p.z) * step(p.z, uSec.w)
+                    + step(uSec2.x, p.x) * step(p.x, uSec2.z) * step(uSec2.y, p.z) * step(p.z, uSec2.w);
                 gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
             }`,
         fragmentShader: 'uniform float uForce; varying float a; varying float sec; void main(){ if (sec > 0.5) discard; gl_FragColor = vec4(0.62, 0.72, 0.92, (0.08 + a * 0.3) * uForce); }'

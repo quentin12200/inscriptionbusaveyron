@@ -8,7 +8,9 @@ import { Foule, Banderole } from './foule.js';
 import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
 import { Interface } from './interface.js';
 import { enregistrer, lire, effacer } from './sauvegarde.js';
-import { construireAtelier, ATELIER, dansAtelier } from './atelier.js';
+import { construireAtelier, ATELIER } from './atelier.js';
+import { construireEntrepot, ENTREPOT } from './entrepot.js';
+import { construireCour } from './cour.js';
 import { Son } from './son.js';
 
 const $ = (id) => document.getElementById(id);
@@ -61,7 +63,11 @@ function demarrer() {
 
     const temps = { value: 0 };
     const monde = construireMonde(scene);
-    const atelier = construireAtelier(scene, monde, hasard(11), { modeste });
+    // Ce qui passe entre la caméra et Rémi s'efface : une seule profondeur pour tous les lieux
+    const coupe = { value: 0 };
+    const atelier = construireAtelier(scene, monde, hasard(11), coupe, { modeste });
+    const entrepot = construireEntrepot(scene, monde, hasard(12), coupe);
+    const cour = construireCour(scene, monde, hasard(13), coupe, { modeste });
     const repousser = fabriquerCollisions(monde.colliders);
     const ciel = creerCiel(scene);
 
@@ -125,9 +131,9 @@ function demarrer() {
             Math.max(64, Math.round(window.innerWidth * echelle)),
             Math.max(64, Math.round(window.innerHeight * echelle)));
     };
-    const solMouille = creerSolMouille(scene, tailleReflet(), ATELIER);
+    const solMouille = creerSolMouille(scene, tailleReflet(), [ATELIER, ENTREPOT]);
     solMouille.getReflectionCamera(camera).layers.set(0);
-    const pluie = creerPluie(scene, modeste ? 1400 : 3800, ATELIER);
+    const pluie = creerPluie(scene, modeste ? 1400 : 3800, [ATELIER, ENTREPOT]);
     const son = new Son(reglages.son);
     const fumee = new Fumee(scene, modeste ? 140 : 340);
     const tracts = new Papiers(scene, modeste ? 120 : 260, 0.24, 0.34);
@@ -206,7 +212,7 @@ function demarrer() {
     const demande = new URLSearchParams(location.search).get('graine');
     if (demande) graine = parseInt(demande, 10) || graine;
     let partie = new Partie(graine);
-    const foule = new Foule(scene, { capacite: 1100, detail: modeste ? 'bas' : 'haut', temps, repousser });
+    const foule = new Foule(scene, { capacite: 1400, detail: modeste ? 'bas' : 'haut', temps, repousser });
 
     const etat = {
         lance: false, pause: false, yaw: 0, vitesse: 0, elan: 0, manif: null, repere: null, rassemble: false,
@@ -217,8 +223,10 @@ function demarrer() {
         for (const p of partie.personnes) foule.ajouterNomme(p.id);
         atelier.postesAnonymes.slice(0, modeste ? 10 : 16).forEach(([x, z, yaw]) => foule.poster(x, z, yaw));
         foule.peupler(modeste ? 12 : 22, { x0: -46, x1: -12, z0: 70, z1: 100, rayon: 3 });
-        foule.peupler(modeste ? 20 : 40, { x0: -36, x1: 50, z0: 46, z1: 64, rayon: 6 });
-        foule.peupler(modeste ? 10 : 22, { x0: 14, x1: 50, z0: 68, z1: 96, rayon: 3 });
+        cour.postesAnonymes.slice(0, modeste ? 6 : 10).forEach(([x, z, yaw]) => foule.poster(x, z, yaw));
+        foule.peupler(modeste ? 14 : 24, { x0: -36, x1: 50, z0: 46, z1: 64, rayon: 6 });
+        entrepot.postesAnonymes.slice(0, modeste ? 6 : 10).forEach(([x, z, yaw]) => foule.poster(x, z, yaw));
+        foule.peupler(modeste ? 4 : 8, { x0: 14, x1: 50, z0: 68, z1: 96, rayon: 3 });
         foule.peupler(modeste ? 30 : 70, { x0: -11.5, x1: 11.5, z0: -190, z1: 10, rayon: 6 });
         foule.peupler(modeste ? 8 : 16, { x0: -36, x1: -14, z0: -119, z1: -105, rayon: 3 });
     }
@@ -245,7 +253,7 @@ function demarrer() {
 
     function appliquerReglages() {
         son.activer(reglages.son);
-        $('b-son').textContent = reglages.son ? '🔊' : '🔇';
+        majBoutonSon();
         solMouille.visible = reglages.reflets;
         rendu.flou = reglages.flou;
         rendu.halo = reglages.halo;
@@ -289,6 +297,7 @@ function demarrer() {
         hemi.intensity = n.forceCiel;
         monde.regler(n.fenetres, n.neons, n.nuit);
         atelier.regler(ambiance.bas, n.nuit);
+        entrepot.regler(ambiance.bas, n.nuit);
         uHalos.uForce.value = 0.06 + n.nuit * 0.55;
         solMouille.material.uniforms.uMouille.value = n.mouille;
         solMouille.material.uniforms.uPluie.value = reglages.pluie ? n.pluie : 0;
@@ -312,6 +321,8 @@ function demarrer() {
         if (ui.panneau) { if (e.code === 'Escape') ui.fermerPanneau(); return; }
         if (ui.fiche) { if (ui.touche(e)) e.preventDefault(); return; }
         if (!etat.lance) return;
+        // « M » sur un clavier français comme sur un clavier anglais
+        if (e.key === 'm' || e.key === 'M') { basculerSon(); return; }
         if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); basculerPause(); return; }
         if (etat.pause) return;
         if (directions[e.code]) { e.preventDefault(); touches.add(directions[e.code]); return; }
@@ -339,18 +350,22 @@ function demarrer() {
     function majBoutonSon() {
         const b = $('b-son');
         b.textContent = reglages.son ? '🔊' : '🔇';
-        b.setAttribute('aria-label', reglages.son ? 'Couper le son' : 'Remettre le son');
+        b.setAttribute('aria-label', reglages.son ? 'Couper le son (M)' : 'Remettre le son (M)');
+        for (const t of document.querySelectorAll('.b-son-texte')) t.textContent = reglages.son ? '🔊 Couper le son' : '🔇 Remettre le son';
+        const coin = $('b-son-accueil');
+        coin.textContent = b.textContent;
+        coin.setAttribute('aria-label', b.getAttribute('aria-label'));
     }
-    majBoutonSon();
-    $('b-son').addEventListener('click', (e) => {
-        e.currentTarget.blur();
+    function basculerSon() {
         reglages.son = !reglages.son;
         for (const c of document.querySelectorAll('[data-effet="son"]')) c.checked = reglages.son;
         son.activer(reglages.son);
-        son.reveiller();
+        if (etat.lance) son.reveiller();
         memoriser();
         majBoutonSon();
-    });
+    }
+    majBoutonSon();
+    for (const b of document.querySelectorAll('#b-son, #b-son-accueil, .b-son-texte')) b.addEventListener('click', () => { b.blur(); basculerSon(); });
     function sonnerPrise() {
         son.reveiller();
         // Le temps que le navigateur ouvre le son
@@ -386,6 +401,13 @@ function demarrer() {
         etat.lance = true;
     }
     $('b-commencer').addEventListener('click', () => {
+        // Une partie enregistrée ne s’efface pas sur un seul toucher
+        const b = $('b-commencer');
+        if (!$('b-continuer').hidden && !b.dataset.sur) {
+            b.dataset.sur = '1';
+            b.textContent = 'Effacer la partie enregistrée et recommencer ?';
+            return;
+        }
         effacer();
         entrer();
         $('b-commencer').blur();
@@ -393,10 +415,19 @@ function demarrer() {
     });
 
     // ---------- Sauvegarde : on reprend là où on s’était arrêté ----------
-    const sauve = new URLSearchParams(location.search).has('rejouer') ? null : lire();
+    // « rejouer » ne vaut qu’une fois : gardé dans l’adresse, il effacerait la partie à chaque rechargement
+    const rejouer = new URLSearchParams(location.search).has('rejouer');
+    const enchainer = new URLSearchParams(location.search).has('suite');
+    if (rejouer || enchainer) {
+        const url = new URL(location.href);
+        url.searchParams.delete('rejouer');
+        url.searchParams.delete('suite');
+        history.replaceState(null, '', url);
+    }
+    const sauve = rejouer ? null : lire();
     if (sauve) {
         const b = $('b-continuer');
-        b.textContent = `Reprendre (niveau ${sauve.partie.niveau}, jour ${sauve.partie.jour})`;
+        b.textContent = `Reprendre (${sauve.partie.annee > 1 ? `année ${sauve.partie.annee}, ` : ''}niveau ${sauve.partie.niveau}, jour ${sauve.partie.jour})`;
         b.hidden = false;
         $('b-commencer').textContent = 'Nouvelle partie';
         $('b-commencer').classList.remove('principal');
@@ -409,6 +440,12 @@ function demarrer() {
         enregistrer({ partie: partie.exporter(), joueur: { x, z, yaw }, yaw: etat.yaw });
     }
     setInterval(sauvegarder, 3000);
+    // Et aussitôt qu’une conversation ou un choix se referme
+    let ficheOuverte = false;
+    function sauverApresChoix() {
+        if (ficheOuverte && !ui.fiche) sauvegarder();
+        ficheOuverte = !!ui.fiche;
+    }
     window.addEventListener('pagehide', sauvegarder);
     document.addEventListener('visibilitychange', () => { if (document.hidden) sauvegarder(); });
 
@@ -428,9 +465,13 @@ function demarrer() {
         etat.yaw = sauve.yaw;
         foule.accorder(partie.mobilises);
         mettreEnRang(foule.joueur.x, foule.joueur.z);
+        // Le décor retrouve ce qui a été gagné
+        if (partie.faits.section) partie.effets.push({ type: 'section' });
+        if (partie.faits.piquet) partie.effets.push({ type: 'piquet' });
+        if (partie.faits.blocage) partie.effets.push({ type: 'blocage' });
         majAmbiance(0, true);
         premiereImage = true;
-        ui.message('Partie reprise.', 'bien');
+        ui.message(partie.annee > 1 && partie.jour === 1 ? `Année ${partie.annee} : on repart avec ${partie.adherents} syndiqué·es.` : 'Partie reprise.', 'bien');
         sonnerPrise();
     });
 
@@ -484,13 +525,15 @@ function demarrer() {
     }
 
     function contexte() {
+        const danger = partie.dangersRestants().find((d) => distance(d) < 3.6);
+        if (danger) return { texte: `🦺 Inspecter : ${danger.nom}`, faire: () => ui.ouvrir(partie.inspecter(danger.id)) };
         const p = voisin();
         if (p) return { texte: `💬 Parler à ${p.nom}`, faire: () => ui.ouvrir(partie.dialogue(p.id)) };
         for (const id of ['ul', 'ud', 'direction']) {
             const lieu = LIEUX[id];
             if (distance(lieu) > 7) continue;
-            const a = partie.listeActions().find((x) => x.lieu === id);
-            if (!a || a.bloque) continue;
+            const a = partie.listeActions().find((x) => x.lieu === id && !x.bloque && !x.fini);
+            if (!a) continue;
             const texte = id === 'direction' ? '🤝 Ouvrir la NAO' : `🚪 ${a.nom}`;
             return { texte, faire: () => lancer(a.id) };
         }
@@ -506,7 +549,8 @@ function demarrer() {
         if (ui.bloque || etat.pause || !etat.lance) return;
         const liste = partie.listeActions();
         // On montre ce qui est possible maintenant, et un aperçu du niveau suivant
-        const visibles = liste.filter((a) => a.niveau <= partie.niveau + 1);
+        // Le possible d’abord : la liste est longue sur un téléphone
+        const visibles = liste.filter((a) => a.niveau <= partie.niveau + 1 && !a.fini).sort((a, b) => !!a.bloque - !!b.bloque);
         const competences = partie.competencesEtat();
         const acquises = competences.filter((c) => c.acquise).length;
         const prochaine = competences.find((c) => !c.acquise);
@@ -514,7 +558,7 @@ function demarrer() {
             genre: 'action',
             titre: 'Que fait-on ?',
             sousTexte: prochaine ? `Prochaine compétence : ${prochaine.nom.toLowerCase()}, à ${prochaine.seuil} syndiqué·es (${partie.adherents}/${prochaine.seuil}).` : 'Toutes les compétences sont débloquées.',
-            texte: `Niveau ${partie.niveau} · Mobilisé·es : ${partie.mobilises} · Syndiqué·es : ${partie.adherents}`,
+            texte: `Niveau ${partie.niveau} · Mobilisé·es : ${partie.mobilises}${partie.externe ? ` (${partie.composition})` : ''} · Syndiqué·es : ${partie.adherents}`,
             choix: visibles.map((a) => ({
                 id: a.id, label: a.nom, bloque: a.bloque,
                 detail: a.lieu && distance(LIEUX[a.lieu]) > 8 ? `${a.detail} → Je t’y guide.` : a.detail
@@ -545,7 +589,7 @@ function demarrer() {
             return;
         }
         etat.repere = null;
-        const enReunion = ['ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
+        const enReunion = ['syndicat', 'ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
         if (enReunion) { foule.rassembler(foule.joueur.x, foule.joueur.z); etat.rassemble = true; }
         ui.ouvrir(partie.action(id), () => { if (etat.rassemble) { foule.defiler(); etat.rassemble = false; } });
     }
@@ -634,7 +678,9 @@ function demarrer() {
         majManif();
         if (partie.fin && !ui.bloque && !etat.finMontree) {
             etat.finMontree = true;
-            effacer();
+            const suivante = Partie.restaurer(partie.exporter());
+            suivante.nouveauCycle();
+            enregistrer({ partie: suivante.exporter(), joueur: { x: DEPART.x, z: DEPART.z, yaw: Math.PI }, yaw: 0 });
             etat.manif = null;
             const f = partie.fin;
             setTimeout(() => ui.ouvrir({
@@ -644,10 +690,15 @@ function demarrer() {
                 lignes: f.lignes.length ? f.lignes : null,
                 sousTexte: f.bilan.join(' · '),
                 choix: [
+                    { id: 'suite', label: 'L’année suivante : la lutte continue', detail: 'On garde les syndiqué·es, les formé·es et les élu·es. Nouvelle négociation, direction plus dure.' },
                     { id: 'rejouer', label: 'Rejouer autrement', detail: 'Plus patiemment, ou plus frontalement : la partie se déroulera différemment.' },
                     { id: 'rester', label: 'Regarder la place' }
                 ],
-                suite: ([c]) => { if (c === 'rejouer') setTimeout(recommencer, 0); return null; }
+                suite: ([c]) => {
+                    if (c === 'rejouer') setTimeout(recommencer, 0);
+                    if (c === 'suite') setTimeout(continuer, 0);
+                    return null;
+                }
             }), f.type === 'essoufflement' ? 900 : 4200);
         }
     }
@@ -675,14 +726,25 @@ function demarrer() {
         location.replace(url);
     }
 
+    // Recharger remet la ville à neuf ; la partie de l’année suivante reprend aussitôt
+    function continuer() {
+        etat.oublier = true;
+        const url = new URL(location.href);
+        url.searchParams.delete('graine');
+        url.searchParams.set('suite', '1');
+        location.replace(url);
+    }
+
     // ---------- Guidage ----------
     function cibleGuidage() {
         if (etat.manif) { const c = etat.manif.etapes[etat.manif.index]; return { x: c.x, z: c.z, nom: etat.manif.index === 0 ? 'Départ de la manif' : 'Cortège' }; }
         if (etat.repere) return LIEUX[etat.repere];
         if (partie.fin) return null;
+        const dangers = partie.dangersRestants();
+        if (dangers.length) return dangers.reduce((m, d) => (distance(d) < distance(m) ? d : m));
         const restants = partie.objectifs().filter((o) => !o.fait);
         const faits = partie.faits;
-        const besoinGens = partie.niveau < 4 ? restants.some((o) => o.texte.startsWith('Mobiliser')) : partie.mobilises < 300;
+        const besoinGens = partie.niveau < 4 ? restants.some((o) => o.texte.startsWith('Mobiliser')) : restants.some((o) => o.texte.startsWith('Mobiliser'));
         if (partie.niveau === 5) return LIEUX.direction;
         if (partie.niveau === 4) {
             if (!faits.ul) return LIEUX.ul;
@@ -914,23 +976,38 @@ function demarrer() {
         });
     }
 
-    // ---------- L’atelier : ce qu’on y voit et ce qu’on y entend ----------
+    // ---------- Les lieux de travail : ce qu’on y voit et ce qu’on y entend ----------
     const proximite = (x, z, portee) => Math.max(0, 1 - Math.hypot(foule.joueur.x - x, foule.joueur.z - z) / portee);
-    function majAtelier(t, dt) {
+    const presenceDans = (zone, arret) => {
+        const j = foule.joueur;
+        const loin = Math.hypot(Math.max(zone.x0 - j.x, 0, j.x - zone.x1), Math.max(zone.z0 - j.z, 0, j.z - zone.z1));
+        return etat.lance && !arret ? Math.max(0, 1 - loin / 24) ** 1.5 : 0;
+    };
+    const vuDe = new THREE.Vector3();
+    function majLieux(t, dt) {
         const j = foule.joueur;
         const arret = !!(partie.faits.reconductible || partie.faits.blocage);
         foule.arret = arret;
+        // Profondeur de Rémi : tout ce qui est devant, en hauteur, s'efface
+        vuDe.set(j.x, 1.4, j.z).applyMatrix4(camera.matrixWorldInverse);
+        coupe.value = Math.max(2, -vuDe.z + 0.6);
+        const gens = [j, ...foule.suiveurs];
         atelier.afficher(!!partie.faits.section, partie.adherents);
-        const bruit = atelier.maj(t, dt, camera, j, { arret, fumee, particules: reglages.particules });
-        const loin = Math.hypot(
-            Math.max(ATELIER.x0 - j.x, 0, j.x - ATELIER.x1),
-            Math.max(ATELIER.z0 - j.z, 0, j.z - ATELIER.z1));
-        const presence = etat.lance && !arret ? Math.max(0, 1 - loin / 26) ** 1.5 : 0;
-        if (bruit.coup && etat.lance && !ui.bloque) son.presse(proximite(-40, 72.4, 34));
+        const a = atelier.maj(t, dt, { arret, fumee, particules: reglages.particules });
+        const e = entrepot.maj(t, dt, { arret, gens });
+        const envol = cour.maj(t, dt, { joueur: j, gens });
+        const dedans = presenceDans(ATELIER, false) === 1 || presenceDans(ENTREPOT, false) === 1;
+        if (etat.lance && !ui.bloque) {
+            if (a.coup) son.presse(proximite(-40, 72.4, 34));
+            if (e.bip) son.bip(proximite(31, 89, 26), 1760);
+            if (e.recul) son.bip(proximite(e.x, 83.7, 30), 1050);
+            if (envol) son.envol(proximite(j.x, j.z, 1));
+        }
         son.maj({
-            presence,
-            pluie: etat.lance && reglages.pluie ? ambiance.nombres.pluie * (dansAtelier(j.x, j.z) ? 0.2 : 1) : 0,
-            soudure: bruit.soudure && etat.lance ? proximite(-13.2, 73.6, 22) : 0,
+            presence: presenceDans(ATELIER, arret),
+            entrepot: presenceDans(ENTREPOT, arret),
+            pluie: etat.lance && reglages.pluie ? ambiance.nombres.pluie * (dedans ? 0.2 : 1) : 0,
+            soudure: a.soudure && etat.lance ? proximite(-13.2, 73.6, 22) : 0,
             discret: ui.bloque
         });
     }
@@ -958,7 +1035,8 @@ function demarrer() {
         majAmbiance(dt, false);
         majCamera(dt);
         majLumieres(t, dt);
-        majAtelier(t, dt);
+        majLieux(t, dt);
+        sauverApresChoix();
         fumee.maj(dt);
         tracts.maj(dt, t);
         confettis.maj(dt, t);
@@ -993,7 +1071,8 @@ function demarrer() {
             $('chargement').textContent = 'Tout est prêt.';
             $('b-commencer').disabled = false;
             $('b-continuer').disabled = false;
-            if (new URLSearchParams(location.search).has('rejouer')) $('b-commencer').click();
+            if (rejouer) $('b-commencer').click();
+            if (enchainer && sauve) $('b-continuer').click();
         }
 
         // Si l'appareil peine, on baisse la qualité plutôt que de supprimer des effets

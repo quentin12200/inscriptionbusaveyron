@@ -21,7 +21,9 @@ export const LIEUX = {
 // Vers quoi chacun travaille (0 = vers la caméra de départ, PI = face au fond)
 export const ORIENTATIONS = {
     samira: 0.35, bruno: Math.PI, karim: -Math.PI / 2, elodie: Math.PI, lucas: -Math.PI / 2,
-    nadia: -Math.PI / 2, jeanmarc: -0.7, ines: Math.PI
+    nadia: -Math.PI / 2, jeanmarc: -0.7, ines: Math.PI,
+    fatou: -Math.PI / 2, thomas: -Math.PI / 2, aurelie: -Math.PI / 2, said: 0,
+    marc: Math.PI / 2, julie: 0, kevin: -Math.PI / 2
 };
 
 export const CARREFOURS = [-30, -85, -140, -182];
@@ -29,8 +31,8 @@ export const CARREFOURS = [-30, -85, -140, -182];
 export const POSTES = {
     samira: [-20, 92.6], bruno: [-13.4, 75.2], karim: [-33.7, 96.2], elodie: [-18.4, 81.6], lucas: [-37.2, 71.4],
     nadia: [-40.9, 84.4], jeanmarc: [-44.2, 97.4], ines: [-32.8, 88.6],
-    fatou: [-14, 52], thomas: [-34, 56], aurelie: [9, 58], said: [9, 24],
-    marc: [18, 74], julie: [31, 88], kevin: [44, 76],
+    fatou: [-14.4, 52.4], thomas: [-34.4, 55.8], aurelie: [8.3, 58], said: [9, 24],
+    marc: [44.3, 92.6], julie: [30.8, 88.1], kevin: [22.4, 95.6],
     claire: [27, 50], olivier: [36, 52], leila: [47, 50],
     hugo: [-10.6, -8], sandrine: [10.6, -62], mehdi: [10.6, -112], paul: [-10.6, -166], yvette: [-19, -111]
 };
@@ -256,7 +258,6 @@ export function construireMonde(scene, graine = 7) {
     }
     sol(-240, 240, -360, 240, -0.03, tex.asphalte, 14, 0x777780);
     sol(-62, 62, 20, 116, 0, tex.beton, 9);
-    sol(12, 54, 66, 104, 0.012, tex.beton, 6, 0x9aa3ac);
     // Avenue et rues transversales
     sol(-8, 8, -198, 20, 0.02, tex.asphalte, 8, 0xffffff, 0.55);
     for (const z of CARREFOURS.slice(0, 3)) sol(-80, 80, z - 5, z + 5, 0.024, tex.asphalte, 8, 0xffffff, 0.55);
@@ -278,7 +279,6 @@ export function construireMonde(scene, graine = 7) {
             marques.boite(x, 0.046, c - 6.4, 0.8, 0.004, 2.6, '#d4d1c4');
         }
     }
-    for (let x = 14; x < 54; x += 4) marques.boite(x, 0.02, 68, 0.14, 0.004, 3.4, '#e8c53a');
 
     // ----- Immeubles -----
     let prochaineEnseigne = 0;
@@ -487,29 +487,11 @@ export function construireMonde(scene, graine = 7) {
     mur(-8, 66, -8, 78); mur(-8, 90, -8, 104);
     for (const x of [-31, -21]) decor.boite(x, 2.5, 66, 0.4, 5, 0.4, '#565b66');
 
-    // Entrepôt logistique
+    // Entrepôt logistique : les murs bas ici, l'intérieur est construit dans entrepot.js
     mur(12, 104, 54, 104, 3, '#6f7784');
     mur(12, 66, 12, 80, 3, '#6f7784'); mur(12, 92, 12, 104, 3, '#6f7784');
-    const logi = panneau('LOGISTIQUE', { couleur: '#52ff9a', taille: 1 });
-    logi.position.set(30, 4.4, 103.6);
-    enseignes.add(logi);
-    for (const x of [18, 26, 34, 42]) {
-        for (const y of [0.15, 1.5, 2.85]) decor.boite(x, y, 99, 5, 0.12, 1.6, '#d9741f');
-        for (const dx of [-2.4, 2.4]) decor.boite(x + dx, 1.8, 99, 0.12, 3.6, 1.6, '#2b4c7e');
-        for (let k = 0; k < 9; k++) decor.boite(x + entre(-1.8, 1.8), choix([0.65, 2, 3.35]), 99 + entre(-0.3, 0.3), entre(0.6, 1.1), entre(0.5, 0.9), 0.9, choix(['#a9804f', '#8f6a40', '#b9925e']));
-        solide(x - 2.6, x + 2.6, 98, 100);
-    }
-    function chariot(x, z, rot) {
-        const g = new Lot();
-        g.boite(0, 0.8, 0, 1.4, 0.9, 2, '#e8b21d'); g.boite(0, 1.75, -0.3, 1.2, 0.1, 1.2, '#22242a');
-        g.boite(-0.55, 1.5, 0.25, 0.08, 1, 0.08, '#22242a'); g.boite(0.55, 1.5, 0.25, 0.08, 1, 0.08, '#22242a');
-        g.boite(0, 1.3, 1.1, 1, 2.4, 0.12, '#3a3d44'); g.boite(0, 0.2, 1.6, 0.9, 0.1, 1, '#3a3d44');
-        for (const dx of [-0.75, 0.75]) for (const dz of [-0.6, 0.6]) g.boite(dx, 0.35, dz, 0.25, 0.7, 0.7, '#131418');
-        const m = new THREE.Matrix4().makeRotationY(rot).setPosition(x, 0, z);
-        for (const geo of g.geos) { geo.applyMatrix4(m); decor.geos.push(geo); }
-        solide(x - 1.1, x + 1.1, z - 1.1, z + 1.1);
-    }
-    chariot(24, 81, 0.7); chariot(40, 94, -2.2);
+    mur(12, 66, 18, 66, 3, '#6f7784'); mur(30, 66, 30.4, 66, 3, '#6f7784'); mur(33.6, 66, 34, 66, 3, '#6f7784'); mur(46, 66, 54, 66, 3, '#6f7784');
+    mur(54, 66, 54, 76, 3, '#6f7784'); mur(54, 100, 54, 104, 3, '#6f7784');
     function camion(x, z, rot, couleur, texte) {
         const g = new Lot();
         g.boite(0, 2.3, -1.2, 2.7, 2.9, 6.4, '#dfe2e8');
@@ -532,7 +514,7 @@ export function construireMonde(scene, graine = 7) {
         const c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot));
         solide(x - (c * 1.4 + s * 4.2), x + (c * 1.4 + s * 4.2), z - (s * 1.4 + c * 4.2), z + (s * 1.4 + c * 4.2));
     }
-    camion(50, 92, Math.PI / 2, '#24508f', 'KORVANE');
+    camion(49.6, 92, Math.PI / 2, '#24508f', 'KORVANE');
     camion(56, 70, 0, '#b3262e', 'KORVANE');
     camion(-21, -15, Math.PI / 2, '#2f6f8f', 'RIBELLE');
 

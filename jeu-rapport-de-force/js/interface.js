@@ -1,6 +1,6 @@
 // Interface : jauges, objectifs, fenêtres de dialogue et de vote, réglages.
 
-import { ORGANISATION, REPERES } from './donnees.js';
+import { ORGANISATION, REPERES, PRINCIPES, EFFECTIF } from './donnees.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -22,9 +22,11 @@ export class Interface {
         this.panneau = null; // réglages ou repères
         this.listeOrga($('liste-orga'), ORGANISATION);
         this.listeOrga($('liste-dates'), REPERES);
+        $('liste-principes').append(...PRINCIPES.map((t) => el('li', null, t)));
         $('replier').addEventListener('click', () => {
             const ouvert = $('liste-objectifs').hidden;
             $('liste-objectifs').hidden = !ouvert;
+            $('effectif').hidden = !ouvert;
             $('replier').setAttribute('aria-expanded', ouvert);
         });
         for (const b of document.querySelectorAll('[data-fermer]')) b.addEventListener('click', () => this.fermerPanneau());
@@ -50,6 +52,9 @@ export class Interface {
             'j-opi': [Math.round(partie.opinion), String(Math.round(partie.opinion))],
             'j-rap': [partie.rapport, `${partie.rapport} %`]
         };
+        const demandes = partie.demandesSyndiques.length;
+        $('n-demandes').hidden = !demandes;
+        $('n-demandes').textContent = demandes;
         $('j-formes').textContent = partie.formes.impliquer ? `🎓${partie.formes.impliquer}` : '';
         // La barre sous « Syndiqués » : le chemin jusqu’à la prochaine compétence
         const prochaine = partie.competencesEtat().find((c) => !c.acquise);
@@ -78,11 +83,13 @@ export class Interface {
 
     objectifs(partie, niveau, heure) {
         const liste = partie.objectifs();
-        const cle = JSON.stringify([partie.niveau, partie.jour, liste]);
+        const part = Math.round(100 * partie.adherents / EFFECTIF);
+        const cle = JSON.stringify([partie.niveau, partie.jour, liste, part, partie.infos, partie.annee, partie.faits.section, partie.composition]);
         if (cle === this.cleObjectifs) return;
         this.cleObjectifs = cle;
         $('niveau-titre').textContent = `${partie.niveau}. ${niveau.titre}`;
-        $('niveau-heure').textContent = `J${partie.jour} · ${heure}`;
+        $('niveau-heure').textContent = `${partie.annee > 1 ? `An ${partie.annee} · ` : ''}J${partie.jour} · ${heure}`;
+        $('effectif').textContent = `${EFFECTIF} salarié·es · ${part} % syndiqué·es${partie.faits.section ? ` · ${partie.infos} % informé·es` : ''}${partie.externe ? `\nMobilisé·es : ${partie.composition}` : ''}`;
         $('liste-objectifs').replaceChildren(...liste.map((o) => el('li', o.fait ? 'fait' : '', o.texte)));
     }
 
@@ -173,7 +180,7 @@ export class Interface {
                     else if (selection.size < f.multiple.max) selection.add(c.id);
                     b.setAttribute('aria-pressed', selection.has(c.id));
                     valider.disabled = selection.size < f.multiple.min;
-                    valider.textContent = `Soumettre à l’AG (${selection.size}/${f.multiple.max})`;
+                    valider.textContent = `${f.multiple.verbe || 'Soumettre à l’AG'} (${selection.size}/${f.multiple.max})`;
                 });
             } else {
                 b.addEventListener('click', () => this.choisir([c.id]));
@@ -181,7 +188,8 @@ export class Interface {
             zone.append(b);
         });
         if (f.multiple) {
-            valider = el('button', 'valider', `Soumettre à l’AG (0/${f.multiple.max})`);
+            const verbe = f.multiple.verbe || 'Soumettre à l’AG';
+            valider = el('button', 'valider', `${verbe} (0/${f.multiple.max})`);
             valider.type = 'button';
             valider.disabled = true;
             valider.addEventListener('click', () => this.choisir([...selection]));

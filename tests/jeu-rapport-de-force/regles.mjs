@@ -316,5 +316,29 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     verifier(f.titre.startsWith('Section') && !!p.sections.montage, 'seul, l’assemblée choisit comme avant');
 }
 
+// ---------- La messagerie ----------
+{
+    const p = new Partie(5);
+    p.avancer(0.1);
+    verifier(!p.courriers.length, 'seul au départ : pas encore de message');
+    p.interne = 30;
+    p.adherents = 2;
+    p.avancer(0.1);
+    verifier(p.courriers.length === 1 && p.courriers[0].de === 'Union locale CGT' && p.courriers[0].objet.startsWith('Bravo') && !p.courriers[0].lu, 'le premier syndiqué : l’union locale félicite');
+    for (const n of [5, 10, 20]) { p.adherents = n; p.avancer(0.1); }
+    verifier(p.courriers.map((c) => c.id).join() === 'premier,cinq,dix,vingt' && p.courriers[3].texte.includes('assemblée'), 'à 5, 10 et 20, un message ; à 20, le syndicat se décide en assemblée');
+    p.faits.syndicat = true;
+    p.adherents = 50;
+    p.avancer(0.1);
+    p.avancer(0.1);
+    verifier(p.courriers.length === 6 && p.courriers.slice(4).every((c) => c.de === 'Union départementale CGT'), 'le syndicat grandit : l’union départementale écrit, une seule fois');
+    const boite = p.ficheBoite();
+    verifier(boite.choix.length === 7 && boite.suite(['premier']).sousTexte.includes('Union locale') && p.courriers[0].lu && p.ficheBoite().suite(['ok']) === null, 'la messagerie s’ouvre et retient ce qui est lu');
+    verifier(Partie.restaurer(p.exporter()).courriers[0].lu, 'les messages lus le restent après reprise');
+    const ancienne = p.exporter();
+    delete ancienne.courriers;
+    verifier(Partie.restaurer(ancienne).courriers.every((c) => c.lu), 'une ancienne sauvegarde ne fait pas pleuvoir les messages');
+}
+
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');
 process.exit(echecs ? 1 : 0);

@@ -510,3 +510,20 @@ export const PROPOSITIONS = [
     { id: 'comptes', zone: 'montage', titre: 'Présenter les comptes et à quoi sert la cotisation',
       pitch: '« C’est notre argent : on veut le voir et en décider. »', fait: 'Les comptes sont lus et discutés. La confiance se voit.', effet: { confiance: 4, caisse: 150 }, cartes: 2 }
 ];
+
+// La messagerie : l’union locale accompagne les premiers pas, l’union départementale prend aussi
+// sa part quand le syndicat existe. « adherents » compte Rémi
+export const COURRIERS = [
+    { id: 'premier', de: 'Union locale CGT', objet: 'Bravo pour ton premier syndiqué !', quand: (p) => p.adherents >= 2,
+        texte: 'Une carte de plus : tu n’es plus seul·e.\n\nUn·e syndiqué·e n’est pas un client. C’est quelqu’un qui propose, agit et décide avec toi : associe-le dès maintenant.\n\nLa porte de l’union locale est ouverte.' },
+    { id: 'cinq', de: 'Union locale CGT', objet: 'Cinq : vous êtes une équipe', quand: (p) => p.adherents >= 5,
+        texte: 'Réunissez-vous et partagez-vous les tâches : personne ne doit tout porter.\n\nSi ce n’est pas fait, créez la section. Et pensez à la formation syndicale.' },
+    { id: 'dix', de: 'Union locale CGT', objet: 'Dix : regardez où vous n’êtes pas', quand: (p) => p.adherents >= 10,
+        texte: 'Ouvrez le plan : dans quels services n’avez-vous encore personne ? C’est là qu’il faut aller.\n\nPour les élections du CSE, il faudra des candidat·es partout.' },
+    { id: 'vingt', de: 'Union locale CGT', objet: 'Et si vous créiez votre syndicat ?', quand: (p) => p.adherents >= 20 && !p.faits.syndicat,
+        texte: 'À vingt, la question se pose. Ce n’est ni à moi ni à toi d’y répondre : mettez-la à l’ordre du jour d’une assemblée des syndiqué·es.\n\nSi elle le décide, on vous accompagne pour les statuts, avec l’union départementale et la fédération.' },
+    { id: 'syndicat', de: 'Union départementale CGT', objet: 'Bienvenue au syndicat CGT Korvane', quand: (p) => !!p.faits.syndicat,
+        texte: 'Votre syndicat est né, décidé par ses syndiqué·es.\n\nLes prochains chantiers : faire vivre le bureau, organiser la politique financière, tenir vos assemblées. Appelez-nous quand vous en avez besoin.' },
+    { id: 'cinquante', de: 'Union départementale CGT', objet: 'Votre syndicat grandit', quand: (p) => !!p.faits.syndicat && p.adherents >= 50,
+        texte: 'Pensez aux sections par service, pour que chacun·e ait un endroit où parler de son travail.\n\nEt préparez des camarades à prendre la relève.' }
+];

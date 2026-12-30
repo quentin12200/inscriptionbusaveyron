@@ -4,8 +4,7 @@
 
 import {
     PROBLEMES, VOISINS, FREINS, COMPETENCES, FORMATIONS, REPONSES_OUI, REPONSES_NON, PERSONNES,
-    RELANCES, REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF, ZONES
-} from './donnees.js';
+    RELANCES, REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF, ZONES, COURRIERS } from './donnees.js';
 import { COLLEGUES } from './collegues.js';
 import { VIE, SEUIL_SYNDICAT } from './vie.js';
 import { CAMPAGNE, DELAI_RETARD } from './campagne.js';
@@ -127,6 +126,7 @@ export class Partie {
         this.prochaineAssemblee = 25;
         this.prochaineSection = 50;
         this.camarade = null;        // celui ou celle qui joue avec nous : { nom, zone }
+        this.courriers = [];         // les messages de l’union locale et de l’union départementale
         this.incident = null;        // un chef s’en prend à quelqu’un
         this.prochainIncident = 45;
         this.prochaineReunion = 80;  // le chef réunit les salarié·es
@@ -200,6 +200,8 @@ export class Partie {
         if (p.competences.has('syndicat')) p.faits.syndicat = true;
         // … ou quand l'entreprise était plus petite
         if (p.niveau > 1 && effectif !== EFFECTIF) p.interne = Math.round(p.interne * EFFECTIF / effectif);
+        // … ou d’avant la messagerie : ce qui est passé est déjà lu
+        if (!donnees.courriers) { p.releverCourrier(); for (const c of p.courriers) c.lu = true; }
         return p;
     }
 
@@ -668,6 +670,32 @@ export class Partie {
         const a = this.listeActions().find((x) => x.id === id);
         if (!a || a.bloque) return null;
         return id.startsWith('d:') ? this.repondreDemande(id.slice(2)) : this['a_' + id]();
+    }
+
+    // ---------- La messagerie ----------
+    releverCourrier() {
+        for (const c of COURRIERS) {
+            if (this.courriers.some((x) => x.id === c.id) || !c.quand(this)) continue;
+            this.courriers.push({ id: c.id, de: c.de, objet: c.objet, texte: c.texte, jour: this.jour, lu: false });
+        }
+    }
+
+    ficheCourrier(id) {
+        const c = this.courriers.find((x) => x.id === id);
+        if (!c) return null;
+        c.lu = true;
+        return { genre: 'courrier', titre: c.objet, texte: c.texte, sousTexte: `De : ${c.de} · J${c.jour}`, choix: [{ id: 'ok', label: 'Fermer' }] };
+    }
+
+    ficheBoite() {
+        const liste = [...this.courriers].reverse();
+        return {
+            genre: 'courrier',
+            titre: 'Messagerie',
+            texte: liste.length ? '' : 'Aucun message pour le moment. Le premier arrivera avec ton premier syndiqué.',
+            choix: liste.map((c) => ({ id: c.id, label: `${c.lu ? '' : '● '}${c.objet}`, detail: `${c.de} · J${c.jour}` })).concat({ id: 'ok', label: 'Fermer' }),
+            suite: ([id]) => this.ficheCourrier(id)
+        };
     }
 
     dejaFait(p) {
@@ -1351,6 +1379,7 @@ export class Partie {
     // ---------- Temps et événements ----------
 
     avancer(dt) {
+        this.releverCourrier();
         if (this.fin) return;
         this.horloge += dt;
         for (const k of Object.keys(this.delais)) this.delais[k] = Math.max(0, this.delais[k] - dt);

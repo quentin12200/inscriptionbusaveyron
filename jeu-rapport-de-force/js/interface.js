@@ -4,6 +4,21 @@ import { ORGANISATION, REPERES, PRINCIPES, EFFECTIF } from './donnees.js';
 
 const $ = (id) => document.getElementById(id);
 
+// Une image par action, pour le menu
+const ICONES = {
+    promesses: '🤞', tract: '📄', syndiquer: '🗣️', informer: '📱', relais: '🧭', collecte: '💰',
+    section: '🚩', syndicat: '🏛️', assemblee: '🙋', formation: '🎓', ag: '📢', rival: '⚠️', bloc: '✊',
+    cahier: '📋', elections: '🗳️', tournee: '🦺', heures: '⏱️', rp: '🧑‍🤝‍🧑', suivi: '🔎',
+    debrayage: '⏸️', piquet: '🔥', reconductible: '🔁', blocage: '🚚', nego: '⚖️',
+    ul: '🏠', ud: '🏢', inter: '🤝', manif: '📯', ulreunion: '🪑', compte: '📨',
+    gardiennage: '🛡️', maintenance: '🔧', nettoyage: '🧹', bureaux: '🖥️', nuit: '🌙', montage: '⚙️', logistique: '📦'
+};
+function icone(id) {
+    if (id.startsWith('d:')) return '📩';
+    if (id.startsWith('ag:s:')) return '🚩';
+    return ICONES[id.replace(/^ag:/, '')] || '•';
+}
+
 function el(balise, classe, texte) {
     const e = document.createElement(balise);
     if (classe) e.className = classe;
@@ -11,7 +26,7 @@ function el(balise, classe, texte) {
     return e;
 }
 
-const GENRES = { histoire: 'L’histoire de Rémi', dialogue: 'Conversation', patron: 'La direction réagit', bien: 'Bonne nouvelle', niveau: 'Nouvelle étape', plan: 'Le terrain', nego: 'La table', fin: 'Fin de partie', action: 'Ensemble', demande: 'Une demande', bilan: 'La semaine', congres: 'Le congrès de l’union locale' };
+const GENRES = { histoire: 'L’histoire de Rémi', dialogue: 'Conversation', patron: 'La direction réagit', bien: 'Bonne nouvelle', niveau: 'Nouvelle étape', plan: 'Le terrain', nego: 'La table', fin: 'Fin de partie', action: 'Ensemble', demande: 'Une demande', bilan: 'La semaine', congres: 'Le congrès de l’union locale', courrier: 'Messagerie' };
 
 // Le plan dessiné : rouge pointillé là où personne n’a sa carte, plus soutenu quand la section grandit
 function dessinerPlan(zones, choisir) {
@@ -82,6 +97,9 @@ export class Interface {
         const demandes = partie.demandesSyndiques.length + (partie.rival ? 1 : 0);
         $('n-demandes').hidden = !demandes;
         $('n-demandes').textContent = demandes;
+        const nonLus = partie.courriers.filter((c) => !c.lu).length;
+        $('n-courrier').hidden = !nonLus;
+        $('n-courrier').textContent = nonLus;
         $('j-formes').textContent = partie.formes.impliquer ? `🎓${partie.formes.impliquer}` : '';
         // La barre sous « Syndiqués » : le chemin jusqu’à la prochaine compétence
         const prochaine = partie.competencesEtat().find((c) => !c.acquise);
@@ -133,6 +151,18 @@ export class Interface {
         $('messages').append(m);
         while ($('messages').children.length > 3) $('messages').firstChild.remove();
         setTimeout(() => m.remove(), 4200);
+    }
+
+    // Un texto qui arrive : on le touche pour le lire
+    notifier(de, objet, ouvrir) {
+        // Un seul texto à l’écran : les autres attendent dans la messagerie
+        for (const ancien of $('messages').querySelectorAll('.sms')) ancien.remove();
+        const b = el('button', 'message sms');
+        b.type = 'button';
+        b.append(el('small', null, `✉ ${de}`), el('strong', null, objet));
+        b.addEventListener('click', () => { b.remove(); ouvrir(); });
+        $('messages').append(b);
+        setTimeout(() => b.remove(), 9000);
     }
 
     // Affiche une fiche ; la suite éventuelle s'enchaîne dans la même fenêtre
@@ -222,7 +252,8 @@ export class Interface {
         const selection = new Set();
         let valider = null;
         let volet = null;
-        f.choix.forEach((c, i) => {
+        if (f.menu) this.afficherMenu(f, zone);
+        else f.choix.forEach((c, i) => {
             if (c.groupe && c.groupe !== volet) {
                 volet = c.groupe;
                 zone.append(el('h3', c.urgent ? 'urgent' : '', volet));
@@ -259,7 +290,62 @@ export class Interface {
             zone.append(valider);
         }
         $('fenetre').firstElementChild.scrollTop = 0;
-        zone.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+        zone.querySelector('button:not(:disabled):not([data-onglet])')?.focus({ preventScroll: true });
+    }
+
+    // Le menu : ce qui presse en haut, un onglet par volet, une tuile par action
+    afficherMenu(f, zone) {
+        const tuile = (c, classe) => {
+            const b = el('button', classe);
+            b.type = 'button';
+            b.dataset.id = c.id;
+            b.disabled = !!c.bloque;
+            const corps = el('span', 'corps', c.label.replace(/^(📩|✊)\s*/u, ''));
+            if (c.bloque || c.detail) corps.append(el('small', null, c.bloque || c.detail));
+            if (classe !== 'pied') b.append(el('span', 'icone', icone(c.id)));
+            b.append(corps);
+            b.addEventListener('click', () => this.choisir([c.id]));
+            return b;
+        };
+        const presse = f.choix.filter((c) => c.urgent);
+        const pied = f.choix.filter((c) => c.groupe === 'Aussi');
+        const reste = f.choix.filter((c) => !c.urgent && c.groupe !== 'Aussi');
+        const volets = [...new Set(reste.map((c) => c.groupe))];
+
+        if (presse.length) {
+            const bloc = el('div', 'presse');
+            bloc.append(el('h3', 'urgent', '🔴 En priorité'), ...presse.map((c) => tuile(c, 'tuile urgent')));
+            zone.append(bloc);
+        }
+        const onglets = el('div', 'onglets');
+        onglets.setAttribute('role', 'tablist');
+        const grilles = volets.map((v) => {
+            const grille = el('div', 'grille');
+            grille.append(...reste.filter((c) => c.groupe === v).map((c) => tuile(c, 'tuile')));
+            return grille;
+        });
+        const montrer = (v) => {
+            this.onglet = v;
+            volets.forEach((x, i) => {
+                grilles[i].hidden = x !== v;
+                onglets.children[i].setAttribute('aria-selected', String(x === v));
+            });
+        };
+        for (const v of volets) {
+            const [image, ...nom] = v.split(' ');
+            const b = el('button', 'onglet');
+            b.type = 'button';
+            b.setAttribute('role', 'tab');
+            b.dataset.onglet = v;
+            const n = reste.filter((c) => c.groupe === v).length;
+            b.append(el('span', 'icone', image), el('span', null, nom.join(' ')), el('em', null, String(n)));
+            b.addEventListener('click', () => montrer(v));
+            onglets.append(b);
+        }
+        const bas = el('div', 'pied-menu');
+        bas.append(...pied.map((c) => tuile(c, 'pied')));
+        zone.append(onglets, ...grilles, bas);
+        if (volets.length) montrer(volets.includes(this.onglet) ? this.onglet : volets[0]);
     }
 
     // En tête du menu : la santé du syndicat et sa présence dans les services
@@ -288,7 +374,8 @@ export class Interface {
     // Touches 1 à 9 pour choisir, Échap pour les choix sans conséquence
     touche(e) {
         if (!this.fiche) return false;
-        const boutons = [...$('f-choix').querySelectorAll('button')];
+        // Au clavier : seulement ce que l’on voit, sans les onglets
+        const boutons = [...$('f-choix').querySelectorAll('button:not([data-onglet])')].filter((b) => b.offsetParent);
         const n = parseInt(e.key, 10) || (e.code.startsWith('Digit') ? parseInt(e.code.slice(5), 10) : 0);
         if (n >= 1 && n <= boutons.length) { boutons[n - 1].click(); return true; }
         if (e.key === 'Escape') {

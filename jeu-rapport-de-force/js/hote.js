@@ -311,7 +311,7 @@ export function creerHote({ ui, foule, etat, partie, pret, chefPres, rondes }) {
             return;
         }
         const { x, z, yaw } = foule.joueur;
-        liaison.envoyer({ t: 'pos', x, z, yaw, pause: etat.pause, chefs: rondes.map((r) => [r.ag.x, r.ag.z, r.ag.yaw]) });
+        liaison.envoyer({ t: 'pos', x, z, yaw, pause: etat.pause, reunion: foule.mode === 'rassemblement' ? foule.centre : null, chefs: rondes.map((r) => [r.ag.x, r.ag.z, r.ag.yaw]) });
         if (tic % 10 === 0) envoyerEtat();
         const f = accueilli.fin;
         if (f && !finEnvoyee) {

@@ -216,7 +216,7 @@ function demarrer() {
 
     const etat = {
         lance: false, pause: false, yaw: 0, vitesse: 0, elan: 0, manif: null, repere: null, rassemble: false,
-        finMontree: false, confettiJusqua: 0, ambiance: null, cible: null
+        finMontree: false, confettiJusqua: 0, ambiance: null, cible: null, lutteJusqua: 0
     };
 
     function peupler() {
@@ -386,6 +386,10 @@ function demarrer() {
     $('b-pause').addEventListener('click', (e) => { e.currentTarget.blur(); basculerPause(true); });
     $('b-reprendre').addEventListener('click', () => basculerPause(false));
     $('b-recommencer').addEventListener('click', () => recommencer());
+    $('b-courrier').addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.ficheBoite());
+    });
     $('b-syndicat').addEventListener('click', (e) => {
         e.currentTarget.blur();
         if (invite) { invite.syndicat(); return; }
@@ -394,7 +398,7 @@ function demarrer() {
     $('b-plan').addEventListener('click', (e) => {
         e.currentTarget.blur();
         if (invite) { invite.plan(); return; }
-        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(planADeux(partie.fichePlan()));
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(planADeux(partie.fichePlan()), finReunion);
     });
     $('b-actions').addEventListener('click', (e) => { e.currentTarget.blur(); menuActions(); });
     $('b-agir').addEventListener('click', (e) => { e.currentTarget.blur(); agir(); });
@@ -464,6 +468,17 @@ function demarrer() {
     setInterval(sauvegarder, 3000);
     // Et aussitôt qu’une conversation ou un choix se referme
     let ficheOuverte = false;
+    // Un nouveau message s’annonce comme un texto
+    const signales = new Set();
+    function majCourrier() {
+        if (!etat.lance || ui.bloque) return;
+        for (const c of partie.courriers) {
+            if (signales.has(c.id)) continue;
+            signales.add(c.id);
+            if (!c.lu) ui.notifier(c.de, c.objet, () => { if (!ui.bloque) ui.ouvrir(partie.ficheCourrier(c.id)); });
+        }
+    }
+
     function sauverApresChoix() {
         if (ficheOuverte && !ui.fiche) sauvegarder();
         ficheOuverte = !!ui.fiche;
@@ -482,15 +497,16 @@ function demarrer() {
         }
         entrer();
         $('b-continuer').blur();
-        for (const p of partie.personnes) if (p.rejoint) foule.rallier(p.id);
         Object.assign(foule.joueur, sauve.joueur, { vx: 0, vz: 0 });
         etat.yaw = sauve.yaw;
-        foule.accorder(dansLeCortege());
-        foule.devant(partie.mobilises - dansLeCortege());
+        const c = composition();
+        foule.escorter(c.ids, c.cartes);
+        foule.accorder(c.total);
+        foule.devant(partie.externe);
         mettreEnRang(foule.joueur.x, foule.joueur.z);
         // Le décor retrouve ce qui a été gagné
         if (partie.faits.section) partie.effets.push({ type: 'section' });
-        if (partie.faits.piquet) partie.effets.push({ type: 'piquet' });
+        if (partie.faits.piquet) partie.effets.push({ type: 'piquet', decor: true });
         if (partie.faits.blocage) partie.effets.push({ type: 'blocage' });
         majAmbiance(0, true);
         premiereImage = true;
@@ -619,7 +635,7 @@ function demarrer() {
         contexte()?.faire();
     }
 
-    const VOLETS = [['convaincre', '📣 Aller vers les collègues'], ['vie', '🤝 La vie du syndicat'], ['droits', '⚖️ Élus et droits'], ['lutte', '✊ La lutte'], ['ville', '🏙️ Dans la ville']];
+    const VOLETS = [['convaincre', '📣 Collègues'], ['vie', '🤝 Syndicat'], ['droits', '⚖️ Élu·es'], ['lutte', '✊ Lutte'], ['ville', '🏙️ Ville']];
 
     function menuActions() {
         if (ui.bloque || etat.pause || !etat.lance) return;
@@ -642,16 +658,14 @@ function demarrer() {
             genre: 'action',
             menu: true,
             titre: 'Que fait-on ?',
-            sousTexte: prochaine ? `Prochaine compétence : ${prochaine.nom.toLowerCase()}, à ${prochaine.seuil} syndiqué·es (${partie.adherents}/${prochaine.seuil}).` : 'Toutes les compétences sont débloquées.',
-            texte: `Niveau ${partie.niveau} · Mobilisé·es : ${partie.mobilises}${partie.externe ? ` (${partie.composition})` : ''} · Syndiqué·es : ${partie.adherents}`,
             tableau: partie.faits.section ? { vie: partie.vieSyndicale(), services: ZONES.map((z) => ({ court: z.court, n: partie.nombreZone(z.id) })), notes } : null,
             choix: volets.map((a) => ({
                 id: a.id, label: a.nom, groupe: a.volet, urgent: a.urgent,
                 detail: a.lieu && distance(LIEUX[a.lieu]) > 8 ? `${a.detail} → Je t’y guide.` : a.detail
             })).concat(
-                fermees.length ? { id: 'bientot', label: `🔒 Pas encore (${fermees.length})`, groupe: 'Aussi', detail: 'Ce qui reste à débloquer, et comment.' } : [],
-                { id: 'competences', label: `🔓 Compétences (${acquises}/${competences.length})`, groupe: 'Aussi', detail: 'Ce que la section sait faire, et ce qui s’ouvre en grandissant.' },
-                { id: 'non', label: 'Fermer', groupe: 'Aussi' }),
+                fermees.length ? { id: 'bientot', label: `🔒 Pas encore (${fermees.length})`, groupe: 'Aussi' } : [],
+                { id: 'competences', label: `🔓 Compétences ${acquises}/${competences.length}`, groupe: 'Aussi' },
+                { id: 'non', label: '✕ Fermer', groupe: 'Aussi' }),
             suite: ([id]) => {
                 if (id === 'non') return null;
                 if (id === 'bientot') {
@@ -667,7 +681,7 @@ function demarrer() {
                     return {
                         genre: 'action',
                         titre: 'Plus on est, plus on sait faire',
-                        texte: `Syndiqué·es : ${partie.adherents}`,
+                        texte: `Syndiqué·es : ${partie.adherents}${prochaine ? `. Prochaine : ${prochaine.nom.toLowerCase()}, à ${prochaine.seuil}.` : ''}`,
                         lignes: competences.map((c) => ({ nom: `${c.acquise ? '✓' : '🔒'} ${c.seuil} syndiqué·es`, texte: `${c.nom}. ${c.effet}` })),
                         choix: [{ id: 'ok', label: 'Fermer' }]
                     };
@@ -689,20 +703,26 @@ function demarrer() {
         etat.repere = null;
         const enReunion = ['syndicat', 'assemblee', 'ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
         const tenir = () => {
-            if (enReunion) { foule.rassembler(foule.joueur.x, foule.joueur.z); etat.rassemble = true; }
+            if (enReunion) reunir();
             return partie.action(id);
         };
         // À deux, une assemblée attend l’accord de l’autre
         let fiche = hote?.actif && seDecideADeux(partie, id) ? hote.convoquer(id, tenir) : tenir();
         if (id === 'nego') fiche = negoADeux(fiche);
-        ui.ouvrir(fiche, () => { if (etat.rassemble) { foule.defiler(); etat.rassemble = false; } });
+        ui.ouvrir(fiche, finReunion);
     }
+
+    // Une assemblée réunit les syndiqué·es : on les voit arriver de leurs services
+    function reunir() { foule.rassembler(foule.joueur.x, foule.joueur.z); etat.rassemble = true; }
+    function finReunion() { if (etat.rassemble) { foule.defiler(); etat.rassemble = false; } }
 
     // Créer la section d’un service depuis le plan : la même règle
     function planADeux(fiche) {
         const suite = fiche.suite;
         fiche.suite = ([id]) => {
-            if (!id.startsWith('s-') || !hote?.actif) return suite([id]);
+            if (!id.startsWith('s-')) return suite([id]);
+            reunir();
+            if (!hote?.actif) return suite([id]);
             return hote.convoquer(`s:${id.slice(2)}`, () => partie.a_section_service(id.slice(2)));
         };
         return fiche;
@@ -736,8 +756,8 @@ function demarrer() {
             if (invite && e.type === 'manif') continue;
             switch (e.type) {
                 case 'rejoint': {
-                    foule.rallier(e.id);
                     const ag = foule.nommes.get(e.id);
+                    ag.poingJusqua = temps.value + 2.5;
                     tracts.lancer(ag.x, 1.6, ag.z, ['#e3121f', '#ffffff'], 14, { elan: 2, vie: 3 });
                     break;
                 }
@@ -750,15 +770,17 @@ function demarrer() {
                     banSection.groupe.visible = true;
                     foule.slogan(3.5);
                     break;
-                case 'debrayage': foule.slogan(7); break;
+                case 'debrayage': foule.slogan(7); etat.lutteJusqua = temps.value + 45; break;
                 case 'adhesion': tracts.lancer(j.x, 2.2, j.z, ['#e3121f', '#ff5a64', '#ffcc33'], 70, { elan: 4, rayon: 6, vie: 5 }); foule.slogan(3); break;
                 case 'collecte': tracts.lancer(j.x, 2, j.z, ['#ffcc33', '#f7e08a'], 45, { elan: 2.5, vie: 4 }); break;
                 case 'piquet':
                     piquet.visible = true;
+                    if (!e.decor) etat.lutteJusqua = temps.value + 45;
                     foule.drapeauxFixes.push({ x: -7.5, y: 0, z: 20, yaw: 0.1, phase: 0.1, variante: 1 }, { x: 8, y: 0, z: 19.5, yaw: 0.2, phase: 0.6, variante: 1 });
                     foule.slogan(6);
                     break;
-                case 'ul': case 'manif-nego': foule.slogan(6); break;
+                case 'manif-nego': etat.lutteJusqua = temps.value + 45; foule.slogan(6); break;
+                case 'ul': foule.slogan(6); break;
                 case 'blocage': blocage.visible = true; foule.slogan(5); break;
                 case 'manif':
                     etat.manif = {
@@ -776,9 +798,24 @@ function demarrer() {
         }
     }
 
-    // Ceux de Korvane suivent Rémi. Les soutiens extérieurs attendent devant l’usine,
-    // sauf pendant la manifestation où tout le monde marche ensemble
-    function dansLeCortege() { return etat.manif ? partie.mobilises : partie.interne; }
+    // Au quotidien, cinq camarades au plus accompagnent Rémi. Tout le monde arrive des services
+    // pour une assemblée ou quand un chef s’en prend à quelqu’un ; les mobilisé·es, quand on
+    // débraie ou qu’on manifeste. Les soutiens extérieurs, eux, attendent devant l’usine
+    const ESCORTE = 5;
+    function composition() {
+        const tous = [...new Set(partie.cartesNommees.concat(partie.personnes.filter((p) => p.adherent).map((p) => p.id)))]
+            .filter((id) => partie.personne(id)?.adherent);
+        const cartes = new Set(tous);
+        if (etat.manif || partie.faits.reconductible || partie.faits.blocage || temps.value < etat.lutteJusqua) {
+            const ids = new Set(partie.personnes.filter((p) => p.rejoint).map((p) => p.id));
+            return { ids, cartes, total: Math.max(ids.size, etat.manif ? partie.mobilises : partie.interne) };
+        }
+        const appel = foule.mode === 'rassemblement' || !!partie.incident?.bloc;
+        const ids = new Set(appel ? tous : tous.slice(0, ESCORTE));
+        // Rémi, et l’invité·e s’il y en a, sont déjà là
+        const autres = Math.max(0, partie.adherents - 1 - (partie.camarade ? 1 : 0));
+        return { ids, cartes, total: Math.max(ids.size, appel ? autres : Math.min(ESCORTE, autres)) };
+    }
 
     // Là où ça se passe : au poste de la personne visée
     function lieuIncident() {
@@ -798,6 +835,9 @@ function demarrer() {
         if (!inc.bloc) return;
         if (!etat.incident.bloc) {
             etat.incident.bloc = true;
+            const c = composition();
+            foule.escorter(c.ids, c.cartes);
+            foule.venir(c.total, ZONES);
             foule.faireBloc(lieu.x, lieu.z, partie.adherents, inc.id);
             foule.slogan(6);
         }
@@ -842,7 +882,10 @@ function demarrer() {
                 etat.repere = null;
                 ui.ouvrir(niveau, partie.niveau === 5 ? revenirDevantLaDirection : null);
             } else if (partie.evenementPret() && !etat.manif) {
-                ui.ouvrir(evenement());
+                const assemblee = assembleeAttendue(partie);
+                const fiche = evenement();
+                if (assemblee) reunir();
+                ui.ouvrir(fiche, finReunion);
             }
         }
         for (const a of partie.annonces.splice(0)) {
@@ -1074,6 +1117,7 @@ function demarrer() {
         return false;
     }
     let recul = 1;
+    let vueHaute = 0;
     function majCamera(dt) {
         const j = foule.joueur;
         // La caméra recule quand le mouvement grandit
@@ -1102,6 +1146,12 @@ function demarrer() {
         premiereImage = false;
         camera.position.copy(posLisse);
         camera.lookAt(viseeLisse);
+        // Pendant une assemblée, la fenêtre occupe le bas : l’image remonte pour qu’on voie arriver
+        const enAssemblee = foule.mode === 'rassemblement' && !!ui.bloque;
+        document.body.classList.toggle('en-assemblee', enAssemblee);
+        vueHaute += ((enAssemblee ? 0.24 : 0) - vueHaute) * Math.min(1, dt * 3);
+        if (vueHaute > 0.004) camera.setViewOffset(largeur, hauteur, 0, hauteur * vueHaute, largeur, hauteur);
+        else if (camera.view?.enabled) camera.clearViewOffset();
         camera.updateMatrixWorld();
     }
 
@@ -1252,13 +1302,22 @@ function demarrer() {
         else foule.devant(partie.externe);
         if (etat.lance) majIncident(dt);
         majChefs();
-        const ecart = dansLeCortege() - foule.suiveurs.length;
-        if (ecart !== 0) foule.accorder(foule.suiveurs.length + Math.sign(ecart) * Math.min(Math.abs(ecart), Math.max(1, Math.ceil(Math.abs(ecart) * dt * 1.5))));
+        const { ids, cartes, total } = composition();
+        foule.escorter(ids, cartes);
+        const ecart = total - foule.suiveurs.length;
+        if (ecart !== 0) {
+            // Pour une assemblée, on arrive vite
+            const rythme = foule.mode === 'rassemblement' ? 5 : 1.5;
+            const voulu = foule.suiveurs.length + Math.sign(ecart) * Math.min(Math.abs(ecart), Math.max(1, Math.ceil(Math.abs(ecart) * dt * rythme)));
+            if (etat.manif) foule.accorder(voulu);
+            else foule.venir(voulu, ZONES);
+        }
         foule.avancer(dt, etat.vitesse);
         majAmbiance(dt, false);
         majCamera(dt);
         majLumieres(t, dt);
         majLieux(t, dt);
+        majCourrier();
         sauverApresChoix();
         fumee.maj(dt);
         tracts.maj(dt, t);

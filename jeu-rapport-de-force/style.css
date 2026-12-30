@@ -381,14 +381,44 @@ body.tactile .aide kbd { display: inline-block; }
 @media (max-width: 640px) { #accueil .f-boutons { bottom: -15px; margin: 6px -16px -15px; padding: 10px 16px 15px; } }
 @media (max-height: 500px) { #accueil .f-boutons { bottom: -12px; margin: 6px -16px -12px; padding: 8px 16px 12px; } }
 
-/* Le menu des actions : priorités, volets, santé du syndicat */
-#fenetre.menu .carte { max-width: 760px; width: 100%; }
-#fenetre.menu #f-choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
-#f-choix h3 { grid-column: 1 / -1; margin: 8px 0 0; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--jaune); }
-#f-choix h3.urgent { color: #ff8a90; }
+/* Le menu des actions : ce qui presse, des onglets, des tuiles */
+#fenetre.menu .carte { max-width: 720px; width: 100%; padding-top: 14px; }
+#fenetre.menu #f-titre { font-size: 1.15rem; margin-bottom: 6px; }
+#fenetre.menu #f-texte:empty, #fenetre.menu #f-sous:empty, #fenetre.menu .genre { display: none; }
+#fenetre.menu #f-choix { display: flex; flex-direction: column; gap: 8px; }
+#f-choix h3 { margin: 8px 0 0; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--jaune); }
+#f-choix h3.urgent { color: #ff8a90; margin: 0; }
 #f-choix button.urgent { border-color: var(--rouge); background: rgba(227, 18, 31, 0.22); animation: presse 1.6s ease-in-out infinite; }
 @keyframes presse { 50% { box-shadow: 0 0 0 4px rgba(227, 18, 31, 0.28); } }
 @media (prefers-reduced-motion: reduce) { #f-choix button.urgent { animation: none; } }
+#f-choix .presse { display: flex; flex-direction: column; gap: 6px; }
+#f-choix .onglets { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+#f-choix button.onglet { position: relative; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; min-width: 0; font-size: 0.68rem; text-align: center; }
+#f-choix button.onglet .icone { font-size: 1.25rem; }
+#f-choix button.onglet em { position: absolute; top: 2px; right: 4px; font-style: normal; font-size: 0.66rem; color: var(--jaune); }
+#f-choix button.onglet[aria-selected="true"] { background: var(--rouge); border-color: var(--rouge); }
+#f-choix button.onglet[aria-selected="true"] em { color: #fff; }
+#f-choix .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+#f-choix .grille[hidden] { display: none; }
+#f-choix button.tuile { flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; text-align: left; font-size: 0.86rem; }
+#f-choix button.tuile .icone { font-size: 1.7rem; line-height: 1; }
+#f-choix button.tuile small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#f-choix button.tuile.urgent { flex-direction: row; align-items: center; gap: 10px; }
+#f-choix .pied-menu { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+#f-choix button.pied { justify-content: center; text-align: center; padding: 8px 4px; font-size: 0.74rem; min-width: 0; }
+#f-choix button.pied small { display: none; }
+
+/* Sur téléphone, les objectifs s’effacent pendant une assemblée : on regarde qui arrive */
+@media (max-width: 600px) { body.en-assemblee #objectifs { visibility: hidden; } }
+
+/* La messagerie */
+#b-courrier { position: relative; }
+#b-courrier em { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--rouge); font: 700 0.68rem/18px system-ui, sans-serif; font-style: normal; }
+#messages button.sms { pointer-events: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border-color: #62e39b; border-radius: 14px; text-align: left; }
+#messages button.sms small { color: var(--doux); }
+#f-tableau .services { flex-wrap: nowrap; overflow-x: auto; }
+#f-tableau .services li { white-space: nowrap; }
+
 #f-tableau { margin: 4px 0 8px; }
 #f-tableau[hidden] { display: none; }
 #f-tableau p { margin: 0 0 6px; font-size: 0.82rem; }

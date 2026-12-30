@@ -173,6 +173,9 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
                 const c = m.chefs?.[i];
                 if (c) { r.ag.ronde = null; r.ag.but = { x: c[0], z: c[1], yaw: c[2] }; }
             });
+            // Une assemblée chez Rémi : ici aussi, on les voit arriver
+            if (m.reunion) foule.rassembler(Number(m.reunion.x), Number(m.reunion.z));
+            else foule.defiler();
             if (m.pause && !enPause) ui.message('Rémi a mis le jeu en pause.');
             enPause = !!m.pause;
         } else if (m.t === 'fiche') { proposition = null; afficher(m); }
@@ -206,8 +209,10 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
         }
         annee = celle;
         p.effets = partie().effets;
+        // Ce que j’ai lu reste lu chez moi, quoi que Rémi ait ouvert
+        const lus = new Set(partie().courriers.filter((c) => c.lu).map((c) => c.id));
+        for (const c of p.courriers) c.lu = lus.has(c.id);
         remplacer(p);
-        for (const x of p.personnes) if (x.rejoint) foule.rallier(x.id);
         rdv = m.rdv || null;
         etat.manif = m.manif ? { index: 0, etapes: [] } : null;
         if (entre) return;
@@ -215,7 +220,7 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
         const z = ZONES.find((x) => x.id === moi.zone);
         Object.assign(foule.joueur, { x: z.x, z: z.z, vx: 0, vz: 0 });
         // Le décor retrouve ce qui a déjà été gagné
-        for (const t of ['section', 'piquet', 'blocage']) if (p.faits[t]) p.effets.push({ type: t });
+        for (const t of ['section', 'piquet', 'blocage']) if (p.faits[t]) p.effets.push({ type: t, decor: true });
         entrer();
         ui.ouvrir({
             genre: 'niveau',
@@ -236,16 +241,15 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
             genre: 'action',
             menu: true,
             titre: 'Que fais-tu ?',
-            sousTexte: p.faits.section ? 'Touche un service pour y aller.' : 'Les services s’ouvriront avec la section syndicale.',
-            texte: `Mobilisé·es : ${p.mobilises} · Syndiqué·es : ${p.adherents}`,
+            sousTexte: p.faits.section ? '' : 'Les services s’ouvriront avec la section syndicale.',
             tableau: p.faits.section ? { vie: p.vieSyndicale(), services: ZONES.map((z) => ({ court: z.court, n: p.nombreZone(z.id) })), notes: [] } : null,
-            choix: demandes.map((a) => ({ id: a.id, label: a.nom, detail: a.detail, urgent: a.urgent, groupe: a.urgent ? '🔴 En priorité' : '🤝 Les demandes' }))
-                .concat(assembleesPossibles(p).map((id) => ({ id: `ag:${id}`, label: titreAssemblee(id), detail: 'Rémi doit être d’accord. Tu l’animes.', groupe: '✋ Proposer une assemblée' })))
+            choix: demandes.map((a) => ({ id: a.id, label: a.nom, detail: a.detail, urgent: a.urgent, groupe: '📩 Demandes' }))
+                .concat(assembleesPossibles(p).map((id) => ({ id: `ag:${id}`, label: titreAssemblee(id), detail: 'Rémi doit être d’accord. Tu l’animes.', groupe: '✋ Assemblée' })))
                 .concat(services.map((z) => {
                     const attendre = Math.ceil(p.delais['zone_' + z.id] || 0);
-                    return { id: z.id, label: z.nom, groupe: '📣 Aller voir un service', bloque: attendre ? `Déjà rencontré : à nouveau dans ${attendre} s` : null };
+                    return { id: z.id, label: z.nom, groupe: '📣 Services', bloque: attendre ? `Déjà rencontré : à nouveau dans ${attendre} s` : null };
                 }))
-                .concat({ id: 'non', label: 'Fermer', groupe: 'Aussi' }),
+                .concat({ id: 'non', label: '✕ Fermer', groupe: 'Aussi' }),
             suite: ([id]) => {
                 if (id.startsWith('d:')) setTimeout(() => demander('demande', id.slice(2), 'La demande d’un·e syndiqué·e'), 0);
                 else if (id.startsWith('ag:')) setTimeout(() => proposer(id.slice(3)), 0);

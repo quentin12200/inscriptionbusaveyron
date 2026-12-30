@@ -80,6 +80,46 @@ try {
     }
     console.log('✔ le syndicat, le plan et les repères s’ouvrent');
 
+    // Beaucoup de cartes : cinq camarades suivent Rémi, les autres restent dans leurs services
+    await page.evaluate(() => {
+        const p = window.__jeu.partie;
+        Object.assign(p, { niveau: 2, interne: 90, adherents: 30, prochainEvenement: 1e9, prochaineReunion: 1e9, prochainIncident: 1e9, prochaineSection: 1e9, prochaineAssemblee: 1e9, syndicatPropose: true });
+        p.faits.section = true;
+    });
+    await page.waitForTimeout(1500);
+    await passer();
+    const suivent = (n) => page.waitForFunction((x) => window.__jeu.foule.suiveurs.length === x, n, { timeout: 120000 });
+    await suivent(5);
+    console.log('✔ au quotidien, cinq camarades suivent Rémi');
+
+    await page.waitForFunction(() => !document.querySelector('#n-courrier').hidden, null, { timeout: 30000 });
+    const nonLus = Number(await page.textContent('#n-courrier'));
+    await page.tap('#b-courrier');
+    await toucher('premier');
+    if (!(await page.textContent('#f-titre')).startsWith('Bravo')) throw new Error('le premier message ne s’ouvre pas');
+    await toucher('ok');
+    if (Number(await page.textContent('#n-courrier') || 0) !== nonLus - 1) throw new Error('le message lu compte encore');
+    console.log('✔ la messagerie : l’union locale écrit, et le message se lit');
+
+    // Le menu en onglets, puis l'assemblée : tout le monde arrive
+    await page.tap('#b-actions');
+    await page.tap('#f-choix button[data-onglet="🤝 Syndicat"]');
+    await toucher('ag');
+    await suivent(29);
+    await page.waitForFunction(() => { const f = window.__jeu.foule; return f.suiveurs.every((a) => Math.hypot(a.x - f.joueur.x, a.z - f.joueur.z) < 12); }, null, { timeout: 180000 });
+    await passer();
+    await suivent(5);
+    console.log('✔ pour une assemblée, tous les syndiqués arrivent, puis retournent au travail');
+
+    // Un chef s'en prend à quelqu'un : tout le monde accourt
+    await page.evaluate(() => { const p = window.__jeu.partie; p.alerteChef(); p.a_bloc(); });
+    await suivent(29);
+    await page.evaluate(() => { window.__jeu.partie.incident = null; });
+    await page.waitForTimeout(1500);
+    await passer();
+    await suivent(5);
+    console.log('✔ quand un chef s’en prend à quelqu’un, les syndiqués font bloc');
+
     // ---------- L'union locale ----------
     await page.tap('#b-pause');
     await page.tap('#b-accueil');

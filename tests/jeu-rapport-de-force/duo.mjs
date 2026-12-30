@@ -163,6 +163,16 @@ try {
     }
     console.log('✔ l’invité consulte le syndicat et le plan');
 
+    // La messagerie : ce que l'invité a lu reste lu chez lui, sans toucher à celle de l'hôte
+    await attendre(invite, () => window.__jeu.partie.courriers.some((c) => c.id === 'premier' && !c.lu));
+    await invite.tap('#b-courrier');
+    await choisirDans(invite, 'premier');
+    await choisirDans(invite, 'ok');
+    await invite.waitForTimeout(3000);
+    if (!await invite.evaluate(() => window.__jeu.partie.courriers[0].lu)) throw new Error('le message lu redevient non lu chez l’invité');
+    if (await hote.evaluate(() => window.__jeu.partie.courriers[0].lu)) throw new Error('la messagerie de l’hôte a été touchée');
+    console.log('✔ chacun a sa messagerie');
+
     // La démocratie : une assemblée ne se tient que si les deux sont d'accord
     await fermerTout(hote);
     await fermerTout(invite);

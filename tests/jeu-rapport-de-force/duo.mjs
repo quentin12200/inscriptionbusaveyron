@@ -236,6 +236,7 @@ try {
     // La messagerie : ce que l'invité a lu reste lu chez lui, sans toucher à celle de l'hôte
     await attendre(invite, () => window.__jeu.partie.courriers.some((c) => c.id === 'premier' && !c.lu));
     await invite.tap('#b-courrier');
+    await invite.waitForTimeout(3000); // le temps qu’une nouvelle de l’hôte arrive, messagerie ouverte
     await choisirDans(invite, 'premier');
     await choisirDans(invite, 'ok');
     await invite.waitForTimeout(3000);

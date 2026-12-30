@@ -391,7 +391,8 @@ function demarrer() {
     $('b-recommencer').addEventListener('click', () => recommencer());
     $('b-courrier').addEventListener('click', (e) => {
         e.currentTarget.blur();
-        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.ficheBoite());
+        // Chez l’invité, la partie est remplacée à chaque nouvelle de l’hôte : le message se lit dans la partie du moment
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir({ ...partie.ficheBoite(), suite: ([id]) => partie.ficheCourrier(id) });
     });
     $('b-syndicat').addEventListener('click', (e) => {
         e.currentTarget.blur();

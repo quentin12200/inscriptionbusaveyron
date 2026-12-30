@@ -3,7 +3,7 @@ import { Partie } from '../../jeu-rapport-de-force/js/jeu.js';
 import { PERSONNES, FREINS, VOISINS, PROBLEMES, ZONES, EFFECTIF } from '../../jeu-rapport-de-force/js/donnees.js';
 import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
 import { jouer, jouerSur } from './bot.mjs';
-import { Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee } from '../../jeu-rapport-de-force/js/duo.js';
+import { Scrutin, majorite, Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee } from '../../jeu-rapport-de-force/js/duo.js';
 import { hasard } from '../../jeu-rapport-de-force/js/jeu.js';
 
 let echecs = 0;
@@ -167,7 +167,7 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     c.arriver(p);
     const reprise = Partie.restaurer(JSON.parse(JSON.stringify(p.exporter())));
     new Camarade({ nom: 'Alice', zone: 'bureaux' }).arriver(reprise);
-    verifier(cartes === 2 && p.adherents === 2 && reprise.adherents === 2 && reprise.camarade.zone === 'maintenance', 'l’invité·e compte une seule fois, même après reprise');
+    verifier(cartes === 2 && p.adherents === 2 && reprise.adherents === 2 && reprise.invites.length === 1 && reprise.invites[0].zone === 'maintenance', 'l’invité·e compte une seule fois, même après reprise');
     verifier(nettoyerNom('  <b>Zoé</b>\n' + 'x'.repeat(50)).length <= 20 && !nettoyerNom('<i>').includes('<') && nettoyerNom('') === 'Camarade', 'le prénom reçu est nettoyé');
 }
 {
@@ -246,6 +246,37 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
         if (!p.fin) finies--;
     }
     verifier(finies === 60 && !fausses, `60 parties à deux vont au bout, les comptes restent justes (${finies}, ${fausses})`);
+}
+
+// ---------- Jusqu’à quatre : Rémi et trois camarades ----------
+{
+    const p = new Partie(5);
+    const venir = (nom, zone, occupees = []) => { const c = new Camarade({ nom, zone }); c.arriver(p, new Set(occupees)); return c; };
+    const a = venir('Alice', 'montage'), b = venir('Alice', 'bureaux', [a.place]), c = venir('Rémi', 'nuit', [a.place, b.place]);
+    verifier(p.invites.length === 3 && p.adherents === 4, 'trois camarades : trois cartes de plus');
+    verifier(new Set(['Rémi', a.nom, b.nom, c.nom]).size === 4, `chacun son prénom (${a.nom}, ${b.nom}, ${c.nom})`);
+    const d = venir('Dina', 'logistique', [a.place, c.place]);
+    verifier(d.place === b.place && p.invites.length === 3 && p.adherents === 4, 'une place libérée se reprend, sans nouvelle carte');
+    const retour = venir(c.nom, 'logistique', [a.place, d.place]);
+    verifier(retour.place === c.place && retour.zone === 'nuit', 'on retrouve sa place et son service');
+    const ancienne = p.exporter();
+    ancienne.camarade = { nom: 'Alice', zone: 'maintenance' };
+    delete ancienne.invites;
+    const relue = Partie.restaurer(JSON.parse(JSON.stringify(ancienne)));
+    verifier(relue.invites.length === 1 && relue.invites[0].nom === 'Alice' && !('camarade' in relue), 'une partie à deux déjà enregistrée se reprend');
+}
+{
+    const vote = (n, reponses) => { const s = new Scrutin(Array.from({ length: n }, (_, i) => i), 0); reponses.forEach((oui, i) => s.voter(i + 1, oui)); return s; };
+    verifier(majorite(2) === 2 && majorite(3) === 2 && majorite(4) === 3, 'la majorité : plus de la moitié');
+    verifier(vote(2, []).issue === null && vote(2, [true]).issue === 'oui' && vote(2, [false]).issue === 'non', 'à deux, il faut les deux');
+    verifier(vote(3, [false]).issue === null && vote(3, [false, true]).issue === 'oui' && vote(3, [false, false]).issue === 'non', 'à trois, deux voix suffisent');
+    verifier(vote(4, [true]).issue === null && vote(4, [true, true]).issue === 'oui' && vote(4, [false]).issue === null && vote(4, [false, false]).issue === 'non', 'à quatre, il faut trois voix');
+    const s = vote(4, [true]);
+    s.voter(1, false);
+    s.voter(9, true);
+    verifier(s.issue === null && s.oui === 2, 'une voix par personne, et seulement les présent·es');
+    s.retirer(3);
+    verifier(s.issue === 'oui' && s.total === 3, 'un départ recompte les voix');
 }
 
 // ---------- À deux : la démocratie ----------
@@ -358,6 +389,38 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     const lutte = p.voter(0.7);
     verifier(voix(lutte) === 90 && lutte.qui.includes('salarié·es'), 'une lutte : les salarié·es mobilisé·es de l’entreprise, jamais l’extérieur');
     verifier(p.sympathisants === 50 && p.composition.includes('50 sympathisant·es') && p.composition.includes('En dehors'), 'les sympathisant·es se comptent à part, dedans et dehors');
+}
+
+// ---------- Les cotisations et la trésorerie ----------
+{
+    const p = new Partie(4);
+    p.avancer(0.1);
+    verifier(p.tresorerie === 0, 'au départ, la trésorerie est vide');
+    Object.assign(p, { interne: 40, adherents: 11 });
+    p.avancer(0.1);
+    verifier(p.tresorerie === 150 && p.caisse === 0, 'chaque nouvelle carte : 15 € à la trésorerie, pas à la caisse de grève');
+    p.jour = 31;
+    p.avancer(0.1);
+    p.avancer(0.1);
+    verifier(p.tresorerie === 150 + 11 * 15, 'un mois passe : chaque carte paie à nouveau, une seule fois');
+    p.retraites = 2;
+    p.jour = 91;
+    p.avancer(0.1);
+    verifier(p.tresorerie === 315 + 2 * 13 * 15, 'deux mois d’un coup, les retraité·es comprises');
+    verifier(p.a_ag().choix.find((c) => c.id === 'virer').bloque.includes('section'), 'pas de versement sans caisse de grève');
+    p.faits.section = true;
+    Object.assign(p, { adherents: 40, cotisants: 40, confiance: 80 });
+    const avant = p.tresorerie;
+    const fiche = p.a_ag().suite(['virer']);
+    const fin = fiche.suite(['quart']);
+    const somme = Math.floor(avant * 0.25);
+    verifier(fin.vote.pour + fin.vote.contre + fin.vote.abstention === 40, 'le versement se vote entre syndiqué·es');
+    verifier(fin.vote.adopte && p.tresorerie === avant - somme && p.caisse === somme, 'voté, l’argent passe de la trésorerie à la caisse de grève');
+    verifier(p.a_ag().suite(['virer']).suite(['non']) === null && p.tresorerie === avant - somme, 'on peut ne rien verser');
+    verifier(p.ficheSyndicat().lignes.some((l) => l.nom === 'Trésorerie'), 'la trésorerie se lit dans la fenêtre du syndicat');
+    const ancienne = p.exporter();
+    delete ancienne.tresorerie;
+    verifier(Partie.restaurer(ancienne).tresorerie === 40 * 15, 'une ancienne sauvegarde repart avec une cotisation par carte');
 }
 
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');

@@ -81,7 +81,7 @@ kbd {
 .etiq { display: block; font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--doux); white-space: nowrap; overflow: hidden; }
 .jauge.adherents { position: relative; }
 .etiq .court { display: none; }
-#j-dehors { display: block; font-size: 0.6rem; line-height: 1; color: var(--doux); white-space: nowrap; overflow: hidden; }
+#j-dehors, #j-treso { display: block; font-size: 0.6rem; line-height: 1; color: var(--doux); white-space: nowrap; overflow: hidden; }
 .urne span { min-width: max-content; padding: 0 5px; }
 .votants { margin: 2px 0 0; font-size: 0.78rem; color: var(--doux); }
 #j-formes { position: absolute; right: 5px; bottom: 14px; font-style: normal; font-size: 0.66rem; color: var(--texte); }
@@ -314,7 +314,7 @@ body.tactile .aide kbd { display: inline-block; }
     .jauge strong { font-size: 0.88rem; }
     .jauge.rapport strong { font-size: 0.98rem; }
     .jauge .long { display: none; }
-    #j-dehors { font-size: 0.5rem; }
+    #j-dehors, #j-treso { font-size: 0.5rem; }
     #objectifs { top: 66px; left: 4px; width: min(230px, 62vw); }
     #replier { font-size: 0.75rem; }
     #liste-objectifs { font-size: 0.72rem; }
@@ -417,7 +417,7 @@ body.tactile .aide kbd { display: inline-block; }
 /* Sur téléphone, les objectifs s’effacent pendant une assemblée : on regarde qui arrive */
 @media (max-width: 600px) { body.en-assemblee #objectifs { visibility: hidden; } }
 
-/* Parler à l’autre joueur. En haut de l’écran : le clavier du téléphone couvre le bas */
+/* Parler aux autres joueurs. En haut de l’écran : le clavier du téléphone couvre le bas */
 #b-parler { background: #b84d00; border-color: #ffb37a; color: #fff; padding: 12px 18px; max-width: 70vw; }
 #parole { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); width: min(360px, calc(100vw - 16px)); z-index: 15; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: rgb(15, 14, 24); border: 1px solid #ffb37a; border-radius: 14px; }
 #parole[hidden] { display: none; }
@@ -450,7 +450,7 @@ body.tactile .aide kbd { display: inline-block; }
 #f-tableau .services li.la { border-style: solid; border-color: #ff8a90; background: rgba(227, 18, 31, 0.3); color: #fff; }
 #f-tableau .note.mal { color: #ff8a90; }
 
-/* Jouer à deux : un prénom, un service, un lien à envoyer */
+/* Jouer à plusieurs : un prénom, un service, un lien à envoyer */
 .carte label.champ { display: block; margin: 0 0 10px; padding: 0; font-weight: 800; cursor: auto; }
 .carte label.champ input, .carte label.champ select {
     display: block; width: 100%; height: auto; margin-top: 4px; padding: 10px; font: inherit; font-weight: 400; font-size: 16px;

@@ -1,4 +1,5 @@
-// Jouer à deux : un hôte et un·e invité·e dans deux navigateurs, avec un service de mise en relation local.
+// Jouer à plusieurs : un hôte et un·e invité·e dans deux navigateurs, puis deux camarades de plus sans écran,
+// avec un service de mise en relation local.
 // Variables facultatives : THREE_DIR (dossier « three »), PEERJS (fichier peerjs.min.js), à la place du CDN.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -72,6 +73,43 @@ async function choisirDans(page, id) {
     await page.evaluate((i) => window.__jeu.ui.choisir([i]), id);
 }
 
+// Un·e camarade sans écran : la même liaison, les mêmes messages
+let legers = null;
+async function leger(nom) {
+    if (!legers) {
+        legers = await (await navigateur.newContext()).newPage();
+        await legers.goto(`${adresse}style.css`);
+        await legers.addScriptTag(process.env.PEERJS ? { path: process.env.PEERJS } : { url: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js' });
+        await legers.evaluate(() => { window.camarades = {}; });
+    }
+    await legers.evaluate(({ nom, port, code }) => {
+        const pair = new window.Peer({ host: '127.0.0.1', port, path: '/', secure: false, config: { iceServers: [] } });
+        const moi = window.camarades[nom] = { pair, recus: [], place: null };
+        pair.on('open', () => {
+            const conn = moi.conn = pair.connect(code, { reliable: true });
+            conn.on('data', (d) => { const m = JSON.parse(d); if (m.t !== 'pos' && m.t !== 'etat') moi.recus.push(m); });
+            conn.on('open', () => conn.send(JSON.stringify({ t: 'bonjour', nom, zone: 'bureaux', cle: `essai-${nom}` })));
+            // Donner des nouvelles, sinon la liaison est tenue pour perdue
+            moi.veille = setInterval(() => conn.send(JSON.stringify(moi.place ? { t: 'pos', ...moi.place, yaw: 0 } : { t: 'veille' })), 1000);
+        });
+    }, { nom, port: PORT, code: new URL(await hote.inputValue('#i-lien')).searchParams.get('rejoindre') });
+    const camarade = {
+        recus: [],
+        async attendre(t, combien = 1) {
+            await legers.waitForFunction(([n, type, c]) => window.camarades[n].recus.filter((m) => m.t === type).length >= c, [nom, t, combien], LENT);
+            camarade.recus = await legers.evaluate((n) => window.camarades[n].recus, nom);
+            return camarade.recus.filter((m) => m.t === t)[combien - 1];
+        },
+        dire: (message) => legers.evaluate(([n, m]) => window.camarades[n].conn.send(JSON.stringify(m)), [nom, message]),
+        aller: (x, z) => legers.evaluate(([n, p]) => { window.camarades[n].place = p; }, [nom, { x, z }]),
+        async partir() {
+            camarade.recus = await legers.evaluate((n) => window.camarades[n].recus, nom);
+            await legers.evaluate((n) => { const c = window.camarades[n]; clearInterval(c.veille); c.conn?.close(); setTimeout(() => c.pair.destroy(), 500); }, nom);
+        }
+    };
+    return camarade;
+}
+
 // Pour regarder à l'œil : CAPTURES=dossier
 const photo = async (page, nom) => { if (process.env.CAPTURES) await page.screenshot({ path: path.join(process.env.CAPTURES, `${nom}.png`) }); };
 
@@ -114,8 +152,8 @@ try {
         await hote.waitForTimeout(700);
     }
     await attendre(invite, () => window.__jeu.etat.lance && window.__jeu.ui.fiche?.titre === 'Alice, syndiqué·e CGT');
-    const depart = await hote.evaluate(() => ({ adherents: window.__jeu.partie.adherents, camarade: window.__jeu.partie.camarade }));
-    if (depart.adherents !== 2 || depart.camarade?.nom !== 'Alice') throw new Error(`l’invité n’est pas compté : ${JSON.stringify(depart)}`);
+    const depart = await hote.evaluate(() => ({ adherents: window.__jeu.partie.adherents, invites: window.__jeu.partie.invites }));
+    if (depart.adherents !== 2 || depart.invites[0]?.nom !== 'Alice') throw new Error(`l’invité n’est pas compté : ${JSON.stringify(depart)}`);
     console.log('✔ la partie lancée, l’invité entre et compte comme syndiqué');
     await photo(invite, '3-bienvenue');
     await fermerTout(hote);
@@ -304,13 +342,82 @@ try {
     await fermerTout(invite);
     console.log('✔ qui prend la tête d’une section : rien sans l’accord des deux, dans les deux sens');
 
-    const troisieme = await ouvrir('troisième');
-    await troisieme.goto(lien);
-    await attendre(troisieme, () => window.jeuPret);
-    await troisieme.tap('#b-rejoindre');
-    await attendre(troisieme, () => document.querySelector('#j-etat').textContent.includes('Une autre personne'));
-    await troisieme.context().close();
-    console.log('✔ une seconde personne ne peut pas prendre la place');
+    // ---------- Jusqu'à quatre : deux camarades de plus, sans écran pour ne pas charger deux jeux de plus ----------
+    const chloe = await leger('Chloé'), david = await leger('David');
+    await attendre(hote, () => window.__jeu.partie.invites.length === 3);
+    for (const camarade of [chloe, david]) await camarade.attendre('bienvenue');
+    const cinquieme = await leger('Emma');
+    await cinquieme.attendre('refus');
+    if (await hote.evaluate(() => window.__jeu.partie.invites.length) !== 3) throw new Error('une cinquième personne est entrée');
+    await cinquieme.partir();
+    console.log('✔ on joue à quatre, pas à cinq : chaque carte compte une fois');
+
+    await attendre(invite, () => window.__jeu.foule.agents.filter((a) => a.type === 'camarade' && a.but && Math.abs(a.but.z) < 300).length === 3);
+    console.log('✔ l’invité voit Rémi et les deux autres camarades');
+
+    // La majorité : un « non » sur quatre ne bloque pas, deux « non » si
+    await hote.evaluate(() => Object.assign(window.__jeu.partie.delais, { ag: 0 }));
+    await menu(hote, 'ag');
+    await fiche(hote, 'En attente des camarades');
+    await fiche(invite, 'Rémi convoque une assemblée');
+    let convocation = await chloe.attendre('convocation');
+    await david.attendre('convocation');
+    await choisirDans(invite, 'non');
+    await chloe.dire({ t: 'avis', n: convocation.n, oui: false });
+    await fiche(hote, 'La majorité préfère attendre');
+    await david.attendre('annulation');
+    await fermerTout(hote);
+    await menu(hote, 'ag');
+    await fiche(invite, 'Rémi convoque une assemblée');
+    convocation = await chloe.attendre('convocation', 2);
+    await choisirDans(invite, 'non');
+    await chloe.dire({ t: 'avis', n: convocation.n, oui: true });
+    await david.dire({ t: 'avis', n: convocation.n, oui: true });
+    await fiche(hote, 'Assemblée générale');
+    await chloe.attendre('seance');
+    await fiche(invite, 'Rémi anime l’assemblée');
+    await photo(hote, '13-hote-quatre');
+    await choisirDans(hote, 'bilan');
+    await chloe.attendre('issue');
+    await invite.waitForTimeout(1500);
+    await fermerTout(hote);
+    await fermerTout(invite);
+    console.log('✔ à quatre, la majorité décide : trois voix sur quatre');
+
+    // Un·e invité·e propose : la majorité l'emporte, Rémi compris
+    await hote.evaluate(() => Object.assign(window.__jeu.partie.delais, { ag: 0 }));
+    await attendre(invite, () => !window.__jeu.partie.delais.ag);
+    await menu(invite, 'ag:ag');
+    await fiche(hote, 'Alice propose une assemblée');
+    convocation = await chloe.attendre('convocation', 3);
+    await chloe.dire({ t: 'avis', n: convocation.n, oui: true });
+    await choisirDans(hote, 'oui');
+    await fiche(hote, 'Alice anime l’assemblée');
+    await david.attendre('annulation', 2);
+    await david.attendre('seance', 2);
+    await choisirDans(invite, 'bilan');
+    await david.attendre('issue', 2);
+    await invite.waitForTimeout(1500);
+    await fermerTout(hote);
+    await fermerTout(invite);
+    console.log('✔ une assemblée proposée par un·e invité·e passe à la majorité');
+
+    // Se parler à plusieurs : ce que dit l'un·e, les voisin·es l'entendent
+    const place2 = await invite.evaluate(() => ({ x: window.__jeu.foule.joueur.x, z: window.__jeu.foule.joueur.z }));
+    await chloe.aller(place2.x + 1, place2.z + 1);
+    await david.aller(place2.x + 60, place2.z);
+    await hote.evaluate((p) => Object.assign(window.__jeu.foule.joueur, { x: p.x - 1.5, z: p.z + 1, vx: 0, vz: 0 }), place2);
+    await hote.waitForTimeout(6000);
+    await chloe.dire({ t: 'parole', texte: 'Présente !' });
+    await bulleDit(invite, 'Présente !');
+    await attendre(hote, () => document.querySelector('#messages').textContent.includes('Chloé : Présente !'));
+    if (david.recus.some((m) => m.t === 'parole')) throw new Error('un camarade à l’autre bout entend aussi');
+    console.log('✔ à plusieurs, on s’entend entre voisins');
+
+    await chloe.partir();
+    await david.partir();
+    await attendre(invite, () => window.__jeu.foule.agents.filter((a) => a.type === 'camarade' && a.but && Math.abs(a.but.z) < 300).length === 1);
+    console.log('✔ quand des camarades partent, les autres continuent');
 
     // L'invité recharge sa page : il revient, sans être compté deux fois
     const avant = await hote.evaluate(() => window.__jeu.partie.adherents);

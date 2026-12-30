@@ -173,8 +173,7 @@ export const VIE = {
     // Qui peut porter quoi : les syndiqué·es connu·es d'abord, puis les autres par leur prénom
     camarades(nombre, zone = null) {
         const connus = this.personnes.filter((p) => p.adherent && (!zone || zoneDe(p) === zone)).map((p) => p.nom);
-        const c = this.camarade;
-        if (c && (!zone || c.zone === zone)) connus.unshift(c.nom);
+        connus.unshift(...this.invites.filter((c) => !zone || c.zone === zone).map((c) => c.nom));
         const depart = zone ? 3 * ZONES.findIndex((z) => z.id === zone) : 0;
         const autres = PRENOMS.map((_, i) => PRENOMS[(depart + i) % PRENOMS.length]);
         return [...new Set([...connus, ...autres])].slice(0, nombre);
@@ -251,7 +250,7 @@ export const VIE = {
         };
     },
 
-    // À deux : les noms se proposent, un poste après l’autre, et il faut être d’accord
+    // À plusieurs : les noms se proposent, un poste après l’autre, et la majorité décide
     bureauADeux(designes) {
         const noms = [...new Set(['Rémi', ...this.camarades(5)])];
         const poste = (intitule, devient, parmi, ensuite) => {
@@ -259,7 +258,7 @@ export const VIE = {
             return {
                 genre: 'action',
                 titre: `Le bureau : ${intitule} ?`,
-                texte: 'Proposez un nom : il faut être d’accord.',
+                texte: 'Proposez un nom : la majorité décide.',
                 choix: parmi.map((n, i) => ({ id: `n${i}`, label: n })).concat({ id: 'non', label: 'Laisser pour l’instant' }),
                 aValider: ([c]) => (c === 'non' ? null : `${nom(c)} ${devient}`),
                 suite: ([c]) => (c === 'non' ? null : ensuite(nom(c)))
@@ -307,7 +306,7 @@ export const VIE = {
                 choix: [{ id: 'ok', label: 'Continuer' }]
             };
         };
-        // Seul, l’assemblée choisit. À deux, les noms se proposent et il faut être d’accord
+        // Seul, l’assemblée choisit. À plusieurs, les noms se proposent et la majorité décide
         const creer = () => {
             if (!this.aDeux) return nommer(this.melanger(this.camarades(3, id))[0]);
             const noms = [...new Set([...(id === 'montage' ? ['Rémi'] : []), ...this.camarades(3, id)])];
@@ -315,7 +314,7 @@ export const VIE = {
             return {
                 genre: 'action',
                 titre: `Section ${z.nom} : qui prend la tête ?`,
-                texte: 'Les syndiqué·es du service désignent la personne qui anime. Proposez un nom : il faut être d’accord.',
+                texte: 'Les syndiqué·es du service désignent la personne qui anime. Proposez un nom : la majorité décide.',
                 choix: noms.map((n, i) => ({ id: `n${i}`, label: n })).concat({ id: 'non', label: 'Laisser pour l’instant' }),
                 aValider: ([c]) => (c === 'non' ? null : `${nom(c)} anime la section ${z.nom}`),
                 suite: ([c]) => (c === 'non' ? null : nommer(nom(c)))
@@ -575,7 +574,7 @@ export const VIE = {
     ficheSyndicat() {
         const f = this.faits;
         const connus = this.cartesNommees.map((id) => this.personne(id)).concat(this.personnes.filter((p) => p.adherent));
-        const noms = [...new Set(['Rémi', ...(this.camarade ? [this.camarade.nom] : []), ...connus.filter((p) => p?.adherent).map((p) => p.nom), ...PRENOMS])];
+        const noms = [...new Set(['Rémi', ...this.invites.map((c) => c.nom), ...connus.filter((p) => p?.adherent).map((p) => p.nom), ...PRENOMS])];
         // Petit syndicat : les mêmes partout. Il grandit : les responsabilités se partagent
         const equipe = noms.slice(0, Math.max(1, Math.min(noms.length, this.adherents, Math.ceil(this.adherents / 4))));
         const lignes = [];
@@ -601,6 +600,7 @@ export const VIE = {
         if (f.heuresCamarade) lignes.push({ nom: 'Camarade avec des heures', texte: equipe[equipe.length - 1] });
         if (this.relais.length) lignes.push({ nom: 'Relais de terrain', texte: this.relais.map((id) => this.personne(id).nom).join(', ') });
         if (this.retraites) lignes.push({ nom: 'Section des retraité·es', texte: `${this.retraites} camarade(s)` });
+        lignes.push({ nom: 'Trésorerie', texte: `${this.tresorerie} € · ${this.adherents + this.retraites} carte(s) à 15 € par mois. Dans la réalité la cotisation est partagée : elle fait aussi vivre l’union locale, l’union départementale, la fédération et la confédération.` });
         if (this.orientes) lignes.push({ nom: 'Parti·es, suivi·es par l’UL', texte: `${this.orientes} camarade(s)` });
         const prochaines = !f.elus && f.section ? 'cette année' : `en année ${4 * Math.floor((this.annee - 1) / 4) + 5}`;
         lignes.push({ nom: 'Calendrier', texte: `Année ${this.annee} : NAO. Élections du CSE ${prochaines} (mandat de quatre ans).` });

@@ -55,6 +55,7 @@
             </div>
             <div class="jauge verrou" title="La caisse de grève se débloque avec la section syndicale">
                 <span class="etiq">Caisse<span class="long"> de grève</span></span><strong id="j-caisse">🔒</strong>
+                <small id="j-treso" title="Trésorerie : les cotisations, à part de la caisse de grève"></small>
             </div>
             <div class="jauge" title="Opinion publique">
                 <span class="etiq">Opinion<span class="long"> publique</span></span><strong id="j-opi">0</strong>
@@ -125,7 +126,7 @@
             <div class="f-boutons">
                 <button type="button" class="principal" id="b-reprendre">Reprendre</button>
                 <button type="button" class="b-son-texte">🔊 Couper le son</button>
-                <button type="button" id="b-inviter-pause" data-vue="korvane">👥 Jouer à deux</button>
+                <button type="button" id="b-inviter-pause" data-vue="korvane">👥 Jouer à plusieurs</button>
                 <button type="button" id="b-recommencer">Recommencer la partie</button>
                 <button type="button" id="b-accueil">Retour à l’accueil</button>
                 <a class="bouton" href="../index.html">Retour au site</a>
@@ -218,7 +219,7 @@
                 <button type="button" class="principal" id="b-continuer" disabled hidden>Reprendre</button>
                 <button type="button" class="principal" id="b-commencer" disabled>Commencer</button>
                 <button type="button" class="principal" id="b-rejoindre" disabled hidden>Rejoindre la partie</button>
-                <button type="button" id="b-inviter" data-vue="korvane" disabled>👥 Jouer à deux</button>
+                <button type="button" id="b-inviter" data-vue="korvane" disabled>👥 Jouer à plusieurs</button>
                 <a class="bouton" href="../index.html">Retour au site</a>
             </div>
         </div>
@@ -226,15 +227,15 @@
 
     <div id="invitation" class="voile" hidden>
         <div class="carte">
-            <h2>Jouer à deux</h2>
-            <p>Envoie ce lien à un·e camarade. Il ou elle jouera un·e syndiqué·e de base de Korvane, dans ta partie.</p>
+            <h2>Jouer à plusieurs</h2>
+            <p>Envoie ce lien à tes camarades, trois au plus. Chacun·e jouera un·e syndiqué·e de base de Korvane, dans ta partie. Les assemblées se décident à la majorité.</p>
             <label class="champ">Le lien d’invitation <input type="text" id="i-lien" readonly></label>
             <div class="f-boutons">
                 <button type="button" class="principal" id="i-partager">Partager le lien</button>
                 <button type="button" id="i-copier">Copier le lien</button>
             </div>
             <p id="i-etat" role="status"></p>
-            <p class="sous">Garde ton jeu à l’écran pendant que vous jouez. Pour que les deux appareils se trouvent, la page passe par un service gratuit (PeerJS) et, au besoin, par des relais : ces services voient vos adresses IP. Toute personne qui a le lien peut prendre la place.</p>
+            <p class="sous">Garde ton jeu à l’écran pendant que vous jouez. Pour que les deux appareils se trouvent, la page passe par un service gratuit (PeerJS) et, au besoin, par des relais : ces services voient vos adresses IP. Toute personne qui a le lien peut prendre une place.</p>
             <div class="f-boutons">
                 <button type="button" data-fermer>Fermer</button>
                 <button type="button" id="i-arreter">Arrêter l’invitation</button>

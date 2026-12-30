@@ -30,5 +30,11 @@ Le jeu sert à la formation à la syndicalisation. À deux, on voit que le syndi
 - Le service de mise en relation et les relais voient les adresses IP. Aucun compte, aucun cookie.
 - Qui détient le lien peut prendre la place tant qu'elle est libre.
 
+## Étendu à quatre joueurs (demande du 30/12/2026)
+- Un seul lien, jusqu'à trois invité·es. Un prénom déjà pris reçoit un numéro.
+- Assemblées et noms : la majorité de celles et ceux qui jouent ; qui propose vote pour. À deux, il faut donc les deux ; à quatre, trois voix.
+- Une place libérée se reprend sans nouvelle carte.
+- Les messages écrits vont aux joueurs voisins.
+
 ## Hors de cette version
-Plusieurs invité·es, rôles d'élu·e ou de chef, vue union locale à deux.
+Plus de quatre joueurs, rôles d'élu·e ou de chef, vue union locale à plusieurs.

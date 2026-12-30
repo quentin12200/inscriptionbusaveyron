@@ -8,13 +8,14 @@ const RAPIDES = ['Salut camarade !', 'On y va ensemble ?', 'Tu en penses quoi ?'
 // Ce qui vient de l’autre appareil n’est qu’un texte court, jamais autre chose
 export const nettoyerParole = (t) => String(t ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LONGUEUR);
 
-export function creerParole({ ui, foule, etat, autre, envoyer, bulle, placer }) {
+export function creerParole({ ui, foule, etat, autres, envoyer, bulle, placer }) {
     const $ = (id) => document.getElementById(id);
     const bouton = $('b-parler'), boite = $('parole'), champ = $('p-texte');
-    const dites = new Map(); // « moi » ou « autre » → { e, vie }
+    const dites = new Map(); // un prénom (« » : moi) → { e, vie }
 
     const ecart = (a) => Math.hypot(a.ag.x - foule.joueur.x, a.ag.z - foule.joueur.z);
-    const voisin = () => { const a = autre(); return a && ecart(a) < PORTEE ? a : null; };
+    const voisins = () => autres().filter((a) => ecart(a) < PORTEE).sort((a, b) => ecart(a) - ecart(b));
+    const titre = (v) => (v.length > 1 ? 'Parler aux camarades' : `Parler à ${v[0].nom}`);
 
     function montrer(qui, texte) {
         dites.get(qui)?.e.remove();
@@ -31,9 +32,9 @@ export function creerParole({ ui, foule, etat, autre, envoyer, bulle, placer }) 
     }
 
     function ouvrir() {
-        const a = voisin();
-        if (!a || ui.bloque || etat.pause) return;
-        $('p-titre').textContent = `Parler à ${a.nom}`;
+        const v = voisins();
+        if (!v.length || ui.bloque || etat.pause) return;
+        $('p-titre').textContent = titre(v);
         boite.hidden = false;
         // Sur un ordinateur on écrit tout de suite ; sur téléphone le clavier attend qu’on le demande
         if (!document.body.classList.contains('tactile')) champ.focus();
@@ -42,9 +43,8 @@ export function creerParole({ ui, foule, etat, autre, envoyer, bulle, placer }) 
     function dire(brut) {
         const texte = nettoyerParole(brut);
         if (!texte) return;
-        const a = autre();
-        if (!a || ecart(a) > PORTEE + 3) ui.message('Trop loin pour vous entendre : rapprochez-vous.');
-        else { envoyer(texte); montrer('moi', texte); }
+        if (!autres().some((a) => ecart(a) <= PORTEE + 3)) ui.message('Trop loin pour vous entendre : rapprochez-vous.');
+        else { envoyer(texte); montrer('', texte); }
         fermer();
     }
 
@@ -63,25 +63,26 @@ export function creerParole({ ui, foule, etat, autre, envoyer, bulle, placer }) 
 
     return {
         ouvrir,
-        entendre(brut) {
-            const texte = nettoyerParole(brut), a = autre();
+        entendre(brut, de) {
+            const texte = nettoyerParole(brut), liste = autres();
+            const a = liste.find((x) => x.nom === de) || liste[0];
             if (!texte || !a) return;
-            montrer('autre', texte);
+            montrer(a.nom, texte);
             // En plus de la bulle : lisible même si une fenêtre est ouverte
             ui.message(`🗨️ ${a.nom} : ${texte}`, 'parole');
         },
         maj(dt) {
-            const a = voisin();
-            const possible = !!a && !ui.bloque && !etat.pause && etat.lance;
-            if (possible) bouton.textContent = `🗨️ Parler à ${a.nom}`;
+            const v = voisins();
+            const possible = v.length > 0 && !ui.bloque && !etat.pause && etat.lance;
+            if (possible) bouton.textContent = `🗨️ ${titre(v)}`;
             bouton.hidden = !possible || !boite.hidden;
             if (!boite.hidden && (ui.bloque || etat.pause)) fermer();
             for (const [qui, d] of dites) {
                 d.vie -= dt;
-                const tete = qui === 'moi' ? foule.joueur : autre()?.ag;
+                const tete = qui ? autres().find((a) => a.nom === qui)?.ag : foule.joueur;
                 if (d.vie <= 0 || !tete) { d.e.remove(); dites.delete(qui); continue; }
                 // La mienne un cran plus haut : côte à côte, les deux se lisent
-                placer(d.e, tete.x, qui === 'moi' ? 4 : 3, tete.z);
+                placer(d.e, tete.x, qui ? 3 : 4, tete.z);
             }
         }
     };

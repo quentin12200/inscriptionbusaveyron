@@ -152,6 +152,8 @@ try {
     for (let semaine = 1; semaine <= 4; semaine++) {
         const attente = await page.evaluate(() => window.__jeu.union.enAttente().map((d) => d.qui));
         for (const qui of attente) {
+            // Une demande voisine a pu être traitée au passage : la liste se relit à chaque tour
+            if (!await page.evaluate((nom) => window.__jeu.union.enAttente().some((d) => d.qui === nom), qui)) continue;
             await page.evaluate((nom) => { const j = window.__jeu, ag = j.gens.get(nom); ag.x = ag.aller[0]; ag.z = ag.aller[1]; Object.assign(j.foule.joueur, { x: ag.x + 0.9, z: ag.z + 0.9, vx: 0, vz: 0 }); }, qui);
             // Deux images d'abord : sur une machine lente, le bouton montre encore l'instant d'avant
             await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));

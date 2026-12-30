@@ -1,4 +1,4 @@
-// Jouer à deux, côté invité : un·e syndiqué·e de base de Korvane. La partie est chez l'hôte ;
+// Jouer à plusieurs, côté invité : un·e syndiqué·e de base de Korvane. La partie est chez l'hôte ;
 // cet écran en reçoit une copie, et demande à l'hôte de faire ce que l'on choisit.
 
 import { joindre, codeValide } from './reseau.js';
@@ -22,7 +22,9 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
     let liaison = null, entre = false, visee = null, rdv = null, fenetre = null, abandon = false;
     let remi = null, effets = [], enPause = false, pret = false;
     let annee = null; // « graine-année » de la partie affichée
-    let convocation = null, assemblee = null, proposition = null, coupe = false;
+    let convocation = null, attenteVote = null, assemblee = null, proposition = null, coupe = false;
+    const autres = new Map(); // les autres camarades : numéro → { ag, nom, present }
+    const presents = () => [...autres.values()].filter((a) => a.present);
 
     const dire = (texte) => { $('j-etat').textContent = texte; };
     const envoyer = (m) => liaison?.envoyer(m);
@@ -60,8 +62,8 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
                 surCoupure: () => {
                     coupe = true;
                     fermerFenetre();
-                    for (const f of [convocation, assemblee]) if (f) ui.remplacer(f, null);
-                    convocation = assemblee = proposition = null;
+                    for (const f of [convocation, attenteVote, assemblee]) if (f) ui.remplacer(f, null);
+                    convocation = attenteVote = assemblee = proposition = null;
                     if (entre) ui.message('Connexion perdue avec Rémi : on réessaie…', 'patron');
                     else dire('La partie ne répond pas. Demande à ton camarade de garder son jeu à l’écran. On réessaie…');
                 }
@@ -112,21 +114,33 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
         ui.ouvrir(attente(titre));
     }
 
-    // ---------- Les assemblées : rien sans l'accord des deux ----------
-    function convoquer({ n, titre }) {
+    // ---------- Les assemblées : la majorité décide ----------
+    function convoquer({ n, titre, qui, regle }) {
         convocation = {
-            genre: 'action', titre: 'Rémi convoque une assemblée', texte: `${titre}.`,
-            sousTexte: 'À deux, une assemblée ne se tient que si vous êtes d’accord.',
+            genre: 'action', titre: `${qui} ${qui === 'Rémi' ? 'convoque' : 'propose'} une assemblée`, texte: `${titre}.`,
+            sousTexte: regle,
             choix: [{ id: 'oui', label: '✋ D’accord, on la tient' }, { id: 'non', label: 'Pas maintenant' }],
             suite: ([c]) => {
                 convocation = null;
                 envoyer({ t: 'avis', n, oui: c === 'oui' });
                 if (c !== 'oui') return null;
-                assemblee = { genre: 'action', titre: 'Rémi anime l’assemblée', texte: `${titre}.`, choix: [{ id: 'ok', label: 'Continuer à jouer' }] };
-                return assemblee;
+                attenteVote = {
+                    genre: 'action', titre: 'Vote en cours', texte: `Tu es pour : ${titre}.`, sousTexte: regle,
+                    choix: [{ id: 'ok', label: 'Continuer à jouer' }],
+                    suite: () => { attenteVote = null; return null; }
+                };
+                return attenteVote;
             }
         };
         ui.ouvrir(convocation);
+    }
+
+    // La majorité est pour : quelqu’un anime
+    function tenir({ titre, qui }) {
+        assemblee = { genre: 'action', titre: `${qui} anime l’assemblée`, texte: `${titre}.`, choix: [{ id: 'ok', label: 'Continuer à jouer' }] };
+        if (attenteVote) ui.remplacer(attenteVote, assemblee);
+        else ui.ouvrir(assemblee);
+        attenteVote = null;
     }
 
     function proposer(id) {
@@ -134,19 +148,19 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
         envoyer({ t: 'proposer', id });
         abandon = false;
         proposition = fenetre = {
-            genre: 'action', titre: 'En attente de Rémi', texte: `Tu proposes : ${titreAssemblee(id)}.`,
-            sousTexte: 'À deux, une assemblée ne se tient que si vous êtes d’accord.',
+            genre: 'action', titre: presents().length ? 'En attente des camarades' : 'En attente de Rémi', texte: `Tu proposes : ${titreAssemblee(id)}.`,
+            sousTexte: 'La majorité décide ; à deux, il faut les deux.',
             choix: [{ id: 'non', label: 'Annuler' }],
             suite: () => { proposition = fenetre = null; envoyer({ t: 'retirer' }); return null; }
         };
         ui.ouvrir(proposition);
     }
 
-    // Qui prend la tête : mon accord aussi
-    function demanderAccord({ n, question }) {
+    // Qui prend la tête : ma voix aussi
+    function demanderAccord({ n, question, qui, regle }) {
         let dessous = null;
         convocation = {
-            genre: 'action', titre: 'Rémi propose un nom', texte: `${question}.`, sousTexte: 'C’est à deux que cela se décide.',
+            genre: 'action', titre: `${qui} propose un nom`, texte: `${question}.`, sousTexte: regle,
             choix: [{ id: 'oui', label: '✋ D’accord' }, { id: 'non', label: 'Pas d’accord' }],
             suite: ([c]) => {
                 convocation = null;
@@ -156,21 +170,47 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
         };
         if (assemblee && ui.fiche === assemblee) { dessous = assemblee; ui.remplacer(assemblee, convocation); }
         else ui.ouvrir(convocation);
+        convocation.dessous = dessous;
+    }
+
+    // Le vote est clos sans moi, ou la proposition est retirée
+    function annuler() {
+        if (convocation) ui.remplacer(convocation, convocation.dessous || null);
+        if (attenteVote) ui.remplacer(attenteVote, null);
+        convocation = attenteVote = null;
     }
 
     const conclure = (m) => ({ genre: 'action', titre: String(m.titre), texte: String(m.texte), sousTexte: m.sousTexte, lignes: m.lignes, vote: m.vote, choix: [{ id: 'ok', label: 'Continuer' }] });
 
+    // Les autres camarades, là où ils et elles sont
+    function placer(liste) {
+        const vus = new Set();
+        for (const [num, nom, x, z, yaw] of liste) {
+            let a = autres.get(num);
+            if (!a) {
+                const ag = foule.ajouterPilote('camarade', x, z);
+                if (!ag) continue;
+                autres.set(num, a = { ag });
+            }
+            Object.assign(a, { nom: nettoyerNom(nom), present: true });
+            a.ag.but = { x, z, yaw };
+            vus.add(num);
+        }
+        for (const [num, a] of autres) if (a.present && !vus.has(num)) { a.present = false; a.ag.but = { x: 0, z: 600, yaw: 0 }; }
+    }
+
     // ---------- Ce qui arrive de l'hôte ----------
     function recevoir(m) {
         if (m.t === 'attente') { if (!entre) dire('Connecté. Rémi n’a pas encore lancé la partie : patiente un instant.'); return; }
-        if (m.t === 'refus') { dire('Une autre personne joue déjà avec ce lien. On réessaie…'); return; }
+        if (m.t === 'refus') { dire('La partie est complète : quatre joueurs. On réessaie…'); return; }
         if (m.t === 'bienvenue') { moi.nom = nettoyerNom(m.nom); moi.zone = zoneConnue(m.zone); pret = true; return; }
         if (m.t === 'etat') { coupe = false; recevoirEtat(m); return; }
         if (!entre) return;
-        if (m.t === 'parole') { entendre(m.texte); return; }
+        if (m.t === 'parole') { entendre(m.texte, m.de); return; }
         if (m.t === 'pos') {
             if (!remi) remi = foule.meneur = foule.ajouterPilote('camarade', m.x, m.z);
             remi.but = { x: m.x, z: m.z, yaw: m.yaw };
+            placer(Array.isArray(m.autres) ? m.autres : []);
             rondes.forEach((r, i) => {
                 const c = m.chefs?.[i];
                 if (c) { r.ag.ronde = null; r.ag.but = { x: c[0], z: c[1], yaw: c[2] }; }
@@ -183,9 +223,11 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
         } else if (m.t === 'fiche') { proposition = null; afficher(m); }
         else if (m.t === 'convocation') convoquer(m);
         else if (m.t === 'accord') demanderAccord(m);
-        else if (m.t === 'annulation') { if (convocation) ui.remplacer(convocation, null); convocation = null; }
+        else if (m.t === 'seance') tenir(m);
+        else if (m.t === 'annulation') annuler();
         else if (m.t === 'issue') { ui.remplacer(assemblee, conclure(m)); assemblee = null; }
         else if (m.t === 'levee') {
+            annuler();
             if (assemblee) ui.remplacer(assemblee, null);
             assemblee = null;
             ui.message('L’assemblée est levée sans décision.');
@@ -227,7 +269,7 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
         ui.ouvrir({
             genre: 'niveau',
             titre: `${moi.nom}, syndiqué·e CGT`,
-            texte: `Tu travailles au service ${z.court} chez Korvane. Rémi et toi, vous jouez la même partie : ce que l’un·e fait compte pour les deux.\n\nTu peux aller parler aux collègues, répondre aux demandes des syndiqué·es et proposer une assemblée (bouton « Actions »), et faire campagne dans les services.\n\nUne assemblée ne se tient que si vous êtes tous les deux d’accord.`,
+            texte: `Tu travailles au service ${z.court} chez Korvane. Avec Rémi et les autres camarades, vous jouez la même partie, jusqu’à quatre : ce que l’un·e fait compte pour tout le monde.\n\nTu peux aller parler aux collègues, répondre aux demandes des syndiqué·es et proposer une assemblée (bouton « Actions »), et faire campagne dans les services.\n\nUne assemblée ne se tient que si la majorité est d’accord ; à deux, il faut être d’accord tous les deux.`,
             sousTexte: 'Le syndiqué est auteur, acteur et décideur de son syndicat.',
             choix: [{ id: 'ok', label: 'Aller voir les collègues' }]
         });
@@ -246,7 +288,7 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
             sousTexte: p.faits.section ? '' : 'Les services s’ouvriront avec la section syndicale.',
             tableau: p.faits.section ? { vie: p.vieSyndicale(), services: ZONES.map((z) => ({ court: z.court, n: p.nombreZone(z.id) })), notes: [] } : null,
             choix: demandes.map((a) => ({ id: a.id, label: a.nom, detail: a.detail, urgent: a.urgent, groupe: '📩 Demandes' }))
-                .concat(assembleesPossibles(p).map((id) => ({ id: `ag:${id}`, label: titreAssemblee(id), detail: 'Rémi doit être d’accord. Tu l’animes.', groupe: '✋ Assemblée' })))
+                .concat(assembleesPossibles(p).map((id) => ({ id: `ag:${id}`, label: titreAssemblee(id), detail: 'La majorité doit être d’accord. Tu l’animes.', groupe: '✋ Assemblée' })))
                 .concat(services.map((z) => {
                     const attendre = Math.ceil(p.delais['zone_' + z.id] || 0);
                     return { id: z.id, label: z.nom, groupe: '📣 Services', bloque: attendre ? `Déjà rencontré : à nouveau dans ${attendre} s` : null };
@@ -284,7 +326,8 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
         syndicat() { if (!ui.bloque && entre) ui.ouvrir(partie().ficheSyndicat()); },
         effets() { return effets.splice(0); },
         get rendezVous() { return rdv; },
-        get etiquette() { return remi && !coupe ? { ag: remi, nom: 'Rémi' } : null; },
+        attend(id) { return rdv === id; },
+        get etiquettes() { return remi && !coupe ? [{ ag: remi, nom: 'Rémi' }, ...presents()] : []; },
         contexte(voisin, distance) {
             if (!entre) return null;
             const z = ZONES.find((x) => x.id === visee);

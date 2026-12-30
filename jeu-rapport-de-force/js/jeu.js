@@ -55,6 +55,10 @@ const GROUPE = {
     ul: 'ville', ud: 'ville', inter: 'ville', manif: 'ville', ulreunion: 'ville', compte: 'ville'
 };
 
+// La cotisation moyenne : à l’adhésion, puis chaque mois (30 jours de jeu)
+export const COTISATION = 15;
+const MOIS = 30;
+
 export class Partie {
     constructor(graine = 1) {
         this.graine = graine;
@@ -127,6 +131,9 @@ export class Partie {
         this.prochaineSection = 50;
         this.camarade = null;        // celui ou celle qui joue avec nous : { nom, zone }
         this.courriers = [];         // les messages de l’union locale et de l’union départementale
+        this.tresorerie = 0;         // les cotisations : à part de la caisse de grève
+        this.cotisants = 1;          // cartes déjà encaissées (celle de Rémi était payée)
+        this.prochaineCotisation = 1 + MOIS;
         this.incident = null;        // un chef s’en prend à quelqu’un
         this.prochainIncident = 45;
         this.prochaineReunion = 80;  // le chef réunit les salarié·es
@@ -202,6 +209,12 @@ export class Partie {
         if (p.niveau > 1 && effectif !== EFFECTIF) p.interne = Math.round(p.interne * EFFECTIF / effectif);
         // … ou d’avant la messagerie : ce qui est passé est déjà lu
         if (!donnees.courriers) { p.releverCourrier(); for (const c of p.courriers) c.lu = true; }
+        // … ou d’avant les cotisations : les cartes déjà là ont payé une fois
+        if (donnees.tresorerie === undefined) {
+            p.tresorerie = p.adherents * COTISATION;
+            p.cotisants = p.adherents;
+            p.prochaineCotisation = p.jour + MOIS;
+        }
         return p;
     }
 
@@ -676,6 +689,51 @@ export class Partie {
         return id.startsWith('d:') ? this.repondreDemande(id.slice(2)) : this['a_' + id]();
     }
 
+    // ---------- Les cotisations ----------
+    encaisser() {
+        const nouvelles = this.adherents - this.cotisants;
+        this.cotisants = this.adherents;
+        if (nouvelles > 0) {
+            this.tresorerie += nouvelles * COTISATION;
+            this.annoncer(`🪙 Cotisation${nouvelles > 1 ? 's' : ''} : +${nouvelles * COTISATION} € à la trésorerie.`, 'bien');
+        }
+        while (this.jour >= this.prochaineCotisation) {
+            const somme = (this.adherents + this.retraites) * COTISATION;
+            this.tresorerie += somme;
+            this.prochaineCotisation += MOIS;
+            this.annoncer(`🪙 Un mois est passé : ${somme} € de cotisations à la trésorerie.`, 'bien');
+        }
+    }
+
+    // Verser une part de la trésorerie à la caisse de grève : c’est l’argent des cotisations,
+    // ce sont les syndiqué·es qui décident
+    ficheVirement() {
+        const parts = [['quart', 'Un quart', 0.25, 0.9], ['moitie', 'La moitié', 0.5, 0.75], ['tout', 'Presque tout', 0.9, 0.42]];
+        return {
+            genre: 'action',
+            titre: 'Trésorerie → caisse de grève',
+            texte: `La trésorerie a ${this.tresorerie} € de cotisations. Elle fait vivre le syndicat ; la caisse de grève aide à tenir. Combien proposer à l’assemblée ?`,
+            choix: parts.map(([id, nom, part]) => ({ id, label: `${nom} : ${Math.floor(this.tresorerie * part)} €`, detail: id === 'tout' ? 'Il ne restera presque rien pour faire vivre le syndicat.' : null }))
+                .concat({ id: 'non', label: 'Ne rien verser' }),
+            suite: ([c]) => {
+                const choisie = parts.find(([id]) => id === c);
+                if (!choisie) return null;
+                const [, , part, soutien] = choisie;
+                const somme = Math.floor(this.tresorerie * part);
+                const vote = this.voterSyndiques(soutien + (this.faits.debrayage ? 0.08 : -0.04));
+                this.delais.ag = 40;
+                this.jour += 1;
+                if (!vote.adopte) {
+                    this.changer({ confiance: 2 });
+                    return { ...this.info('L’assemblée garde la trésorerie', '« On en a besoin pour les tracts, la formation, le local. » La décision est respectée.'), vote };
+                }
+                this.tresorerie -= somme;
+                this.changer({ caisse: somme, confiance: 3 });
+                return { ...this.info('Versement voté', `${somme} € passent de la trésorerie à la caisse de grève. Il reste ${this.tresorerie} € au syndicat.`), vote };
+            }
+        };
+    }
+
     // ---------- La messagerie ----------
     releverCourrier() {
         for (const c of COURRIERS) {
@@ -889,10 +947,13 @@ export class Partie {
             choix: [
                 { id: 'bilan', label: 'Faire le bilan et donner la parole', detail: 'La confiance remonte quand chacun peut parler.' },
                 { id: 'comptes', label: 'Présenter les comptes de la caisse', detail: 'La transparence coupe court aux rumeurs.' },
+                { id: 'virer', label: 'Verser de la trésorerie à la caisse de grève', detail: `Trésorerie : ${this.tresorerie} €. Les syndiqué·es votent.`,
+                    bloque: !this.faits.section ? 'La caisse de grève vient avec la section' : (this.tresorerie < COTISATION * 2 ? 'La trésorerie est presque vide' : null) },
                 { id: 'non', label: 'Lever la séance' }
             ],
             suite: ([c]) => {
                 if (c === 'non') return null;
+                if (c === 'virer') return this.ficheVirement();
                 this.delais.ag = 40;
                 this.jour += 1;
                 if (c === 'bilan') {
@@ -966,7 +1027,7 @@ export class Partie {
             this.changer({ caisse: somme, confiance: 1 });
         }
         this.effets.push({ type: 'collecte' });
-        return this.info('Caisse de grève', `La collecte rapporte ${somme} €.`, detail);
+        return this.info('Caisse de grève', `La collecte rapporte ${somme} €.`, `${detail}\nLes cotisations, elles, sont à part : ${this.tresorerie} € à la trésorerie.`);
     }
 
     a_piquet() {
@@ -1394,6 +1455,7 @@ export class Partie {
 
     avancer(dt) {
         this.releverCourrier();
+        this.encaisser();
         if (this.fin) return;
         this.horloge += dt;
         for (const k of Object.keys(this.delais)) this.delais[k] = Math.max(0, this.delais[k] - dt);

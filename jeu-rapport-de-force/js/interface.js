@@ -100,6 +100,7 @@ export class Interface {
         const nonLus = partie.courriers.filter((c) => !c.lu).length;
         $('n-courrier').hidden = !nonLus;
         $('n-courrier').textContent = nonLus;
+        $('j-treso').textContent = `tréso ${partie.tresorerie.toLocaleString('fr-FR')} €`;
         $('j-dehors').textContent = partie.externe ? `+${partie.externe} dehors` : 'dedans';
         $('j-formes').textContent = partie.formes.impliquer ? `🎓${partie.formes.impliquer}` : '';
         // La barre sous « Syndiqués » : le chemin jusqu’à la prochaine compétence

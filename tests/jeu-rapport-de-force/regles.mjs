@@ -360,5 +360,37 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     verifier(p.sympathisants === 50 && p.composition.includes('50 sympathisant·es') && p.composition.includes('En dehors'), 'les sympathisant·es se comptent à part, dedans et dehors');
 }
 
+// ---------- Les cotisations et la trésorerie ----------
+{
+    const p = new Partie(4);
+    p.avancer(0.1);
+    verifier(p.tresorerie === 0, 'au départ, la trésorerie est vide');
+    Object.assign(p, { interne: 40, adherents: 11 });
+    p.avancer(0.1);
+    verifier(p.tresorerie === 150 && p.caisse === 0, 'chaque nouvelle carte : 15 € à la trésorerie, pas à la caisse de grève');
+    p.jour = 31;
+    p.avancer(0.1);
+    p.avancer(0.1);
+    verifier(p.tresorerie === 150 + 11 * 15, 'un mois passe : chaque carte paie à nouveau, une seule fois');
+    p.retraites = 2;
+    p.jour = 91;
+    p.avancer(0.1);
+    verifier(p.tresorerie === 315 + 2 * 13 * 15, 'deux mois d’un coup, les retraité·es comprises');
+    verifier(p.a_ag().choix.find((c) => c.id === 'virer').bloque.includes('section'), 'pas de versement sans caisse de grève');
+    p.faits.section = true;
+    Object.assign(p, { adherents: 40, cotisants: 40, confiance: 80 });
+    const avant = p.tresorerie;
+    const fiche = p.a_ag().suite(['virer']);
+    const fin = fiche.suite(['quart']);
+    const somme = Math.floor(avant * 0.25);
+    verifier(fin.vote.pour + fin.vote.contre + fin.vote.abstention === 40, 'le versement se vote entre syndiqué·es');
+    verifier(fin.vote.adopte && p.tresorerie === avant - somme && p.caisse === somme, 'voté, l’argent passe de la trésorerie à la caisse de grève');
+    verifier(p.a_ag().suite(['virer']).suite(['non']) === null && p.tresorerie === avant - somme, 'on peut ne rien verser');
+    verifier(p.ficheSyndicat().lignes.some((l) => l.nom === 'Trésorerie'), 'la trésorerie se lit dans la fenêtre du syndicat');
+    const ancienne = p.exporter();
+    delete ancienne.tresorerie;
+    verifier(Partie.restaurer(ancienne).tresorerie === 40 * 15, 'une ancienne sauvegarde repart avec une cotisation par carte');
+}
+
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');
 process.exit(echecs ? 1 : 0);

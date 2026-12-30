@@ -601,6 +601,7 @@ export const VIE = {
         if (f.heuresCamarade) lignes.push({ nom: 'Camarade avec des heures', texte: equipe[equipe.length - 1] });
         if (this.relais.length) lignes.push({ nom: 'Relais de terrain', texte: this.relais.map((id) => this.personne(id).nom).join(', ') });
         if (this.retraites) lignes.push({ nom: 'Section des retraité·es', texte: `${this.retraites} camarade(s)` });
+        lignes.push({ nom: 'Trésorerie', texte: `${this.tresorerie} € · ${this.adherents + this.retraites} carte(s) à 15 € par mois. Dans la réalité la cotisation est partagée : elle fait aussi vivre l’union locale, l’union départementale, la fédération et la confédération.` });
         if (this.orientes) lignes.push({ nom: 'Parti·es, suivi·es par l’UL', texte: `${this.orientes} camarade(s)` });
         const prochaines = !f.elus && f.section ? 'cette année' : `en année ${4 * Math.floor((this.annee - 1) / 4) + 5}`;
         lignes.push({ nom: 'Calendrier', texte: `Année ${this.annee} : NAO. Élections du CSE ${prochaines} (mandat de quatre ans).` });

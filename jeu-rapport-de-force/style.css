@@ -417,6 +417,18 @@ body.tactile .aide kbd { display: inline-block; }
 /* Sur téléphone, les objectifs s’effacent pendant une assemblée : on regarde qui arrive */
 @media (max-width: 600px) { body.en-assemblee #objectifs { visibility: hidden; } }
 
+/* Parler à l’autre joueur. En haut de l’écran : le clavier du téléphone couvre le bas */
+#b-parler { background: #b84d00; border-color: #ffb37a; color: #fff; padding: 12px 18px; max-width: 70vw; }
+#parole { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); width: min(360px, calc(100vw - 16px)); z-index: 15; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: rgb(15, 14, 24); border: 1px solid #ffb37a; border-radius: 14px; }
+#parole[hidden] { display: none; }
+#parole p { display: flex; justify-content: space-between; align-items: center; margin: 0; }
+#parole button { padding: 8px 10px; font-size: 0.82rem; }
+#p-rapides { display: flex; flex-wrap: wrap; gap: 6px; }
+#p-form { display: flex; gap: 6px; }
+#p-texte { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 8px 10px; color: var(--texte); background: rgba(255, 255, 255, 0.08); border: 1px solid var(--bord); border-radius: 10px; }
+.bulle.parole { background: #fff; color: #17131a; border: 2px solid #b84d00; max-width: 200px; width: max-content; white-space: normal; text-align: center; font-size: 0.85rem; z-index: 2; }
+.message.parole { border-color: #ffb37a; }
+
 /* La messagerie */
 #b-courrier { position: relative; }
 #b-courrier em { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--rouge); font: 700 0.68rem/18px system-ui, sans-serif; font-style: normal; }

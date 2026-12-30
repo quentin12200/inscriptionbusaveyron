@@ -85,7 +85,17 @@
         <div id="messages" role="status" aria-live="polite"></div>
         <div id="fleche" hidden><span class="pointe">➤</span><span class="texte"></span></div>
 
+        <div id="parole" role="group" aria-labelledby="p-titre" hidden>
+            <p><strong id="p-titre"></strong><button type="button" id="p-fermer" aria-label="Fermer">✕</button></p>
+            <div id="p-rapides"></div>
+            <form id="p-form">
+                <input type="text" id="p-texte" maxlength="120" autocomplete="off" enterkeyhint="send" aria-label="Ton message" placeholder="Écris ton message">
+                <button type="submit" class="principal">Envoyer</button>
+            </form>
+        </div>
+
         <div class="commandes">
+            <button type="button" id="b-parler" hidden></button>
             <button type="button" id="b-agir" hidden></button>
             <button type="button" id="b-actions">✊ Actions <em id="n-demandes" hidden></em> <kbd>R</kbd></button>
         </div>

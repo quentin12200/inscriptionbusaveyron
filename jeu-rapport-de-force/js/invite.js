@@ -17,12 +17,12 @@ function identite() {
     return { cle: crypto.getRandomValues(new Uint32Array(2)).join('-'), nom: '', zone: 'montage' };
 }
 
-export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, rondes }) {
+export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, rondes, entendre }) {
     const moi = identite();
     let liaison = null, entre = false, visee = null, rdv = null, fenetre = null, abandon = false;
     let remi = null, effets = [], enPause = false, pret = false;
     let annee = null; // « graine-année » de la partie affichée
-    let convocation = null, assemblee = null, proposition = null;
+    let convocation = null, assemblee = null, proposition = null, coupe = false;
 
     const dire = (texte) => { $('j-etat').textContent = texte; };
     const envoyer = (m) => liaison?.envoyer(m);
@@ -58,6 +58,7 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
                 surOuvert: () => envoyer({ t: 'bonjour', nom: moi.nom, zone: moi.zone, cle: moi.cle }),
                 surMessage: recevoir,
                 surCoupure: () => {
+                    coupe = true;
                     fermerFenetre();
                     for (const f of [convocation, assemblee]) if (f) ui.remplacer(f, null);
                     convocation = assemblee = proposition = null;
@@ -164,8 +165,9 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
         if (m.t === 'attente') { if (!entre) dire('Connecté. Rémi n’a pas encore lancé la partie : patiente un instant.'); return; }
         if (m.t === 'refus') { dire('Une autre personne joue déjà avec ce lien. On réessaie…'); return; }
         if (m.t === 'bienvenue') { moi.nom = nettoyerNom(m.nom); moi.zone = zoneConnue(m.zone); pret = true; return; }
-        if (m.t === 'etat') { recevoirEtat(m); return; }
+        if (m.t === 'etat') { coupe = false; recevoirEtat(m); return; }
         if (!entre) return;
+        if (m.t === 'parole') { entendre(m.texte); return; }
         if (m.t === 'pos') {
             if (!remi) remi = foule.meneur = foule.ajouterPilote('camarade', m.x, m.z);
             remi.but = { x: m.x, z: m.z, yaw: m.yaw };
@@ -278,10 +280,11 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
     return {
         menu,
         plan,
+        parler(texte) { envoyer({ t: 'parole', texte }); },
         syndicat() { if (!ui.bloque && entre) ui.ouvrir(partie().ficheSyndicat()); },
         effets() { return effets.splice(0); },
         get rendezVous() { return rdv; },
-        get etiquette() { return remi ? { ag: remi, nom: 'Rémi' } : null; },
+        get etiquette() { return remi && !coupe ? { ag: remi, nom: 'Rémi' } : null; },
         contexte(voisin, distance) {
             if (!entre) return null;
             const z = ZONES.find((x) => x.id === visee);

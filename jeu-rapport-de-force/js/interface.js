@@ -87,7 +87,7 @@ export class Interface {
 
     jauges(partie) {
         const valeurs = {
-            'j-mob': [partie.mobilises, String(partie.mobilises)],
+            'j-mob': [partie.sympathisants, String(partie.sympathisants)],
             'j-adh': [partie.adherents, String(partie.adherents)],
             'j-conf': [Math.round(partie.confiance), String(Math.round(partie.confiance))],
             'j-caisse': partie.faits.section ? [partie.caisse, `${partie.caisse.toLocaleString('fr-FR')} €`] : [-1, '🔒'],
@@ -100,6 +100,7 @@ export class Interface {
         const nonLus = partie.courriers.filter((c) => !c.lu).length;
         $('n-courrier').hidden = !nonLus;
         $('n-courrier').textContent = nonLus;
+        $('j-dehors').textContent = partie.externe ? `+${partie.externe} dehors` : 'dedans';
         $('j-formes').textContent = partie.formes.impliquer ? `🎓${partie.formes.impliquer}` : '';
         // La barre sous « Syndiqués » : le chemin jusqu’à la prochaine compétence
         const prochaine = partie.competencesEtat().find((c) => !c.acquise);
@@ -142,7 +143,7 @@ export class Interface {
         $('niveau-heure').textContent = `${partie.annee > 1 ? `An ${partie.annee} · ` : ''}J${partie.jour} · ${heure}`;
         const nbSections = Object.keys(partie.sections).length;
         const organisation = partie.faits.syndicat ? `★ Syndicat CGT Korvane${nbSections ? ` · ${nbSections} section${nbSections > 1 ? 's' : ''}` : ''}\n` : (partie.faits.section ? 'Section CGT\n' : '');
-        $('effectif').textContent = `${organisation}${EFFECTIF} salarié·es · ${part} % syndiqué·es${partie.faits.section ? ` · ${partie.infos} % informé·es` : ''}${partie.retraites ? ` · ${partie.retraites} à la retraite` : ''}${partie.externe ? `\nMobilisé·es : ${partie.composition}` : ''}${suivi ? `\n${suivi}` : ''}`;
+        $('effectif').textContent = `${organisation}${EFFECTIF} salarié·es · ${part} % syndiqué·es${partie.faits.section ? ` · ${partie.infos} % informé·es` : ''}${partie.retraites ? ` · ${partie.retraites} à la retraite` : ''}\n${partie.composition}${suivi ? `\n${suivi}` : ''}`;
         $('liste-objectifs').replaceChildren(...liste.map((o) => el('li', o.fait ? 'fait' : '', o.texte)));
     }
 
@@ -244,6 +245,7 @@ export class Interface {
             const parts = [['pour', 'Pour', f.vote.pour], ['contre', 'Contre', f.vote.contre], ['abst', 'Abst.', f.vote.abstention]];
             const barres = parts.map(([c, nom, n]) => { const s = el('span', c, `${nom} ${n}`); s.style.flexGrow = '1'; urne.append(s); return [s, n]; });
             vote.append(urne, el('p', 'resultat', f.vote.adopte ? '✔ Adopté par l’assemblée' : '✘ Rejeté par l’assemblée'));
+            if (f.vote.qui) vote.append(el('p', 'votants', `Votent ${f.vote.qui}.`));
             requestAnimationFrame(() => requestAnimationFrame(() => barres.forEach(([s, n]) => { s.style.flexGrow = String(Math.max(0.001, n)); })));
         }
 

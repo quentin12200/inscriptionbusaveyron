@@ -80,6 +80,10 @@ kbd {
 .jauge.adherents { border-color: rgba(255, 204, 51, 0.8); }
 .etiq { display: block; font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--doux); white-space: nowrap; overflow: hidden; }
 .jauge.adherents { position: relative; }
+.etiq .court { display: none; }
+#j-dehors { display: block; font-size: 0.6rem; line-height: 1; color: var(--doux); white-space: nowrap; overflow: hidden; }
+.urne span { min-width: max-content; padding: 0 5px; }
+.votants { margin: 2px 0 0; font-size: 0.78rem; color: var(--doux); }
 #j-formes { position: absolute; right: 5px; bottom: 14px; font-style: normal; font-size: 0.66rem; color: var(--texte); }
 .jauge strong { display: block; font-size: 1.12rem; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .jauge.rapport strong { font-size: 1.3rem; }
@@ -301,6 +305,7 @@ body.tactile .aide kbd { display: inline-block; }
 /* ---------- Téléphone ---------- */
 @media (max-width: 1050px) {
     .jauge .long { display: none; }
+    .etiq .court { display: inline; }
 }
 @media (max-width: 640px) {
     .barre { gap: 3px; width: calc(100% - 8px); }
@@ -309,6 +314,7 @@ body.tactile .aide kbd { display: inline-block; }
     .jauge strong { font-size: 0.88rem; }
     .jauge.rapport strong { font-size: 0.98rem; }
     .jauge .long { display: none; }
+    #j-dehors { font-size: 0.5rem; }
     #objectifs { top: 66px; left: 4px; width: min(230px, 62vw); }
     #replier { font-size: 0.75rem; }
     #liste-objectifs { font-size: 0.72rem; }

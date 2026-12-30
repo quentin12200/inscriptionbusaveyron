@@ -222,8 +222,12 @@ export class Partie {
     get interpro() { return this.externe - this.habitants; }
 
     // Qui est dans la rue : utile dès que ça dépasse l'entreprise
+    // Dans l’entreprise, les mobilisé·es sans carte sont des sympathisant·es
+    get sympathisants() { return Math.max(0, this.interne - this.adherents); }
+
     get composition() {
-        return this.externe ? `${this.interne} de Korvane · et de l’extérieur ${this.interpro} interpro, ${this.habitants} habitant·es` : '';
+        const dedans = `Dans l’entreprise : ${this.adherents} syndiqué·es, ${this.sympathisants} sympathisant·es`;
+        return this.externe ? `${dedans}\nEn dehors : ${this.interpro} interpro, ${this.habitants} habitant·es` : dedans;
     }
 
     get rapport() {
@@ -616,8 +620,8 @@ export class Partie {
             a('promesses', `Promesses à tenir (${en})`, 1, 'Ce qu’on a promis. La confiance se gagne là.', en ? null : 'Rien en attente'),
             a('tract', 'Tractage', 2, this.riposte ? '⚠️ Le chef a marqué des points : il faut repartir tracter.' : 'Choisir le sujet que les collègues font remonter, puis distribuer.'),
             a('section', 'Créer la section syndicale', 2, 'Il faut au moins deux syndiqué·es.', f.section ? 'Déjà créée' : (this.adherents < 2 ? 'Il faut au moins 2 syndiqué·es' : null)),
-            a('syndiquer', f.section ? 'AG : campagne de syndicalisation' : 'Proposer la carte autour de toi', 2,
-                f.section ? `Décidée en assemblée, menée par les syndiqué·es de chaque service. Aujourd’hui : ${this.adherents}.` : 'Seul, un par un : la vraie campagne viendra avec la section.',
+            a('syndiquer', f.section ? 'Campagne de syndicalisation' : 'Proposer la carte autour de toi', 2,
+                f.section ? `Votée par les syndiqué·es (${this.adherents}), menée dans chaque service.` : 'Seul, un par un : la vraie campagne viendra avec la section.',
                 enCampagne || (f.section ? dAbord : null)),
             a('formation', 'Formation syndicale', 2, `Le parcours CGT, étape par étape. « S’impliquer » : ${this.formes.impliquer} sur ${this.adherents} syndiqué·es.`,
                 !f.section ? 'Crée d’abord la section' : (this.session ? 'Une session est en cours' : null)),
@@ -706,14 +710,24 @@ export class Partie {
         return { titre, texte, sousTexte, choix: [{ id: 'ok', label: 'Continuer' }] };
     }
 
-    // Vote en assemblée générale : la proposition peut être rejetée
+    // Vote en assemblée : la proposition peut être rejetée. Une lutte (débrayage, piquet,
+    // signature…) se décide avec les salarié·es qui y sont, avec ou sans carte : jamais avec
+    // les soutiens extérieurs
     voter(soutien) {
-        const votants = Math.max(4, this.interne);
+        return this.depouiller(soutien, this.interne, `les ${this.interne} salarié·es mobilisé·es, syndiqué·es ou non`);
+    }
+
+    // La vie du syndicat (statuts, campagnes, sections) : autant de voix que de cartes, pas plus
+    voterSyndiques(soutien, votants = this.adherents) {
+        return this.depouiller(soutien, votants, `les ${votants} syndiqué·es, et personne d’autre`);
+    }
+
+    depouiller(soutien, votants, qui) {
         const abstention = 0.06 + this.rng() * 0.1;
         const part = borne(soutien + (this.rng() - 0.5) * 0.14, 0.06, 0.94);
         const exprimes = votants - Math.round(votants * abstention);
         const pour = Math.round(exprimes * part);
-        const vote = { pour, contre: exprimes - pour, abstention: votants - exprimes };
+        const vote = { pour, contre: exprimes - pour, abstention: votants - exprimes, qui };
         vote.adopte = vote.pour > vote.contre;
         this.stats.votes++;
         if (!vote.adopte) this.stats.rejets++;
@@ -871,7 +885,7 @@ export class Partie {
         return {
             titre: 'Assemblée générale',
             texte: 'Salle pleine. Quel point mets-tu à l’ordre du jour ?',
-            sousTexte: `Confiance ${Math.round(this.confiance)} · Mobilisés ${this.mobilises} · Caisse ${this.caisse} €`,
+            sousTexte: `Confiance ${Math.round(this.confiance)} · Syndiqué·es ${this.adherents} · Sympathisant·es ${this.sympathisants} · Caisse ${this.caisse} €`,
             choix: [
                 { id: 'bilan', label: 'Faire le bilan et donner la parole', detail: 'La confiance remonte quand chacun peut parler.' },
                 { id: 'comptes', label: 'Présenter les comptes de la caisse', detail: 'La transparence coupe court aux rumeurs.' },
@@ -1289,8 +1303,8 @@ export class Partie {
             texte: textes[type],
             bilan: [
                 `Jours de lutte : ${this.jour}`,
-                `Mobilisés à la fin : ${this.mobilises}${this.externe ? ` (${this.composition})` : ''}`,
-                `Syndiqué·es : ${this.adherents}`,
+                `Mobilisé·es à la fin : ${this.mobilises}`,
+                ...this.composition.split('\n'),
                 `Ont suivi « S’impliquer » : ${this.formes.impliquer}`,
                 `Voix aux élections : ${this.voix} %`,
                 `Votes en AG : ${s.votes} (dont ${s.rejets} refus)`,

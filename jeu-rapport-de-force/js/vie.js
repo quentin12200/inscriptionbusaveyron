@@ -217,13 +217,13 @@ export const VIE = {
                 { id: 'lire', label: 'Les lire d’une traite et demander d’approuver' }
             ],
             suite: ([c]) => {
-                const vote = this.voter(c === 'ag' ? 0.93 : 0.45);
+                const vote = this.voterSyndiques(c === 'ag' ? 0.93 : 0.45);
                 if (!vote.adopte) {
                     return {
                         genre: 'action', titre: 'L’assemblée dit non', vote,
                         texte: 'On n’adopte pas ce qu’on n’a pas pu discuter.',
                         choix: [{ id: 'ag', label: 'Ouvrir le débat et revoter' }],
-                        suite: () => this.electionBureau(this.voter(0.95))
+                        suite: () => this.electionBureau(this.voterSyndiques(0.95))
                     };
                 }
                 return this.electionBureau(vote);
@@ -296,7 +296,8 @@ export const VIE = {
         this.sectionsProposees[id] = true;
         this.prochaineSection = 75;
         const nommer = (anime) => {
-            const vote = this.voter(0.92);
+            // Ce sont les syndiqué·es du service qui votent
+            const vote = this.voterSyndiques(0.92, Math.min(this.adherents, this.nombreZone(id)));
             this.sections[id] = anime;
             this.infos = 100;
             this.changer({ confiance: 4 });
@@ -368,7 +369,7 @@ export const VIE = {
                 }
                 // Ce n'est pas Rémi qui choisit : l'assemblée tranche
                 const choisie = idees[Math.floor(this.rng() * idees.length)];
-                return this.miseEnOeuvre(choisie, this.voter(0.9));
+                return this.miseEnOeuvre(choisie, this.voterSyndiques(0.9));
             }
         };
     },

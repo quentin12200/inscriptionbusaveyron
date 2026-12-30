@@ -9,7 +9,7 @@ export const zoneConnue = (id) => (ZONES.some((z) => z.id === id) ? id : 'montag
 // ---------- La démocratie : à deux, une assemblée ne se tient que si l'on est d'accord ----------
 const ASSEMBLEES = {
     section: 'Créer la section syndicale',
-    syndiquer: 'AG : campagne de syndicalisation',
+    syndiquer: 'Assemblée des syndiqué·es : la campagne',
     syndicat: 'Créer le syndicat CGT Korvane',
     assemblee: 'Assemblée des syndiqué·es',
     cahier: 'AG : le cahier revendicatif',

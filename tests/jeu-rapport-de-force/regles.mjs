@@ -1,0 +1,344 @@
+// Les règles du jeu, vérifiées sans écran sur des centaines de parties. Échoue (code 1) au premier défaut.
+import { Partie } from '../../jeu-rapport-de-force/js/jeu.js';
+import { PERSONNES, FREINS, VOISINS, PROBLEMES, ZONES, EFFECTIF } from '../../jeu-rapport-de-force/js/donnees.js';
+import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
+import { jouer, jouerSur } from './bot.mjs';
+import { Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee } from '../../jeu-rapport-de-force/js/duo.js';
+import { hasard } from '../../jeu-rapport-de-force/js/jeu.js';
+
+let echecs = 0;
+const verifier = (vrai, texte) => { console.log(`${vrai ? '✔' : '✘'} ${texte}`); if (!vrai) echecs++; };
+
+// ---------- Les histoires des collègues ----------
+const champs = ['probleme', 'accroche', 'recit', 'echo', 'infos', 'droit', 'reaction', 'coup', 'promesse', 'oui', 'frein', 'hesite', 'indice'];
+const defauts = [], vus = {};
+for (const p of PERSONNES) {
+    const c = COLLEGUES[p.id];
+    if (!c) { if (!VOISINS[p.id]) defauts.push(`${p.id} n’a pas d’histoire`); continue; }
+    for (const k of champs) {
+        if (!c[k]) defauts.push(`${p.id} : il manque « ${k} »`);
+        if (k === 'probleme' || k === 'frein') continue;
+        const cle = `${k}|${c[k]}`;
+        if (vus[cle]) defauts.push(`${p.id} répète « ${k} » de ${vus[cle]}`);
+        vus[cle] = p.id;
+    }
+    if (!FREINS[c.frein] || !PROBLEMES[c.probleme]) defauts.push(`${p.id} : frein ou problème inconnu`);
+}
+verifier(!defauts.length, `les histoires sont complètes et sans doublon ${defauts.slice(0, 5).join(' ; ')}`);
+verifier(ZONES.reduce((s, z) => s + z.effectif, 0) === EFFECTIF, `les services totalisent les ${EFFECTIF} salarié·es`);
+
+// ---------- Des parties entières ----------
+const N = 200, resultats = {};
+for (const style of ['patient', 'frontal', 'hasard']) {
+    const r = { victoire: 0, compromis: 0, essoufflement: 0, bloque: 0 };
+    for (let g = 1; g <= N; g++) r[jouer(g, style).p.fin?.type || 'bloque']++;
+    resultats[style] = r;
+    console.log(' ', style, JSON.stringify(r));
+    verifier(r.bloque === 0, `aucune partie « ${style} » ne reste bloquée`);
+}
+verifier(resultats.patient.victoire >= N * 0.95, 'la patience mène à la victoire');
+verifier(resultats.frontal.victoire < resultats.patient.victoire, 'foncer réussit moins bien');
+
+// ---------- Sauvegarde : reprendre ne change rien ----------
+const avancer = (p, pas) => {
+    const derouler = (s) => { let n = 0; while (s && s.suite && ++n < 20) { const ids = s.choix.filter((c) => !c.bloque).map((c) => c.id); s = s.suite(s.multiple ? ids.slice(0, s.multiple.min + 1) : [ids[0]]); } };
+    for (let i = 0; i < pas && !p.fin; i++) {
+        p.avancer(5);
+        if (p.evenementPret()) derouler(p.evenement());
+        const c = p.accessibles().find((x) => x.attente <= 0);
+        if (c) derouler(p.dialogue(c.id));
+        const a = p.listeActions().filter((x) => !x.bloque && !x.fini && x.id !== 'nego')[i % 5];
+        if (a) derouler(p.action(a.id));
+        p.monterDeNiveau(); p.effets.length = 0; p.annonces.length = 0;
+    }
+    return JSON.stringify(p.exporter());
+};
+let ecarts = 0;
+for (let g = 1; g <= 100; g++) {
+    for (const coupure of [7, 40, 90]) {
+        const a = new Partie(g); avancer(a, coupure);
+        const b = Partie.restaurer(JSON.parse(JSON.stringify(a.exporter())));
+        if (avancer(a, 60) !== avancer(b, 60)) ecarts++;
+    }
+}
+verifier(ecarts === 0, `une partie reprise se déroule comme la partie continue (${ecarts} écarts sur 300)`);
+
+// ---------- La deuxième année ----------
+let cassees = 0, suites = 0;
+for (let g = 1; g <= 100; g++) {
+    const p = jouer(g, 'patient').p;
+    if (!p.fin) continue;
+    const q = Partie.restaurer(JSON.parse(JSON.stringify(p.exporter())));
+    const avant = q.adherents;
+    q.nouveauCycle();
+    if (q.fin || q.niveau !== 2 || q.faits.cahier || q.adherents < Math.floor(avant * 0.78)) cassees++;
+    if (jouerSur(q, g + 1000, 'patient').p.fin) suites++;
+}
+verifier(cassees === 0 && suites === 100, `une nouvelle année repart et se termine (${suites}/100)`);
+
+// ---------- Les chefs : un service gardé finit toujours par s’ouvrir ----------
+let restes = 0, chefs = 0, bloquees = 0;
+for (let g = 1; g <= 100; g++) {
+    const p = new Partie(g);
+    const visiter = () => {
+        for (const z of ZONES) {
+            if (p.nombreZone(z.id)) continue;
+            let f = p.rencontre(z.id);
+            for (let k = 0; k < 6 && f; k++) {
+                if (f.titre.includes('interpose')) chefs++;
+                const ids = f.choix.map((c) => c.id);
+                f = f.suite ? f.suite([['revenir', 'bon', 'ok'].find((x) => ids.includes(x)) || ids[0]]) : null;
+            }
+            delete p.delais[`zone_${z.id}`];
+        }
+    };
+    visiter(); visiter();
+    jouerSur(p, g, 'patient');
+    visiter();
+    if (!p.fin) bloquees++;
+    // Un service encore « gardé » ne l’est vraiment que si l’on n’est pas assez nombreux pour y revenir
+    restes += Object.keys(p.gardes).filter((z) => p.adherents < p.gardes[z]).length;
+}
+verifier(chefs > 0 && restes === 0 && bloquees === 0, `les chefs s’interposent (${chefs} fois) sans rien bloquer pour toujours`);
+
+// ---------- La vie du syndicat : campagnes, demandes, concurrence ----------
+const partieAvecSection = (g, adherents = 4) => {
+    const p = new Partie(g);
+    Object.assign(p, { niveau: 2, interne: 40, adherents, confiance: 70 });
+    p.faits.section = true;
+    return p;
+};
+const laisser = (p, secondes) => { for (let t = 0; t < secondes; t++) p.avancer(1); };
+
+// La campagne de syndicalisation passe par l’assemblée et prend du temps
+const c = partieAvecSection(3);
+const avantCampagne = c.adherents;
+const ag = c.action('syndiquer');
+verifier(ag.titre.startsWith('Assemblée générale') && c.adherents === avantCampagne, 'la campagne de syndicalisation se décide en assemblée');
+ag.suite(['tous']);
+verifier(!!c.campagne && c.adherents === avantCampagne, 'elle ne rapporte rien d’un coup');
+verifier(!!c.listeActions().find((a) => a.id === 'syndiquer').bloque, 'pas deux campagnes à la fois');
+const reprise = Partie.restaurer(JSON.parse(JSON.stringify(c.exporter())));
+laisser(c, 70); laisser(reprise, 70);
+verifier(!c.campagne && c.adherents > avantCampagne && c.bilans.length === 1, `au bout du temps, des cartes et un bilan (${avantCampagne} → ${c.adherents})`);
+verifier(c.servicesVides().length === 0, 'les binômes apportent la CGT dans tous les services');
+verifier(reprise.adherents === c.adherents, 'une campagne reprise en cours de route se termine pareil');
+
+// Les demandes passent avant le reste
+const d = partieAvecSection(5, 12);
+d.demandesSyndiques.push({ id: 'paie', qui: 'Un·e syndiqué·e', age: 70, reprochee: true });
+verifier(!!d.listeActions().find((a) => a.id === 'syndiquer').bloque && d.listeActions().find((a) => a.id === 'd:paie').urgent, 'une demande en retard bloque la campagne et passe en tête');
+d.demandesSyndiques[0].age = 149;
+laisser(d, 3);
+verifier(!d.demandesSyndiques.some((x) => x.id === 'paie') && d.adherents === 11, 'sans réponse, la carte est rendue');
+
+// Trop peu nombreux : une autre organisation s’installe
+const faible = partieAvecSection(7, 3);
+faible.prochaineDemande = 1e9;
+laisser(faible, 400);
+verifier(faible.rivalPret, 'trop peu de syndiqué·es : une autre organisation arrive');
+faible.ficheRival().suite(['insulte']);
+verifier(faible.rival && faible.rival.audience >= 20, 'mal y répondre la renforce');
+const fort = partieAvecSection(7, 30);
+fort.zones = Object.fromEntries(ZONES.map((z) => [z.id, 4]));
+fort.prochaineDemande = 1e9;
+laisser(fort, 400);
+verifier(!fort.rivalPret && !fort.rival, 'une CGT présente et nombreuse ne lui laisse pas de place');
+
+// Gagner le CSE : des syndiqué·es dans tous les services
+const voter = (zones) => {
+    const p = partieAvecSection(11, 14);
+    p.faits.cahier = ['salaires', 'conditions', 'embauches'];
+    p.zones = zones;
+    p.prochaineDemande = 1e9;
+    p.action('elections').suite(['equipes']);
+    laisser(p, 60);
+    return p;
+};
+const partout = voter(Object.fromEntries(ZONES.map((z) => [z.id, 2])));
+const coin = voter({ montage: 14 });
+verifier(partout.faits.elus > 0 && partout.voix > coin.voix + 10, `présente partout, la CGT fait bien plus de voix (${partout.voix} % contre ${coin.voix} %)`);
+
+// ---------- Jouer à deux ----------
+const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', zone: 'maintenance' }); c.arriver(p); return { p, c }; };
+{
+    const { p, c } = deux();
+    const cartes = p.adherents;
+    c.arriver(p);
+    const reprise = Partie.restaurer(JSON.parse(JSON.stringify(p.exporter())));
+    new Camarade({ nom: 'Alice', zone: 'bureaux' }).arriver(reprise);
+    verifier(cartes === 2 && p.adherents === 2 && reprise.adherents === 2 && reprise.camarade.zone === 'maintenance', 'l’invité·e compte une seule fois, même après reprise');
+    verifier(nettoyerNom('  <b>Zoé</b>\n' + 'x'.repeat(50)).length <= 20 && !nettoyerNom('<i>').includes('<') && nettoyerNom('') === 'Camarade', 'le prénom reçu est nettoyé');
+}
+{
+    const { p, c } = deux();
+    const qui = p.accessibles()[0].id;
+    const chezLui = c.demander(p, { t: 'parler', id: qui });
+    const texte = JSON.stringify(chezLui);
+    verifier(!texte.includes('suite') && chezLui.fiche.choix.length > 1, 'la fenêtre envoyée ne contient que du texte');
+    verifier(c.choisir(p, chezLui.n, ['inconnu']) === null && c.choisir(p, chezLui.n - 1, ['ecouter']) === null && c.choisir(p, chezLui.n, ['ecouter', 'proposer']) === null && !p.personne(qui).ecoute,
+        'un choix qui n’est pas dans la fenêtre est ignoré');
+    const apres = c.choisir(p, chezLui.n, ['ecouter']);
+    verifier(p.personne(qui).ecoute && JSON.stringify(apres).includes('Alice') && !JSON.stringify(apres).includes('Rémi'), 'ce que dit Rémi, c’est l’invité·e qui le dit');
+    // L’hôte et l’invité·e abordent la même personne : elle ne compte qu’une fois
+    p.rng = Object.assign(() => 0, { lire: p.rng.lire, poser: p.rng.poser });
+    const chezHote = p.dialogue(qui);
+    chezHote.suite(['proposer']);
+    const mobilises = p.mobilises;
+    const encore = c.choisir(p, apres.n, ['proposer']);
+    verifier(p.mobilises === mobilises && encore.fiche.texte.includes('déjà'), 'la même personne ne rejoint pas deux fois');
+    const a = p.proposerCarte(p.personne(qui)), b = p.proposerCarte(p.personne(qui));
+    p.personne(qui).frein ||= 'temps';
+    p.conclureAdhesion(p.personne(qui), 2, 'x');
+    const nb = p.adherents;
+    p.conclureAdhesion(p.personne(qui), 2, 'x');
+    verifier(a && b && p.adherents === nb, 'ni prendre deux fois sa carte');
+}
+{
+    const { p, c } = deux();
+    p.demandesSyndiques.push({ id: 'planning', qui: 'Marie', age: 0 });
+    const aHote = p.repondreDemande('planning'), aInvite = c.demander(p, { t: 'demande', id: 'planning' });
+    const repondre = (f) => { let s = f.suite(['oui']); if (s.choix.some((x) => x.id === 'oui')) s = s.suite(['oui']); return s; };
+    repondre(aHote);
+    const confiance = p.confiance, jour = p.jour;
+    let r = c.choisir(p, aInvite.n, ['oui']);
+    if (r.fiche.choix.some((x) => x.id === 'oui')) r = c.choisir(p, r.n, ['oui']);
+    verifier(!p.demandesSyndiques.length && p.confiance === confiance && p.jour === jour, 'une demande ne reçoit qu’une réponse');
+}
+{
+    const { p, c } = deux();
+    p.faits.section = true;
+    p.zoneVisee = 'bureaux';
+    const z = ZONES.find((x) => x.id === 'maintenance');
+    const chezHote = p.sujetZone(z), f = c.demander(p, { t: 'service', id: 'maintenance' });
+    verifier(f.fiche && p.zoneVisee === 'bureaux', 'l’invité·e visite un service sans déplacer le repère de l’hôte');
+    chezHote.suite(['faux1']);
+    const confiance = p.confiance;
+    const attente = c.demander(p, { t: 'service', id: 'maintenance' });
+    verifier(chezHote.suite(['faux1']).titre === 'Déjà fait' && p.confiance === confiance && attente.fiche.texte.includes('Déjà rencontré'), 'un service n’est pas rencontré deux fois de suite');
+    const proche = p.accessibles()[0];
+    const barre = c.demander(p, { t: 'parler', id: proche.id }, { chefPres: () => true });
+    c.choisir(p, barre.n, ['ecart']);
+    verifier(c.rendezVous === proche.id && p.rendezVous === null, 'le rendez-vous de l’invité·e reste le sien');
+}
+{
+    // Des parties entières avec un·e camarade qui agit n’importe comment : rien ne casse
+    let finies = 0, fausses = 0;
+    for (let graine = 1; graine <= 60; graine++) {
+        const { p, c } = (() => { const p = new Partie(graine), c = new Camarade({ nom: 'Alice', zone: 'montage' }); c.arriver(p); return { p, c }; })();
+        const r = hasard(graine * 13), pioche = (l) => l[Math.floor(r() * l.length)];
+        let fiche = null;
+        const avancer = p.avancer.bind(p);
+        p.avancer = (dt) => {
+            avancer(dt);
+            if (p.fin || r() > 0.3) return;
+            if (fiche?.fiche && !fiche.fiche.fin) {
+                const libres = fiche.fiche.choix.filter((x) => !x.bloque).map((x) => x.id);
+                fiche = c.choisir(p, fiche.n, [pioche(libres)]);
+            } else {
+                const t = pioche(['parler', 'demande', 'service']);
+                const id = t === 'parler' ? pioche(p.accessibles())?.id : t === 'demande' ? p.demandesSyndiques[0]?.id : pioche(ZONES).id;
+                fiche = c.demander(p, { t, id }, { chefPres: () => r() < 0.2 });
+            }
+            if (p.adherents > p.interne + 1 || new Set(p.cartesNommees).size !== p.cartesNommees.length) fausses++;
+        };
+        if (jouerSur(p, graine, graine % 2 ? 'patient' : 'hasard')) finies++;
+        if (!p.fin) finies--;
+    }
+    verifier(finies === 60 && !fausses, `60 parties à deux vont au bout, les comptes restent justes (${finies}, ${fausses})`);
+}
+
+// ---------- À deux : la démocratie ----------
+{
+    const { p } = deux();
+    verifier(seDecideADeux(p, 'section') && !seDecideADeux(p, 'syndiquer') && !seDecideADeux(p, 'tract') && seDecideADeux(p, 's:montage'), 'à deux : les assemblées demandent un accord, le reste non');
+    p.niveau = 2;
+    verifier(assembleesPossibles(p).includes('section') && tenirAssemblee(p, 'tract') === null && tenirAssemblee(p, 'inconnue') === null, 'seules les assemblées possibles se tiennent');
+    let issue;
+    suivreAssemblee(p.a_ag(), (f) => { issue = f; }).suite(['non']);
+    verifier(issue === undefined || issue === null, 'une assemblée levée ne décide rien');
+}
+{
+    const { p } = deux();
+    Object.assign(p, { niveau: 3, interne: 60 });
+    Object.assign(p.faits, { section: true, syndicat: true });
+    p.zones.maintenance = 20;
+    p.aDeux = true;
+    const demandes = [];
+    let fin, reponse;
+    const accord = (question, oui, non) => { demandes.push(question); reponse = { oui, non }; return { titre: 'attente', choix: [] }; };
+    let f = suivreAssemblee(p.a_section_service('maintenance'), (x) => { fin = x; }, accord);
+    f = f.suite(['ag']);
+    verifier(f.titre.includes('qui prend la tête') && f.choix.some((c) => c.label === 'Alice'), 'à deux, on propose qui prend la tête, l’invité·e de son service compris');
+    f.suite([f.choix[0].id]);
+    verifier(demandes[0].includes('anime la section') && !p.sections.maintenance, 'rien n’est décidé sans l’accord de l’autre');
+    const encore = reponse.non();
+    verifier(encore.titre.includes('qui prend la tête') && encore.sousTexte.includes('Pas d’accord') && !p.sections.maintenance, 'sans accord, on revient aux noms');
+    const alice = encore.choix.find((c) => c.label === 'Alice');
+    encore.suite([alice.id]);
+    reponse.oui();
+    verifier(p.sections.maintenance === 'Alice' && fin?.titre.startsWith('Section'), 'd’accord : la personne proposée anime la section');
+    verifier(!('aDeux' in p.exporter()), 'jouer à deux ne s’enregistre pas avec la partie');
+}
+{
+    // Le bureau du syndicat : un poste après l’autre, avec l’accord des deux
+    const { p } = deux();
+    Object.assign(p, { niveau: 3, interne: 60 });
+    p.faits.section = true;
+    p.aDeux = true;
+    let fin, reponse;
+    const demandes = [];
+    const accord = (question, oui, non) => { demandes.push(question); reponse = { oui, non }; return { titre: 'attente', choix: [] }; };
+    let f = suivreAssemblee(p.a_syndicat(), (x) => { fin = x; }, accord);
+    f = f.suite(['consulter']).suite(['ag']).suite(['candidats']);
+    verifier(f.titre.includes('secrétaire général') && f.choix.some((c) => c.label === 'Alice') && !p.faits.syndicat, 'à deux, on propose qui devient secrétaire général·e');
+    f.suite([f.choix.find((c) => c.label === 'Alice').id]);
+    f = reponse.non();
+    verifier(f.sousTexte.includes('Pas d’accord') && !p.bureau, 'sans accord, pas de bureau');
+    f.suite([f.choix.find((c) => c.label === 'Alice').id]);
+    f = reponse.oui();
+    verifier(f.titre.includes('politique financière') && !f.choix.some((c) => c.label === 'Alice') && !p.faits.syndicat, 'la politique financière revient à une autre personne');
+    f.suite([f.choix.find((c) => c.label === 'Rémi').id]);
+    reponse.oui();
+    verifier(p.faits.syndicat && p.bureau.sg === 'Alice' && p.bureau.tresorier === 'Rémi' && !!fin && demandes.length === 3, 'le syndicat naît avec le bureau choisi à deux');
+}
+{
+    const p = new Partie(5);
+    p.faits.section = true;
+    p.interne = 60;
+    p.a_syndicat().suite(['consulter']).suite(['ag']).suite(['candidats']);
+    verifier(p.faits.syndicat && !!p.bureau.sg && p.bureau.sg !== p.bureau.tresorier, 'seul, le bureau se désigne comme avant');
+}
+{
+    const p = new Partie(5);
+    Object.assign(p.faits, { section: true, syndicat: true });
+    const f = p.a_section_service('montage').suite(['ag']);
+    verifier(f.titre.startsWith('Section') && !!p.sections.montage, 'seul, l’assemblée choisit comme avant');
+}
+
+// ---------- La messagerie ----------
+{
+    const p = new Partie(5);
+    p.avancer(0.1);
+    verifier(!p.courriers.length, 'seul au départ : pas encore de message');
+    p.interne = 30;
+    p.adherents = 2;
+    p.avancer(0.1);
+    verifier(p.courriers.length === 1 && p.courriers[0].de === 'Union locale CGT' && p.courriers[0].objet.startsWith('Bravo') && !p.courriers[0].lu, 'le premier syndiqué : l’union locale félicite');
+    for (const n of [5, 10, 20]) { p.adherents = n; p.avancer(0.1); }
+    verifier(p.courriers.map((c) => c.id).join() === 'premier,cinq,dix,vingt' && p.courriers[3].texte.includes('assemblée'), 'à 5, 10 et 20, un message ; à 20, le syndicat se décide en assemblée');
+    p.faits.syndicat = true;
+    p.adherents = 50;
+    p.avancer(0.1);
+    p.avancer(0.1);
+    verifier(p.courriers.length === 6 && p.courriers.slice(4).every((c) => c.de === 'Union départementale CGT'), 'le syndicat grandit : l’union départementale écrit, une seule fois');
+    const boite = p.ficheBoite();
+    verifier(boite.choix.length === 7 && boite.suite(['premier']).sousTexte.includes('Union locale') && p.courriers[0].lu && p.ficheBoite().suite(['ok']) === null, 'la messagerie s’ouvre et retient ce qui est lu');
+    verifier(Partie.restaurer(p.exporter()).courriers[0].lu, 'les messages lus le restent après reprise');
+    const ancienne = p.exporter();
+    delete ancienne.courriers;
+    verifier(Partie.restaurer(ancienne).courriers.every((c) => c.lu), 'une ancienne sauvegarde ne fait pas pleuvoir les messages');
+}
+
+console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');
+process.exit(echecs ? 1 : 0);

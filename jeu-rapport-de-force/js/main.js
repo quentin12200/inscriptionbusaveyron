@@ -12,6 +12,11 @@ import { construireAtelier, ATELIER } from './atelier.js';
 import { construireEntrepot, ENTREPOT } from './entrepot.js';
 import { construireCour } from './cour.js';
 import { Son } from './son.js';
+import { reglages, memoriser, tactile, modeste } from './reglages.js';
+import { creerManche } from './manche.js';
+import { creerHote } from './hote.js';
+import { creerInvite } from './invite.js';
+import { seDecideADeux, assembleeAttendue, reporterAssemblee } from './duo.js';
 
 const $ = (id) => document.getElementById(id);
 const rouge = new THREE.Color(0.75, 0.04, 0.05);
@@ -24,15 +29,7 @@ function echec(message) {
     c.textContent = message;
 }
 
-const tactile = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (tactile) document.body.classList.add('tactile');
-const modeste = tactile || Math.min(window.innerWidth, window.innerHeight) < 600 || (navigator.hardwareConcurrency || 8) <= 4;
-
-// ---------- Réglages (mémorisés sur l'appareil) ----------
-
-const reglages = { reflets: true, flou: true, halo: true, ombres: !modeste, pluie: true, particules: true, fine: !modeste, son: true };
-try { Object.assign(reglages, JSON.parse(localStorage.getItem('rapport-de-force') || '{}')); } catch { /* stockage indisponible */ }
-const memoriser = () => { try { localStorage.setItem('rapport-de-force', JSON.stringify(reglages)); } catch { /* idem */ } };
 
 function demarrer() {
     let renderer;
@@ -212,11 +209,14 @@ function demarrer() {
     const demande = new URLSearchParams(location.search).get('graine');
     if (demande) graine = parseInt(demande, 10) || graine;
     let partie = new Partie(graine);
+    // À deux : on héberge la partie, ou bien on la rejoint par un lien
+    const code = new URLSearchParams(location.search).get('rejoindre');
+    let hote = null, invite = null;
     const foule = new Foule(scene, { capacite: 1400, detail: modeste ? 'bas' : 'haut', temps, repousser });
 
     const etat = {
         lance: false, pause: false, yaw: 0, vitesse: 0, elan: 0, manif: null, repere: null, rassemble: false,
-        finMontree: false, confettiJusqua: 0, ambiance: null, cible: null
+        finMontree: false, confettiJusqua: 0, ambiance: null, cible: null, lutteJusqua: 0
     };
 
     function peupler() {
@@ -313,7 +313,7 @@ function demarrer() {
         $('pause').hidden = !etat.pause;
         son.suspendre(etat.pause);
         touches.clear();
-        lacherManche();
+        manche.lacher();
         if (etat.pause) $('b-reprendre').focus();
     }
     window.addEventListener('keydown', (e) => {
@@ -341,7 +341,7 @@ function demarrer() {
         // La barre d'espace ne doit pas « cliquer » le bouton resté sélectionné
         if (e.code === 'Space' && !ui.fiche && !ui.panneau && etat.lance) e.preventDefault();
     });
-    window.addEventListener('blur', () => { touches.clear(); lacherManche(); });
+    window.addEventListener('blur', () => { touches.clear(); manche.lacher(); });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) basculerPause(true);
         son.suspendre(document.hidden || etat.pause);
@@ -373,33 +373,7 @@ function demarrer() {
         setTimeout(() => { atelier.sirene(); son.sirene(); }, 350);
     }
 
-    // Le manche : on pousse le pouce dans la direction voulue, plus ou moins fort
-    const manche = { x: 0, y: 0, id: null };
-    const base = $('manche'), pommeau = base.firstElementChild;
-    function incliner(e) {
-        const r = base.getBoundingClientRect(), rayon = r.width / 2;
-        let x = (e.clientX - r.left - rayon) / rayon, y = (e.clientY - r.top - rayon) / rayon;
-        const l = Math.hypot(x, y);
-        if (l > 1) { x /= l; y /= l; }
-        manche.x = x; manche.y = y;
-        pommeau.style.transform = `translate(${x * rayon * 0.55}px, ${y * rayon * 0.55}px)`;
-    }
-    function lacherManche() {
-        manche.x = manche.y = 0; manche.id = null;
-        pommeau.style.transform = '';
-        base.classList.remove('tenu');
-    }
-    base.addEventListener('pointerdown', (e) => {
-        if (manche.id !== null) return;
-        e.preventDefault();
-        manche.id = e.pointerId;
-        base.setPointerCapture(e.pointerId);
-        base.classList.add('tenu');
-        incliner(e);
-    });
-    base.addEventListener('pointermove', (e) => { if (e.pointerId === manche.id) incliner(e); });
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) base.addEventListener(ev, (e) => { if (e.pointerId === manche.id) lacherManche(); });
-    base.addEventListener('contextmenu', (e) => e.preventDefault());
+    const manche = creerManche($('manche'));
     let glisse = null;
     $('scene').addEventListener('pointerdown', (e) => { glisse = { id: e.pointerId, x: e.clientX }; $('scene').setPointerCapture(e.pointerId); });
     $('scene').addEventListener('pointermove', (e) => {
@@ -412,13 +386,19 @@ function demarrer() {
     $('b-pause').addEventListener('click', (e) => { e.currentTarget.blur(); basculerPause(true); });
     $('b-reprendre').addEventListener('click', () => basculerPause(false));
     $('b-recommencer').addEventListener('click', () => recommencer());
+    $('b-courrier').addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.ficheBoite());
+    });
     $('b-syndicat').addEventListener('click', (e) => {
         e.currentTarget.blur();
+        if (invite) { invite.syndicat(); return; }
         if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.ficheSyndicat());
     });
     $('b-plan').addEventListener('click', (e) => {
         e.currentTarget.blur();
-        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(partie.fichePlan());
+        if (invite) { invite.plan(); return; }
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(planADeux(partie.fichePlan()), finReunion);
     });
     $('b-actions').addEventListener('click', (e) => { e.currentTarget.blur(); menuActions(); });
     $('b-agir').addEventListener('click', (e) => { e.currentTarget.blur(); agir(); });
@@ -435,10 +415,28 @@ function demarrer() {
             b.textContent = 'Effacer la partie enregistrée et recommencer ?';
             return;
         }
-        effacer();
         entrer();
         $('b-commencer').blur();
         raconter(0);
+    });
+
+    // Revenu de l’histoire à l’accueil : les boutons reprennent leur état
+    const boutonNeuf = { texte: '' };
+    function revenirAccueil() {
+        const b = $('b-commencer');
+        delete b.dataset.sur;
+        b.textContent = boutonNeuf.texte;
+        etat.lance = false;
+        $('accueil').hidden = false;
+        $('hud').hidden = true;
+    }
+    $('b-accueil').addEventListener('click', () => {
+        sauvegarder();
+        etat.oublier = true;
+        const url = new URL(location.href);
+        url.searchParams.delete('graine');
+        url.searchParams.delete('rejoindre');
+        location.replace(url);
     });
 
     // ---------- Sauvegarde : on reprend là où on s’était arrêté ----------
@@ -459,16 +457,28 @@ function demarrer() {
         $('b-commencer').textContent = 'Nouvelle partie';
         $('b-commencer').classList.remove('principal');
     }
+    boutonNeuf.texte = $('b-commencer').textContent;
 
     // Seulement aux moments sûrs : ni au milieu d’un choix, ni pendant la manif
     function sauvegarder() {
-        if (!etat.lance || etat.oublier || etat.manif || ui.fiche || partie.fin || partie.effets.length) return;
+        if (invite || !etat.lance || etat.oublier || etat.manif || ui.fiche || partie.fin || partie.effets.length) return;
         const { x, z, yaw } = foule.joueur;
         enregistrer({ partie: partie.exporter(), joueur: { x, z, yaw }, yaw: etat.yaw });
     }
     setInterval(sauvegarder, 3000);
     // Et aussitôt qu’une conversation ou un choix se referme
     let ficheOuverte = false;
+    // Un nouveau message s’annonce comme un texto
+    const signales = new Set();
+    function majCourrier() {
+        if (!etat.lance || ui.bloque) return;
+        for (const c of partie.courriers) {
+            if (signales.has(c.id)) continue;
+            signales.add(c.id);
+            if (!c.lu) ui.notifier(c.de, c.objet, () => { if (!ui.bloque) ui.ouvrir(partie.ficheCourrier(c.id)); });
+        }
+    }
+
     function sauverApresChoix() {
         if (ficheOuverte && !ui.fiche) sauvegarder();
         ficheOuverte = !!ui.fiche;
@@ -487,15 +497,16 @@ function demarrer() {
         }
         entrer();
         $('b-continuer').blur();
-        for (const p of partie.personnes) if (p.rejoint) foule.rallier(p.id);
         Object.assign(foule.joueur, sauve.joueur, { vx: 0, vz: 0 });
         etat.yaw = sauve.yaw;
-        foule.accorder(dansLeCortege());
-        foule.devant(partie.mobilises - dansLeCortege());
+        const c = composition();
+        foule.escorter(c.ids, c.cartes);
+        foule.accorder(c.total);
+        foule.devant(partie.externe);
         mettreEnRang(foule.joueur.x, foule.joueur.z);
         // Le décor retrouve ce qui a été gagné
         if (partie.faits.section) partie.effets.push({ type: 'section' });
-        if (partie.faits.piquet) partie.effets.push({ type: 'piquet' });
+        if (partie.faits.piquet) partie.effets.push({ type: 'piquet', decor: true });
         if (partie.faits.blocage) partie.effets.push({ type: 'blocage' });
         majAmbiance(0, true);
         premiereImage = true;
@@ -522,9 +533,17 @@ function demarrer() {
             const page = PROLOGUE[k];
             return {
                 genre: 'histoire', titre: page.titre, texte: page.texte, lignes: page.lignes, sousTexte: page.sousTexte,
-                choix: [{ id: 'suite', label: page.suivant }].concat(k === 0 ? { id: 'passer', label: 'Passer l’histoire' } : []),
+                choix: [{ id: 'suite', label: page.suivant }, { id: 'retour', label: k ? '← Page précédente' : '← Retour à l’accueil' }]
+                    .concat(k === 0 ? { id: 'passer', label: 'Passer l’histoire' } : []),
                 suite: ([c]) => {
+                    if (c === 'retour') {
+                        if (k) return fiche(k - 1);
+                        revenirAccueil();
+                        return null;
+                    }
                     if (c === 'suite' && k + 1 < PROLOGUE.length) return fiche(k + 1);
+                    // L’ancienne partie n’est effacée qu’ici, une fois l’histoire quittée pour de bon
+                    effacer();
                     setTimeout(ouvrirNiveau1, 0);
                     return null;
                 }
@@ -580,7 +599,8 @@ function demarrer() {
         }
         for (const p of partie.personnes) {
             const ag = foule.nommes.get(p.id);
-            if (ag.type === 'nomme') ag.aller = partie.rendezVous === p.id ? ECARTS[p.zone] || null : null;
+            const attendu = partie.rendezVous === p.id || (hote || invite)?.rendezVous === p.id;
+            if (ag.type === 'nomme') ag.aller = attendu ? ECARTS[p.zone] || null : null;
         }
     }
 
@@ -591,6 +611,7 @@ function demarrer() {
     }
 
     function contexte() {
+        if (invite) return invite.contexte(voisin(), distance);
         const vise = lieuVise();
         if (vise && distance(vise) < 7) return { texte: `🤝 Aller à la rencontre : ${vise.court}`, faire: () => ui.ouvrir(partie.rencontre(vise.id)) };
         if (partie.incident && !partie.incident.bloc && distance(lieuIncident()) < 7) return { texte: '✊ Faire bloc', faire: () => ui.ouvrir(partie.a_bloc()) };
@@ -614,31 +635,53 @@ function demarrer() {
         contexte()?.faire();
     }
 
+    const VOLETS = [['convaincre', '📣 Collègues'], ['vie', '🤝 Syndicat'], ['droits', '⚖️ Élu·es'], ['lutte', '✊ Lutte'], ['ville', '🏙️ Ville']];
+
     function menuActions() {
         if (ui.bloque || etat.pause || !etat.lance) return;
+        if (invite) { invite.menu(); return; }
         const liste = partie.listeActions();
-        // On montre ce qui est possible maintenant, et un aperçu du niveau suivant
-        // Le possible d’abord : la liste est longue sur un téléphone
-        const visibles = liste.filter((a) => a.niveau <= partie.niveau + 1 && !a.fini).sort((a, b) => !!a.bloque - !!b.bloque);
+        // D’abord ce qui presse, puis le possible, rangé par volet. Le reste attend à part
+        const possibles = liste.filter((a) => a.niveau <= partie.niveau && !a.fini && !a.bloque);
+        const fermees = liste.filter((a) => a.niveau <= partie.niveau + 1 && !a.fini && (a.bloque || a.niveau > partie.niveau));
+        const volets = [...possibles.filter((a) => a.urgent).map((a) => ({ ...a, volet: '🔴 En priorité' })),
+            ...VOLETS.flatMap(([cle, nom]) => possibles.filter((a) => !a.urgent && a.groupe === cle).map((a) => ({ ...a, volet: nom })))];
         const competences = partie.competencesEtat();
         const acquises = competences.filter((c) => c.acquise).length;
         const prochaine = competences.find((c) => !c.acquise);
+        const notes = [];
+        if (partie.retards()) notes.push({ texte: 'Des demandes sont en retard : y répondre avant toute campagne.', ton: 'mal' });
+        if (partie.campagne) notes.push({ texte: `📣 Campagne de syndicalisation : ${partie.campagne.rang} services vus sur 7.` });
+        if (partie.campagneCse) notes.push({ texte: `🗳️ Campagne des élections : ${partie.campagneCse.rang} services vus sur 7.` });
+        if (partie.rival) notes.push({ texte: `⚠️ ${partie.rival.type === 'maison' ? 'Le « syndicat maison »' : 'L’autre organisation'} : ${partie.rival.audience} % d’audience.`, ton: 'mal' });
         ui.ouvrir({
             genre: 'action',
+            menu: true,
             titre: 'Que fait-on ?',
-            sousTexte: prochaine ? `Prochaine compétence : ${prochaine.nom.toLowerCase()}, à ${prochaine.seuil} syndiqué·es (${partie.adherents}/${prochaine.seuil}).` : 'Toutes les compétences sont débloquées.',
-            texte: `Niveau ${partie.niveau} · Mobilisé·es : ${partie.mobilises}${partie.externe ? ` (${partie.composition})` : ''} · Syndiqué·es : ${partie.adherents}`,
-            choix: visibles.map((a) => ({
-                id: a.id, label: a.nom, bloque: a.bloque,
+            tableau: partie.faits.section ? { vie: partie.vieSyndicale(), services: ZONES.map((z) => ({ court: z.court, n: partie.nombreZone(z.id) })), notes } : null,
+            choix: volets.map((a) => ({
+                id: a.id, label: a.nom, groupe: a.volet, urgent: a.urgent,
                 detail: a.lieu && distance(LIEUX[a.lieu]) > 8 ? `${a.detail} → Je t’y guide.` : a.detail
-            })).concat({ id: 'competences', label: `🔓 Compétences (${acquises}/${competences.length})`, detail: 'Ce que la section sait faire, et ce qui s’ouvre en grandissant.' }, { id: 'non', label: 'Fermer' }),
+            })).concat(
+                fermees.length ? { id: 'bientot', label: `🔒 Pas encore (${fermees.length})`, groupe: 'Aussi' } : [],
+                { id: 'competences', label: `🔓 Compétences ${acquises}/${competences.length}`, groupe: 'Aussi' },
+                { id: 'non', label: '✕ Fermer', groupe: 'Aussi' }),
             suite: ([id]) => {
                 if (id === 'non') return null;
+                if (id === 'bientot') {
+                    return {
+                        genre: 'action',
+                        titre: 'Pas encore possible',
+                        texte: 'Chaque chose a son moment.',
+                        lignes: fermees.map((a) => ({ nom: a.nom, texte: a.bloque || `Débloqué au niveau ${a.niveau}` })),
+                        choix: [{ id: 'ok', label: 'Fermer' }]
+                    };
+                }
                 if (id === 'competences') {
                     return {
                         genre: 'action',
                         titre: 'Plus on est, plus on sait faire',
-                        texte: `Syndiqué·es : ${partie.adherents}`,
+                        texte: `Syndiqué·es : ${partie.adherents}${prochaine ? `. Prochaine : ${prochaine.nom.toLowerCase()}, à ${prochaine.seuil}.` : ''}`,
                         lignes: competences.map((c) => ({ nom: `${c.acquise ? '✓' : '🔒'} ${c.seuil} syndiqué·es`, texte: `${c.nom}. ${c.effet}` })),
                         choix: [{ id: 'ok', label: 'Fermer' }]
                     };
@@ -659,18 +702,62 @@ function demarrer() {
         }
         etat.repere = null;
         const enReunion = ['syndicat', 'assemblee', 'ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
-        if (enReunion) { foule.rassembler(foule.joueur.x, foule.joueur.z); etat.rassemble = true; }
-        ui.ouvrir(partie.action(id), () => { if (etat.rassemble) { foule.defiler(); etat.rassemble = false; } });
+        const tenir = () => {
+            if (enReunion) reunir();
+            return partie.action(id);
+        };
+        // À deux, une assemblée attend l’accord de l’autre
+        let fiche = hote?.actif && seDecideADeux(partie, id) ? hote.convoquer(id, tenir) : tenir();
+        if (id === 'nego') fiche = negoADeux(fiche);
+        ui.ouvrir(fiche, finReunion);
+    }
+
+    // Une assemblée réunit les syndiqué·es : on les voit arriver de leurs services
+    function reunir() { foule.rassembler(foule.joueur.x, foule.joueur.z); etat.rassemble = true; }
+    function finReunion() { if (etat.rassemble) { foule.defiler(); etat.rassemble = false; } }
+
+    // Créer la section d’un service depuis le plan : la même règle
+    function planADeux(fiche) {
+        const suite = fiche.suite;
+        fiche.suite = ([id]) => {
+            if (!id.startsWith('s-')) return suite([id]);
+            reunir();
+            if (!hote?.actif) return suite([id]);
+            return hote.convoquer(`s:${id.slice(2)}`, () => partie.a_section_service(id.slice(2)));
+        };
+        return fiche;
+    }
+
+    // À la table, seule la signature passe par l’assemblée : la même règle encore
+    function negoADeux(fiche) {
+        if (!fiche?.suite) return fiche;
+        const suite = fiche.suite;
+        fiche.suite = (ids) => (ids[0] === 'signer' && hote?.actif
+            ? hote.convoquer('signature', () => suite(ids))
+            : negoADeux(suite(ids)));
+        return fiche;
+    }
+
+    // Les syndiqué·es réclament une assemblée : à deux, on s’accorde d’abord
+    function evenement() {
+        const id = hote?.actif && assembleeAttendue(partie);
+        if (!id) return partie.evenement();
+        const p = partie;
+        const tenir = () => (id === 'syndicat' ? p.a_syndicat() : id === 'assemblee' ? p.a_assemblee() : p.a_section_service(id.slice(2)));
+        return hote.convoquer(id, tenir, () => reporterAssemblee(p, id));
     }
 
     // Effets visuels demandés par les règles
     function jouerEffets() {
         const j = foule.joueur;
         for (const e of partie.effets.splice(0)) {
+            hote?.relayer({ t: 'effet', effet: e });
+            // La manifestation se suit derrière Rémi : l’invité ne la rejoue pas
+            if (invite && e.type === 'manif') continue;
             switch (e.type) {
                 case 'rejoint': {
-                    foule.rallier(e.id);
                     const ag = foule.nommes.get(e.id);
+                    ag.poingJusqua = temps.value + 2.5;
                     tracts.lancer(ag.x, 1.6, ag.z, ['#e3121f', '#ffffff'], 14, { elan: 2, vie: 3 });
                     break;
                 }
@@ -683,15 +770,17 @@ function demarrer() {
                     banSection.groupe.visible = true;
                     foule.slogan(3.5);
                     break;
-                case 'debrayage': foule.slogan(7); break;
+                case 'debrayage': foule.slogan(7); etat.lutteJusqua = temps.value + 45; break;
                 case 'adhesion': tracts.lancer(j.x, 2.2, j.z, ['#e3121f', '#ff5a64', '#ffcc33'], 70, { elan: 4, rayon: 6, vie: 5 }); foule.slogan(3); break;
                 case 'collecte': tracts.lancer(j.x, 2, j.z, ['#ffcc33', '#f7e08a'], 45, { elan: 2.5, vie: 4 }); break;
                 case 'piquet':
                     piquet.visible = true;
+                    if (!e.decor) etat.lutteJusqua = temps.value + 45;
                     foule.drapeauxFixes.push({ x: -7.5, y: 0, z: 20, yaw: 0.1, phase: 0.1, variante: 1 }, { x: 8, y: 0, z: 19.5, yaw: 0.2, phase: 0.6, variante: 1 });
                     foule.slogan(6);
                     break;
-                case 'ul': case 'manif-nego': foule.slogan(6); break;
+                case 'manif-nego': etat.lutteJusqua = temps.value + 45; foule.slogan(6); break;
+                case 'ul': foule.slogan(6); break;
                 case 'blocage': blocage.visible = true; foule.slogan(5); break;
                 case 'manif':
                     etat.manif = {
@@ -709,9 +798,24 @@ function demarrer() {
         }
     }
 
-    // Ceux de Korvane suivent Rémi. Les soutiens extérieurs attendent devant l’usine,
-    // sauf pendant la manifestation où tout le monde marche ensemble
-    function dansLeCortege() { return etat.manif ? partie.mobilises : partie.interne; }
+    // Au quotidien, cinq camarades au plus accompagnent Rémi. Tout le monde arrive des services
+    // pour une assemblée ou quand un chef s’en prend à quelqu’un ; les mobilisé·es, quand on
+    // débraie ou qu’on manifeste. Les soutiens extérieurs, eux, attendent devant l’usine
+    const ESCORTE = 5;
+    function composition() {
+        const tous = [...new Set(partie.cartesNommees.concat(partie.personnes.filter((p) => p.adherent).map((p) => p.id)))]
+            .filter((id) => partie.personne(id)?.adherent);
+        const cartes = new Set(tous);
+        if (etat.manif || partie.faits.reconductible || partie.faits.blocage || temps.value < etat.lutteJusqua) {
+            const ids = new Set(partie.personnes.filter((p) => p.rejoint).map((p) => p.id));
+            return { ids, cartes, total: Math.max(ids.size, etat.manif ? partie.mobilises : partie.interne) };
+        }
+        const appel = foule.mode === 'rassemblement' || !!partie.incident?.bloc;
+        const ids = new Set(appel ? tous : tous.slice(0, ESCORTE));
+        // Rémi, et l’invité·e s’il y en a, sont déjà là
+        const autres = Math.max(0, partie.adherents - 1 - (partie.camarade ? 1 : 0));
+        return { ids, cartes, total: Math.max(ids.size, appel ? autres : Math.min(ESCORTE, autres)) };
+    }
 
     // Là où ça se passe : au poste de la personne visée
     function lieuIncident() {
@@ -731,12 +835,15 @@ function demarrer() {
         if (!inc.bloc) return;
         if (!etat.incident.bloc) {
             etat.incident.bloc = true;
+            const c = composition();
+            foule.escorter(c.ids, c.cartes);
+            foule.venir(c.total, ZONES);
             foule.faireBloc(lieu.x, lieu.z, partie.adherents, inc.id);
             foule.slogan(6);
         }
         etat.incident.depuis += dt;
         // Rémi arrive : les autres ont eu le temps de le rejoindre
-        if (!ui.bloque && etat.incident.depuis > 4 && distance(lieu) < 8) ui.ouvrir(partie.faceAuChef());
+        if (!invite && !ui.bloque && etat.incident.depuis > 4 && distance(lieu) < 8) ui.ouvrir(partie.faceAuChef());
     }
 
     function majManif() {
@@ -762,6 +869,12 @@ function demarrer() {
 
     // ---------- Niveaux, événements, fin ----------
     function progression(dt) {
+        // Chez l’invité rien n’avance ici : tout arrive de l’hôte
+        if (invite) {
+            partie.effets.push(...invite.effets());
+            jouerEffets();
+            return;
+        }
         if (!ui.bloque) {
             partie.avancer(dt);
             const niveau = partie.monterDeNiveau();
@@ -769,10 +882,16 @@ function demarrer() {
                 etat.repere = null;
                 ui.ouvrir(niveau, partie.niveau === 5 ? revenirDevantLaDirection : null);
             } else if (partie.evenementPret() && !etat.manif) {
-                ui.ouvrir(partie.evenement());
+                const assemblee = assembleeAttendue(partie);
+                const fiche = evenement();
+                if (assemblee) reunir();
+                ui.ouvrir(fiche, finReunion);
             }
         }
-        for (const a of partie.annonces.splice(0)) ui.message(a.texte, a.ton);
+        for (const a of partie.annonces.splice(0)) {
+            ui.message(a.texte, a.ton);
+            hote?.relayer({ t: 'annonce', texte: a.texte, ton: a.ton });
+        }
         jouerEffets();
         majManif();
         if (partie.fin && !ui.bloque && !etat.finMontree) {
@@ -836,6 +955,7 @@ function demarrer() {
 
     // ---------- Guidage ----------
     function cibleGuidage() {
+        if (invite) return invite.cible(distance);
         if (etat.manif) { const c = etat.manif.etapes[etat.manif.index]; return { x: c.x, z: c.z, nom: etat.manif.index === 0 ? 'Départ de la manif' : 'Cortège' }; }
         if (partie.incident) return lieuIncident();
         if (partie.rendezVous) {
@@ -892,6 +1012,7 @@ function demarrer() {
         return d;
     }
     const marques = new Map();
+    let marqueAutre = null;
     function placer(element, x, y, z) {
         projection.set(x, y, z).project(camera);
         const visible = projection.z < 1 && Math.abs(projection.x) < 1.05 && Math.abs(projection.y) < 1.05;
@@ -916,6 +1037,12 @@ function demarrer() {
             if (m.dataset.t !== texte) { m.dataset.t = texte; m.className = `bulle ${classe}`; m.textContent = texte; }
             placer(m, ag.x, 2.35, ag.z);
         }
+        const autre = (hote || invite)?.etiquette;
+        if (autre) {
+            if (!marqueAutre) marqueAutre = bulle('nom camarade');
+            if (marqueAutre.textContent !== autre.nom) marqueAutre.textContent = autre.nom;
+            placer(marqueAutre, autre.ag.x, 2.55, autre.ag.z);
+        } else if (marqueAutre) { marqueAutre.remove(); marqueAutre = null; }
         // Les chefs se repèrent de loin
         for (const r of rondes) {
             if (distance(r.ag) > 40) { r.marque?.remove(); r.marque = null; continue; }
@@ -990,6 +1117,7 @@ function demarrer() {
         return false;
     }
     let recul = 1;
+    let vueHaute = 0;
     function majCamera(dt) {
         const j = foule.joueur;
         // La caméra recule quand le mouvement grandit
@@ -1018,6 +1146,12 @@ function demarrer() {
         premiereImage = false;
         camera.position.copy(posLisse);
         camera.lookAt(viseeLisse);
+        // Pendant une assemblée, la fenêtre occupe le bas : l’image remonte pour qu’on voie arriver
+        const enAssemblee = foule.mode === 'rassemblement' && !!ui.bloque;
+        document.body.classList.toggle('en-assemblee', enAssemblee);
+        vueHaute += ((enAssemblee ? 0.24 : 0) - vueHaute) * Math.min(1, dt * 3);
+        if (vueHaute > 0.004) camera.setViewOffset(largeur, hauteur, 0, hauteur * vueHaute, largeur, hauteur);
+        else if (camera.view?.enabled) camera.clearViewOffset();
         camera.updateMatrixWorld();
     }
 
@@ -1127,6 +1261,26 @@ function demarrer() {
         });
     }
 
+    // ---------- À deux ----------
+    if (code !== null) {
+        invite = creerInvite({
+            code, ui, foule, etat, rondes,
+            partie: () => partie,
+            remplacer: (p) => { partie = p; },
+            entrer: () => { entrer(); premiereImage = true; sonnerPrise(); }
+        });
+    } else {
+        hote = creerHote({
+            ui, foule, etat, rondes,
+            partie: () => partie,
+            // L’histoire finie, la partie est là pour de bon
+            pret: () => etat.lance && ui.fiche?.genre !== 'histoire',
+            chefPres
+        });
+        $('b-inviter').addEventListener('click', (e) => { e.currentTarget.blur(); hote.inviter(); });
+        $('b-inviter-pause').addEventListener('click', () => { basculerPause(false); hote.inviter(); });
+    }
+
     // ---------- Boucle principale ----------
     const invVP = new THREE.Matrix4(), vp = new THREE.Matrix4(), precVP = new THREE.Matrix4();
     let dernier = performance.now();
@@ -1148,13 +1302,22 @@ function demarrer() {
         else foule.devant(partie.externe);
         if (etat.lance) majIncident(dt);
         majChefs();
-        const ecart = dansLeCortege() - foule.suiveurs.length;
-        if (ecart !== 0) foule.accorder(foule.suiveurs.length + Math.sign(ecart) * Math.min(Math.abs(ecart), Math.max(1, Math.ceil(Math.abs(ecart) * dt * 1.5))));
+        const { ids, cartes, total } = composition();
+        foule.escorter(ids, cartes);
+        const ecart = total - foule.suiveurs.length;
+        if (ecart !== 0) {
+            // Pour une assemblée, on arrive vite
+            const rythme = foule.mode === 'rassemblement' ? 5 : 1.5;
+            const voulu = foule.suiveurs.length + Math.sign(ecart) * Math.min(Math.abs(ecart), Math.max(1, Math.ceil(Math.abs(ecart) * dt * rythme)));
+            if (etat.manif) foule.accorder(voulu);
+            else foule.venir(voulu, ZONES);
+        }
         foule.avancer(dt, etat.vitesse);
         majAmbiance(dt, false);
         majCamera(dt);
         majLumieres(t, dt);
         majLieux(t, dt);
+        majCourrier();
         sauverApresChoix();
         fumee.maj(dt);
         tracts.maj(dt, t);
@@ -1190,6 +1353,8 @@ function demarrer() {
             $('chargement').textContent = 'Tout est prêt.';
             $('b-commencer').disabled = false;
             $('b-continuer').disabled = false;
+            $('b-inviter').disabled = false;
+            $('b-rejoindre').disabled = false;
             if (rejouer) $('b-commencer').click();
             if (enchainer && sauve) $('b-continuer').click();
         }
@@ -1218,12 +1383,27 @@ function demarrer() {
     window.__jeu = { get partie() { return partie; }, foule, etat, ui, renderer, scene, camera, lancer, menuActions, LIEUX, monde, son };
 }
 
-try {
-    // Un court délai laisse s'afficher l'écran d'accueil avant la construction
-    requestAnimationFrame(() => setTimeout(() => {
-        try { demarrer(); } catch (e) { console.error(e); if (!$('chargement').dataset.erreur) echec('Le jeu n’a pas pu démarrer : ' + e.message); }
-    }, 30));
-} catch (e) {
-    console.error(e);
-    echec('Le jeu n’a pas pu démarrer : ' + e.message);
+// Le point de vue est choisi sur l’accueil et gardé dans l’adresse
+const vueUL = new URLSearchParams(location.search).get('vue') === 'ul';
+if (vueUL) {
+    document.body.classList.add('vue-ul');
+    for (const bloc of document.querySelectorAll('[data-vue]')) bloc.hidden = bloc.dataset.vue !== 'ul';
+    $('vue-korvane').removeAttribute('aria-current');
+    $('vue-ul').setAttribute('aria-current', 'page');
+    $('barre-ul').hidden = false;
+    $('barre-korvane').hidden = true;
+    for (const id of ['b-syndicat', 'b-plan']) $(id).hidden = true;
+    $('b-actions').innerHTML = '📋 La semaine <kbd>R</kbd>';
+    $('chargement').textContent = 'Ouverture du local…';
 }
+
+// Un court délai laisse s'afficher l'écran d'accueil avant la construction
+requestAnimationFrame(() => setTimeout(async () => {
+    try {
+        if (vueUL) (await import('./ul-vue.js')).demarrerUL();
+        else demarrer();
+    } catch (e) {
+        console.error(e);
+        if (!$('chargement').dataset.erreur) echec('Le jeu n’a pas pu démarrer : ' + e.message);
+    }
+}, 30));

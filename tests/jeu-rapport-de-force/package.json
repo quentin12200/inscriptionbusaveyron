@@ -1,0 +1,13 @@
+{
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "regles": "node regles.mjs && node union.mjs",
+    "navigateur": "node navigateur.mjs",
+    "duo": "node duo.mjs"
+  },
+  "devDependencies": {
+    "peer": "1.0.2",
+    "playwright": "1.63.0"
+  }
+}

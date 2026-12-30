@@ -18,11 +18,29 @@
     </script>
 </head>
 <body>
-    <canvas id="scene" aria-label="Vue en trois dimensions de la ville"></canvas>
+    <canvas id="scene" aria-label="Vue en trois dimensions du jeu"></canvas>
     <div id="bulles" aria-hidden="true"></div>
 
     <div id="hud" hidden>
-        <div class="barre">
+        <div class="barre" id="barre-ul" hidden>
+            <div class="jauge adherents" title="Camarades libres cette semaine">
+                <span class="etiq">Libres</span><strong id="u-libres">0</strong>
+            </div>
+            <div class="jauge" title="Syndiqué·es à la CGT sur le territoire">
+                <span class="etiq">Syndiqués</span><strong id="u-adh">0</strong>
+            </div>
+            <div class="jauge" title="Syndicats qui tiennent debout">
+                <span class="etiq"><span class="long">Syndicats </span>debout</span><strong id="u-debout">0</strong>
+            </div>
+            <div class="jauge" title="Nouvelles bases : entreprises où la CGT est entrée">
+                <span class="etiq"><span class="long">Nouvelles </span>bases</span><strong id="u-bases">0</strong>
+            </div>
+            <div class="jauge rapport" title="Rapport de force sur la ville">
+                <span class="etiq">Rapport<span class="long"> de force</span></span><strong id="u-rap">0 %</strong>
+                <span class="trait"><i id="t-u-rap" style="background: linear-gradient(90deg, #9d0a14, #e3121f, #ffcc33)"></i></span>
+            </div>
+        </div>
+        <div class="barre" id="barre-korvane">
             <div class="jauge" title="Salarié·es mobilisé·es">
                 <span class="etiq">Mobilisés</span><strong id="j-mob">0</strong>
             </div>
@@ -57,6 +75,7 @@
             <button type="button" id="b-pause" aria-label="Pause (P)">❚❚</button>
             <button type="button" id="b-son" aria-label="Couper le son">🔊</button>
             <button type="button" id="b-reglages" aria-label="Réglages">⚙</button>
+            <button type="button" id="b-courrier" aria-label="Messagerie">✉<em id="n-courrier" hidden></em></button>
             <button type="button" id="b-syndicat" aria-label="Le syndicat : bureau et élu·es">👥</button>
             <button type="button" id="b-plan" aria-label="Le plan de l’entreprise">🗺</button>
             <button type="button" id="b-reperes" aria-label="Repères sur la CGT">?</button>
@@ -79,6 +98,7 @@
             <h2 id="f-titre"></h2>
             <ol id="f-etapes" hidden><li>Écouter</li><li>Renseigner</li><li>Proposer</li></ol>
             <p id="f-texte"></p>
+            <div id="f-tableau" hidden></div>
             <div id="f-vote" hidden></div>
             <div id="f-plan" hidden></div>
             <dl id="f-lignes" hidden></dl>
@@ -94,7 +114,9 @@
             <div class="f-boutons">
                 <button type="button" class="principal" id="b-reprendre">Reprendre</button>
                 <button type="button" class="b-son-texte">🔊 Couper le son</button>
+                <button type="button" id="b-inviter-pause" data-vue="korvane">👥 Jouer à deux</button>
                 <button type="button" id="b-recommencer">Recommencer la partie</button>
+                <button type="button" id="b-accueil">Retour à l’accueil</button>
                 <a class="bouton" href="../index.html">Retour au site</a>
             </div>
         </div>
@@ -149,6 +171,11 @@
             <button type="button" id="b-son-accueil" class="b-son-coin" aria-label="Couper le son">🔊</button>
             <p class="genre">Un jeu sur la lutte syndicale</p>
             <h1>Rapport <span>de force</span></h1>
+            <nav class="vues" aria-label="Choisir son point de vue">
+                <a href="./" id="vue-korvane" aria-current="page">Chez Korvane<small>Dans l’entreprise</small></a>
+                <a href="?vue=ul" id="vue-ul">L’union locale<small>Sur le territoire</small></a>
+            </nav>
+            <div data-vue="korvane">
             <p>Tu es <strong>Rémi</strong>, opérateur chez <strong>Korvane Industries</strong>, à Valmerande (500 salariés). Au nom de la compétitivité, le droit n’y est plus respecté. Seul, tu n’obtiendras rien. À plusieurs, tout change.</p>
             <ul class="aide">
                 <li><strong>Se déplacer</strong> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches ; le rond sous le pouce gauche sur téléphone.</li>
@@ -158,11 +185,48 @@
                 <li><strong>Agir ensemble</strong> : <kbd>R</kbd> ou le bouton « Actions ».</li>
                 <li><strong>Tourner la vue</strong> : glisser à la souris ou au doigt.</li>
             </ul>
+            </div>
+            <div data-vue="ul" hidden>
+            <p>Tu es <strong>Rémi</strong>, élu à la commission exécutive de l’<strong>union locale CGT</strong> de Valmerande. Quinze syndicats, des demandes chaque semaine, et jamais assez de monde pour tout faire.</p>
+            <ul class="aide">
+                <li><strong>Se déplacer</strong> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches ; le rond sous le pouce gauche sur téléphone.</li>
+                <li><strong>Écouter</strong> : <kbd>Espace</kbd> près d’une personne marquée d’un «&nbsp;!&nbsp;».</li>
+                <li><strong>La semaine</strong> : <kbd>R</kbd> ou le bouton « La semaine » pour voir le territoire et la clore.</li>
+                <li><strong>Quatre semaines</strong>, puis le congrès de l’union locale.</li>
+            </ul>
+            </div>
+            <div id="bloc-invite" hidden>
+                <p>Un·e camarade t’invite à jouer : tu es <strong>syndiqué·e CGT</strong> chez <strong>Korvane Industries</strong>. Vous jouez la même partie, chacun sur son appareil.</p>
+                <label class="champ">Ton prénom <input type="text" id="j-nom" maxlength="20" autocomplete="given-name" placeholder="Camarade"></label>
+                <label class="champ">Ton service <select id="j-zone"></select></label>
+                <p class="sous">Pour que les deux appareils se trouvent, la page passe par un service gratuit (PeerJS) et, au besoin, par des relais : ces services voient les adresses IP.</p>
+                <p id="j-etat" role="status"></p>
+            </div>
             <p id="chargement" role="status">Construction de la ville…</p>
             <div class="f-boutons">
                 <button type="button" class="principal" id="b-continuer" disabled hidden>Reprendre</button>
                 <button type="button" class="principal" id="b-commencer" disabled>Commencer</button>
+                <button type="button" class="principal" id="b-rejoindre" disabled hidden>Rejoindre la partie</button>
+                <button type="button" id="b-inviter" data-vue="korvane" disabled>👥 Jouer à deux</button>
                 <a class="bouton" href="../index.html">Retour au site</a>
+            </div>
+        </div>
+    </div>
+
+    <div id="invitation" class="voile" hidden>
+        <div class="carte">
+            <h2>Jouer à deux</h2>
+            <p>Envoie ce lien à un·e camarade. Il ou elle jouera un·e syndiqué·e de base de Korvane, dans ta partie.</p>
+            <label class="champ">Le lien d’invitation <input type="text" id="i-lien" readonly></label>
+            <div class="f-boutons">
+                <button type="button" class="principal" id="i-partager">Partager le lien</button>
+                <button type="button" id="i-copier">Copier le lien</button>
+            </div>
+            <p id="i-etat" role="status"></p>
+            <p class="sous">Garde ton jeu à l’écran pendant que vous jouez. Pour que les deux appareils se trouvent, la page passe par un service gratuit (PeerJS) et, au besoin, par des relais : ces services voient vos adresses IP. Toute personne qui a le lien peut prendre la place.</p>
+            <div class="f-boutons">
+                <button type="button" data-fermer>Fermer</button>
+                <button type="button" id="i-arreter">Arrêter l’invitation</button>
             </div>
         </div>
     </div>

@@ -238,7 +238,7 @@ body.tactile .aide kbd { display: inline-block; }
 .carte p { line-height: 1.5; margin-bottom: 10px; }
 .genre { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--rouge); font-weight: 800; margin-bottom: 4px !important; }
 .genre:empty, .sous:empty { display: none; }
-#f-texte { white-space: pre-line; }
+#f-texte, #f-sous { white-space: pre-line; }
 .jauge.verrou { opacity: 0.55; }
 .jauge.adherents .trait i { background: var(--jaune); }
 #f-etapes { display: flex; gap: 6px; list-style: none; margin: 0 0 10px; padding: 0; counter-reset: etape; }
@@ -361,3 +361,84 @@ body.tactile .aide kbd { display: inline-block; }
 #f-plan text.compte { font-size: 10px; font-weight: 400; }
 
 .bulle.nom.chef { background: #7a0d14; border-color: #ff6b6b; color: #fff; }
+
+/* ---------- Choix du point de vue ---------- */
+.vues { display: flex; gap: 8px; margin: 0 0 14px; }
+.vues a { flex: 1; text-align: center; text-decoration: none; color: var(--texte); font-weight: 800; padding: 9px 8px; border: 1px solid var(--bord); border-radius: 10px; }
+.vues a small { display: block; font-weight: 400; font-size: 0.75rem; color: var(--doux); }
+.vues a[aria-current="page"] { border-color: var(--rouge); background: rgba(227, 18, 31, 0.28); }
+.vues a:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
+@media (max-height: 500px) { .vues { margin-bottom: 6px; } .vues a { padding: 4px 8px; } .vues a small { display: none; } }
+
+/* À l’union locale, sur petit écran, la liste ne garde que les prénoms pour laisser voir le local */
+@media (max-width: 640px), (max-height: 500px) {
+    #liste-objectifs .sujet { display: none; }
+    body.vue-ul #objectifs { width: min(150px, 45vw); }
+}
+
+/* Les boutons de l'accueil restent sous le pouce, même quand le texte défile */
+#accueil .f-boutons { position: sticky; bottom: -20px; margin: 6px -22px -20px; padding: 10px 22px 20px; background: rgb(15, 14, 24); z-index: 1; }
+@media (max-width: 640px) { #accueil .f-boutons { bottom: -15px; margin: 6px -16px -15px; padding: 10px 16px 15px; } }
+@media (max-height: 500px) { #accueil .f-boutons { bottom: -12px; margin: 6px -16px -12px; padding: 8px 16px 12px; } }
+
+/* Le menu des actions : ce qui presse, des onglets, des tuiles */
+#fenetre.menu .carte { max-width: 720px; width: 100%; padding-top: 14px; }
+#fenetre.menu #f-titre { font-size: 1.15rem; margin-bottom: 6px; }
+#fenetre.menu #f-texte:empty, #fenetre.menu #f-sous:empty, #fenetre.menu .genre { display: none; }
+#fenetre.menu #f-choix { display: flex; flex-direction: column; gap: 8px; }
+#f-choix h3 { margin: 8px 0 0; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--jaune); }
+#f-choix h3.urgent { color: #ff8a90; margin: 0; }
+#f-choix button.urgent { border-color: var(--rouge); background: rgba(227, 18, 31, 0.22); animation: presse 1.6s ease-in-out infinite; }
+@keyframes presse { 50% { box-shadow: 0 0 0 4px rgba(227, 18, 31, 0.28); } }
+@media (prefers-reduced-motion: reduce) { #f-choix button.urgent { animation: none; } }
+#f-choix .presse { display: flex; flex-direction: column; gap: 6px; }
+#f-choix .onglets { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+#f-choix button.onglet { position: relative; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; min-width: 0; font-size: 0.68rem; text-align: center; }
+#f-choix button.onglet .icone { font-size: 1.25rem; }
+#f-choix button.onglet em { position: absolute; top: 2px; right: 4px; font-style: normal; font-size: 0.66rem; color: var(--jaune); }
+#f-choix button.onglet[aria-selected="true"] { background: var(--rouge); border-color: var(--rouge); }
+#f-choix button.onglet[aria-selected="true"] em { color: #fff; }
+#f-choix .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+#f-choix .grille[hidden] { display: none; }
+#f-choix button.tuile { flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; text-align: left; font-size: 0.86rem; }
+#f-choix button.tuile .icone { font-size: 1.7rem; line-height: 1; }
+#f-choix button.tuile small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#f-choix button.tuile.urgent { flex-direction: row; align-items: center; gap: 10px; }
+#f-choix .pied-menu { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+#f-choix button.pied { justify-content: center; text-align: center; padding: 8px 4px; font-size: 0.74rem; min-width: 0; }
+#f-choix button.pied small { display: none; }
+
+/* Sur téléphone, les objectifs s’effacent pendant une assemblée : on regarde qui arrive */
+@media (max-width: 600px) { body.en-assemblee #objectifs { visibility: hidden; } }
+
+/* La messagerie */
+#b-courrier { position: relative; }
+#b-courrier em { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--rouge); font: 700 0.68rem/18px system-ui, sans-serif; font-style: normal; }
+#messages button.sms { pointer-events: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border-color: #62e39b; border-radius: 14px; text-align: left; }
+#messages button.sms small { color: var(--doux); }
+#f-tableau .services { flex-wrap: nowrap; overflow-x: auto; }
+#f-tableau .services li { white-space: nowrap; }
+
+#f-tableau { margin: 4px 0 8px; }
+#f-tableau[hidden] { display: none; }
+#f-tableau p { margin: 0 0 6px; font-size: 0.82rem; }
+#f-tableau .vie { display: flex; align-items: center; gap: 8px; }
+.barre-vie { flex: 1; height: 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.barre-vie i { display: block; height: 100%; background: var(--jaune); }
+#f-tableau .vie.bien i { background: #46c46e; }
+#f-tableau .vie.mal i { background: var(--rouge); }
+#f-tableau .services { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0 0 6px; padding: 0; }
+#f-tableau .services li { font-size: 0.72rem; padding: 2px 7px; border-radius: 8px; border: 1px dashed var(--jaune); color: var(--doux); }
+#f-tableau .services li.la { border-style: solid; border-color: #ff8a90; background: rgba(227, 18, 31, 0.3); color: #fff; }
+#f-tableau .note.mal { color: #ff8a90; }
+
+/* Jouer à deux : un prénom, un service, un lien à envoyer */
+.carte label.champ { display: block; margin: 0 0 10px; padding: 0; font-weight: 800; cursor: auto; }
+.carte label.champ input, .carte label.champ select {
+    display: block; width: 100%; height: auto; margin-top: 4px; padding: 10px; font: inherit; font-weight: 400; font-size: 16px;
+    color: var(--texte); background: #1c1b28; border: 1px solid var(--bord); border-radius: 10px;
+    user-select: text; -webkit-user-select: text;
+}
+#invitation { background: rgba(6, 6, 12, 0.88); }
+#j-etat, #i-etat { color: var(--jaune); min-height: 1.5em; }
+.bulle.nom.camarade { background: #b84d00; border-color: #ffb37a; color: #fff; }

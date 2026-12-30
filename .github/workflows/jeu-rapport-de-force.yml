@@ -1,0 +1,41 @@
+name: Jeu Rapport de force
+
+on:
+  push:
+    paths: ['jeu-rapport-de-force/**', 'tests/jeu-rapport-de-force/**', '.github/workflows/jeu-rapport-de-force.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regles:
+    name: Les règles du jeu
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: node regles.mjs && node union.mjs
+        working-directory: tests/jeu-rapport-de-force
+
+  navigateur:
+    name: Le jeu dans un navigateur
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+        working-directory: tests/jeu-rapport-de-force
+      - run: node navigateur.mjs
+        working-directory: tests/jeu-rapport-de-force
+      - name: Jouer à deux
+        run: node duo.mjs
+        working-directory: tests/jeu-rapport-de-force

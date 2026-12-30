@@ -2,6 +2,7 @@
 // liens avec les autres syndicats et nouveau cycle. Ces méthodes complètent la classe Partie.
 
 import { ZONES, zoneDe, EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES, PRENOMS, PROPOSITIONS } from './donnees.js';
+import { DELAI_RETARD, DELAI_PERDU } from './campagne.js';
 
 export const SEUIL_SYNDICAT = 20;
 const ADHERENTS_RELAIS = 10;
@@ -63,14 +64,26 @@ export const VIE = {
     },
 
     vieillirDemandes(dt) {
-        for (const x of this.demandesSyndiques) {
+        for (const x of [...this.demandesSyndiques]) {
             x.age += dt;
-            if (x.age > 100 && !x.reprochee) {
+            if (x.age > DELAI_RETARD && !x.reprochee) {
                 x.reprochee = true;
                 this.changer({ confiance: -4 });
-                this.annoncer(`${x.qui} attend toujours une réponse.`, 'patron');
+                this.annoncer(`⏳ ${x.qui} attend toujours : les demandes des syndiqué·es passent avant le reste.`, 'patron');
+            }
+            if (x.age > DELAI_PERDU) {
+                this.demandesSyndiques = this.demandesSyndiques.filter((y) => y !== x);
+                this.changer({ confiance: -5 });
+                this.faute(12);
+                if (this.perdreCarteDe(x.qui)) this.annoncer(`${x.qui} rend sa carte : personne n’a répondu à sa demande.`, 'patron');
             }
         }
+    },
+
+    perdreCarteDe(qui) {
+        const connu = this.personnes.find((p) => p.adherent && p.nom === qui);
+        if (connu && this.adherents > 1) connu.adherent = false;
+        return this.perdreCartes(1);
     },
 
     repondreDemande(id) {
@@ -101,13 +114,17 @@ export const VIE = {
     },
 
     conclureDemande(x, d, c) {
+        if (!this.demandesSyndiques.includes(x)) return this.info('Déjà fait', 'Un·e camarade a répondu à cette demande.');
         this.demandesSyndiques = this.demandesSyndiques.filter((y) => y !== x);
         this.delais.promesses = 6;
         this.jour += 1;
         if (c === 'esquive') {
             this.changer({ confiance: -6 });
-            return this.info('Déception', `${x.qui} repart sans réponse. Un syndicat, c’est d’abord répondre à ses syndiqué·es.`);
+            this.faute(12);
+            const parti = this.rng() < 0.35 && this.adherents > 2 && this.perdreCarteDe(x.qui);
+            return this.info('Déception', `${x.qui} repart sans réponse. Un syndicat, c’est d’abord répondre à ses syndiqué·es.${parti ? `\n\n${x.qui} ne reprendra pas sa carte.` : ''}`);
         }
+        this.reparer(6);
         this.changer({ confiance: 5, interne: d.gens || 0 });
         if (d.infos) this.infos = Math.max(this.infos, d.infos);
         let carte = '';
@@ -156,6 +173,8 @@ export const VIE = {
     // Qui peut porter quoi : les syndiqué·es connu·es d'abord, puis les autres par leur prénom
     camarades(nombre, zone = null) {
         const connus = this.personnes.filter((p) => p.adherent && (!zone || zoneDe(p) === zone)).map((p) => p.nom);
+        const c = this.camarade;
+        if (c && (!zone || c.zone === zone)) connus.unshift(c.nom);
         const depart = zone ? 3 * ZONES.findIndex((z) => z.id === zone) : 0;
         const autres = PRENOMS.map((_, i) => PRENOMS[(depart + i) % PRENOMS.length]);
         return [...new Set([...connus, ...autres])].slice(0, nombre);
@@ -177,9 +196,10 @@ export const VIE = {
                 if (c === 'consulter') return this.assembleeConstitutive();
                 if (c !== 'seul') return null;
                 this.changer({ confiance: -3 });
+                this.faute(6);
                 return {
                     genre: 'action', titre: 'Les syndiqué·es ne s’y retrouvent pas',
-                    texte: '« Des statuts écrits sans nous ? Ce serait le syndicat de Rémi, pas le nôtre. »',
+                    texte: '« Des statuts écrits sans nous ? Ce serait le syndicat d’une seule personne, pas le nôtre. »',
                     choix: [{ id: 'consulter', label: 'Reprendre à plusieurs, avec l’union départementale et la fédération' }, { id: 'non', label: 'Laisser pour l’instant' }],
                     suite: ([d]) => d === 'consulter' ? this.assembleeConstitutive() : null
                 };
@@ -222,21 +242,46 @@ export const VIE = {
                 { id: 'designer', label: 'Désigner toi-même deux personnes de confiance' }
             ],
             suite: ([c]) => {
-                if (c === 'designer') this.changer({ confiance: -5 });
-                const volontaires = this.melanger(['Rémi', ...this.camarades(5)]);
-                this.bureau = { sg: volontaires[0], tresorier: volontaires[1] };
-                this.faits.syndicat = true;
-                this.competences.add('syndicat');
-                this.prochaineAssemblee = 25;
-                this.prochaineSection = 50;
-                this.jour += 2;
-                this.changer({ confiance: 6, opinion: 2 });
-                this.effets.push({ type: 'adhesion' });
-                return this.info('Le syndicat CGT Korvane est né',
-                    `Secrétaire général·e : ${this.bureau.sg}. Politique financière : ${this.bureau.tresorier}.\n\nLe procès-verbal, les statuts et la liste du bureau sont déposés à la mairie de Valmerande. L’union départementale et la fédération valident l’affiliation.`,
-                    `${c === 'designer' ? 'Des voix regrettent de n’avoir pas pu choisir. ' : ''}Code du travail, articles L2131-3 et R2131-1. La suite appartient aux syndiqué·es : assemblées, puis sections par service.`);
+                if (c === 'designer') { this.changer({ confiance: -5 }); this.faute(10); }
+                const designes = c === 'designer';
+                if (this.aDeux) return this.bureauADeux(designes);
+                const [sg, tresorier] = this.melanger(['Rémi', ...this.camarades(5)]);
+                return this.fonderSyndicat(sg, tresorier, designes);
             }
         };
+    },
+
+    // À deux : les noms se proposent, un poste après l’autre, et il faut être d’accord
+    bureauADeux(designes) {
+        const noms = [...new Set(['Rémi', ...this.camarades(5)])];
+        const poste = (intitule, devient, parmi, ensuite) => {
+            const nom = (c) => parmi[Number(c.slice(1))];
+            return {
+                genre: 'action',
+                titre: `Le bureau : ${intitule} ?`,
+                texte: 'Proposez un nom : il faut être d’accord.',
+                choix: parmi.map((n, i) => ({ id: `n${i}`, label: n })).concat({ id: 'non', label: 'Laisser pour l’instant' }),
+                aValider: ([c]) => (c === 'non' ? null : `${nom(c)} ${devient}`),
+                suite: ([c]) => (c === 'non' ? null : ensuite(nom(c)))
+            };
+        };
+        return poste('secrétaire général·e', 'devient secrétaire général·e', noms, (sg) =>
+            poste('politique financière', 'prend la politique financière', noms.filter((n) => n !== sg), (tresorier) =>
+                this.fonderSyndicat(sg, tresorier, designes)));
+    },
+
+    fonderSyndicat(sg, tresorier, designes) {
+        this.bureau = { sg, tresorier };
+        this.faits.syndicat = true;
+        this.competences.add('syndicat');
+        this.prochaineAssemblee = 25;
+        this.prochaineSection = 50;
+        this.jour += 2;
+        this.changer({ confiance: 6, opinion: 2 });
+        this.effets.push({ type: 'adhesion' });
+        return this.info('Le syndicat CGT Korvane est né',
+            `Secrétaire général·e : ${sg}. Politique financière : ${tresorier}.\n\nLe procès-verbal, les statuts et la liste du bureau sont déposés à la mairie de Valmerande. L’union départementale et la fédération valident l’affiliation.`,
+            `${designes ? 'Des voix regrettent de n’avoir pas pu choisir. ' : ''}Code du travail, articles L2131-3 et R2131-1. La suite appartient aux syndiqué·es : assemblées, puis sections par service.`);
     },
 
     // ---------- Les sections par service ----------
@@ -250,8 +295,7 @@ export const VIE = {
         const z = ZONES.find((x) => x.id === id);
         this.sectionsProposees[id] = true;
         this.prochaineSection = 75;
-        const creer = () => {
-            const [anime] = this.melanger(this.camarades(3, id));
+        const nommer = (anime) => {
             const vote = this.voter(0.92);
             this.sections[id] = anime;
             this.infos = 100;
@@ -260,6 +304,20 @@ export const VIE = {
                 genre: 'action', titre: `Section ${z.nom}`, vote,
                 texte: `La section est créée. ${anime} l’anime, avec celles et ceux qui veulent s’y mettre. Elle reste rattachée au syndicat CGT Korvane.`,
                 choix: [{ id: 'ok', label: 'Continuer' }]
+            };
+        };
+        // Seul, l’assemblée choisit. À deux, les noms se proposent et il faut être d’accord
+        const creer = () => {
+            if (!this.aDeux) return nommer(this.melanger(this.camarades(3, id))[0]);
+            const noms = [...new Set([...(id === 'montage' ? ['Rémi'] : []), ...this.camarades(3, id)])];
+            const nom = (c) => noms[Number(c.slice(1))];
+            return {
+                genre: 'action',
+                titre: `Section ${z.nom} : qui prend la tête ?`,
+                texte: 'Les syndiqué·es du service désignent la personne qui anime. Proposez un nom : il faut être d’accord.',
+                choix: noms.map((n, i) => ({ id: `n${i}`, label: n })).concat({ id: 'non', label: 'Laisser pour l’instant' }),
+                aValider: ([c]) => (c === 'non' ? null : `${nom(c)} anime la section ${z.nom}`),
+                suite: ([c]) => (c === 'non' ? null : nommer(nom(c)))
             };
         };
         return {
@@ -275,6 +333,7 @@ export const VIE = {
                 if (c === 'ag') return creer();
                 if (c !== 'nommer') return null;
                 this.changer({ confiance: -3 });
+                this.faute(8);
                 return {
                     genre: 'action', titre: 'La proposition tombe à plat',
                     texte: '« Personne ne nous a demandé notre avis. »',
@@ -304,6 +363,7 @@ export const VIE = {
             suite: ([c]) => {
                 if (c !== 'debat') {
                     this.changer({ confiance: -6 });
+                    this.faute(12);
                     return this.info('La salle se vide', '« Pourquoi venir, si tout est déjà décidé ? »', 'Les syndiqué·es sont les décideurs. Le bureau prépare et met en œuvre.');
                 }
                 // Ce n'est pas Rémi qui choisit : l'assemblée tranche
@@ -334,8 +394,9 @@ export const VIE = {
                 { id: 'remi', label: '« Laissez, je m’en occupe. »' }
             ],
             suite: ([c]) => {
-                if (c === 'volontaires') return faire();
+                if (c === 'volontaires') { this.reparer(8); return faire(); }
                 this.changer({ confiance: -3 });
+                this.faute(8);
                 return {
                     genre: 'action', titre: 'Tu ne peux pas tout porter',
                     texte: `Une semaine passe, rien n’a avancé. ${p.auteur} : « C’était notre idée. Laisse-nous faire. »`,
@@ -449,7 +510,7 @@ export const VIE = {
         const { retraites, partants } = this.departsEnAttente;
         const terminer = (garder, orienter) => {
             this.departsEnAttente = null;
-            if (garder) this.retraites += retraites;
+            if (garder) this.retraites += retraites; else this.faute(4);
             if (orienter) { this.orientes += partants; this.liens += 1; }
             this.changer({ confiance: (garder ? 2 : -2) + (orienter ? 2 : -2) });
             return this.info('La continuité syndicale', [
@@ -513,7 +574,7 @@ export const VIE = {
     ficheSyndicat() {
         const f = this.faits;
         const connus = this.cartesNommees.map((id) => this.personne(id)).concat(this.personnes.filter((p) => p.adherent));
-        const noms = [...new Set(['Rémi', ...connus.filter((p) => p?.adherent).map((p) => p.nom), ...PRENOMS])];
+        const noms = [...new Set(['Rémi', ...(this.camarade ? [this.camarade.nom] : []), ...connus.filter((p) => p?.adherent).map((p) => p.nom), ...PRENOMS])];
         // Petit syndicat : les mêmes partout. Il grandit : les responsabilités se partagent
         const equipe = noms.slice(0, Math.max(1, Math.min(noms.length, this.adherents, Math.ceil(this.adherents / 4))));
         const lignes = [];
@@ -594,6 +655,7 @@ export const VIE = {
         const p = this.personne(this.incident.id);
         this.incident = null;
         this.changer({ confiance: p.adherent ? -12 : -8 });
+        this.faute(10);
         if (p.adherent && this.adherents > 2) this.adherents--;
         return this.info(`${p.nom} est resté·e seul·e`, p.adherent
             ? 'La carte n’a protégé personne ce jour-là. Ça se dit, et des doutes s’installent.'
@@ -780,6 +842,7 @@ export const VIE = {
     },
 
     finRencontre(z, reussite) {
+        if (this.delais['zone_' + z.id] > 0) return this.info('Déjà fait', 'Un·e camarade vient de rencontrer ce service.');
         this.delais['zone_' + z.id] = 90;
         this.zoneVisee = null;
         if (!reussite) {
@@ -900,6 +963,7 @@ export const VIE = {
                 // Avec des heures en plus, les élu·es vont voir davantage de monde
                 const manques = ids.reduce((m, id) => m * (1 - part[id]), 1) * (this.faits.heuresElus ? 0.5 : 1);
                 this.infos = Math.max(this.infos, Math.round(100 * (1 - manques)));
+                this.reparer(2 * ids.length);
                 this.delais.informer = 15;
                 if (ids.length > 1) this.jour += 1;
                 this.changer({ confiance: ids.length + (ids.includes('direct') ? 1 : 0) });
@@ -1043,7 +1107,10 @@ export const VIE = {
             pression: Math.min(12, 2 + 2 * this.annee),
             infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80, incident: null, prochainIncident: 50, justifie: false,
             demandesSyndiques: [], demandesVues: [], dernierTract: null,
-            prochainEvenement: 80, prochainSpontane: 14, prioriteNego: null
+            prochainEvenement: 80, prochainSpontane: 14, prioriteNego: null,
+            campagne: null, campagneCse: null, bilans: [], malaise: Math.round(this.malaise / 2), prochaineVie: 45, risque: -40, rivalAnnonce: false, rivalPret: false,
+            // Une organisation installée ne disparaît pas avec l’année
+            rival: this.rival && this.rival.audience > 8 ? { ...this.rival, audience: Math.round(this.rival.audience / 2) } : null
         });
         Object.assign(this.faits, {
             cahier: null, debrayage: false, piquet: false, inter: false, manif: false,

@@ -2,7 +2,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "regles": "node regles.mjs",
+    "regles": "node regles.mjs && node union.mjs",
     "navigateur": "node navigateur.mjs"
   },
   "devDependencies": {

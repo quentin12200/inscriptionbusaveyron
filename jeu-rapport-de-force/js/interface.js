@@ -84,11 +84,13 @@ export class Interface {
         const petit = window.matchMedia('(max-width: 640px), (max-height: 500px)').matches;
         const ouvert = reglages.objectifs ?? !(petit && (niveau >= 2 || reglages.plan));
         $('liste-objectifs').hidden = !ouvert;
+        $('alertes').hidden = !ouvert;
         $('effectif').hidden = !ouvert;
         $('replier').setAttribute('aria-expanded', ouvert);
         $('objectifs').classList.toggle('replie', !ouvert);
         const points = [...$('liste-objectifs').children];
-        $('niveau-compte').textContent = `${points.filter((li) => li.classList.contains('fait')).length}/${points.length}`;
+        const alertes = $('alertes').children.length;
+        $('niveau-compte').textContent = `${points.filter((li) => li.classList.contains('fait')).length}/${points.length}${alertes ? ` · ⚠️ ${alertes}` : ''}`;
         $('niveau-compte').hidden = ouvert;
     }
 
@@ -146,6 +148,7 @@ export class Interface {
 
     objectifs(partie, niveau, heure) {
         const liste = partie.objectifs();
+        const alertes = partie.alertes();
         const part = Math.round(100 * partie.adherents / EFFECTIF);
         const suivi = [
             partie.faits.section ? `Vie ${partie.vieSyndicale()} %` : '',
@@ -154,7 +157,7 @@ export class Interface {
             partie.demarche.tournee ? `🗒️ ${partie.demarche.tournee.rang}/7` : '',
             partie.rival ? `⚠️ Concurrence ${partie.rival.audience} %` : ''
         ].filter(Boolean).join(' · ');
-        const cle = JSON.stringify([partie.niveau, partie.jour, liste, part, partie.infos, partie.annee, partie.faits.section, partie.composition, partie.retraites, partie.faits.syndicat, Object.keys(partie.sections).length, suivi]);
+        const cle = JSON.stringify([partie.niveau, partie.jour, liste, part, partie.infos, partie.annee, partie.faits.section, partie.composition, partie.retraites, partie.faits.syndicat, Object.keys(partie.sections).length, suivi, alertes]);
         if (cle === this.cleObjectifs) return;
         this.cleObjectifs = cle;
         $('niveau-titre').textContent = `${partie.niveau}. ${niveau.titre}`;
@@ -163,6 +166,7 @@ export class Interface {
         const organisation = partie.faits.syndicat ? `★ Syndicat CGT Korvane${nbSections ? ` · ${nbSections} section${nbSections > 1 ? 's' : ''}` : ''}\n` : (partie.faits.section ? 'Section CGT\n' : '');
         $('effectif').textContent = `${organisation}${EFFECTIF} salarié·es · ${part} % syndiqué·es${partie.faits.section ? ` · ${partie.infos} % informé·es` : ''}${partie.retraites ? ` · ${partie.retraites} à la retraite` : ''}\n${partie.composition}${suivi ? `\n${suivi}` : ''}`;
         $('liste-objectifs').replaceChildren(...liste.map((o) => el('li', o.fait ? 'fait' : '', o.texte)));
+        $('alertes').replaceChildren(...alertes.map((t) => el('li', '', t)));
         this.majRepli(partie.niveau);
     }
 

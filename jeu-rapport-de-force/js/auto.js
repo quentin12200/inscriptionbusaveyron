@@ -18,7 +18,8 @@ const ORDRE = ['section', 'cahier', 'elections', 'syndicat', 'avs', 'debrayage',
 
 export function simuler(graine, profil, { partie = new Partie(graine), observer = null, toursMax = 1500 } = {}) {
     const p = partie, r = hasard(graine * 7 + 1);
-    const { hasard: auPetitBonheur = false, approche, temps = 1, suivi, collectif, formeCamarades, demarche = true, formations = [] } = profil;
+    // maladroit : répond exprès à côté (pour vérifier que les erreurs se paient)
+    const { hasard: auPetitBonheur = false, approche, temps = 1, suivi, collectif, formeCamarades, demarche = true, formations = [], maladroit = false } = profil;
     const ecoute = approche === 'ecoute';
     let tours = 0, evenements = 0;
 
@@ -32,6 +33,16 @@ export function simuler(graine, profil, { partie = new Partie(graine), observer 
             return tri.slice(0, Math.min(s.multiple.max, s.multiple.min + 1));
         }
         if (auPetitBonheur) return auHasard();
+        if (maladroit) {
+            const faux = libres.filter((id) => (s.scene?.notes?.[id] ?? 0) < 0);
+            if (faux.length) return [faux[Math.floor(r() * faux.length)]];
+            if (libres.includes('esquive')) return ['esquive'];
+            if (libres.includes('froid')) return ['froid'];
+            if (libres.includes('bon')) { const f = libres.filter((id) => id !== 'bon' && id !== 'non'); if (f.length) return [f[0]]; }
+        }
+        if (libres.includes('chaud')) return ecoute ? ['chaud'] : auHasard();
+        if (ecoute && libres.includes('esquive')) return ['oui'];
+        if (libres.includes('accueil')) return [ecoute && !maladroit ? 'accueil' : 'seul'];
         // Une conversation en scène : qui écoute choisit ce qui ouvre, puis propose ; qui fonce propose
         if (s.scene && libres.length && Object.keys(s.scene.notes || {}).length) {
             const note = (id) => s.scene.notes[id] ?? 0;
@@ -85,6 +96,8 @@ export function simuler(graine, profil, { partie = new Partie(graine), observer 
         const trouver = (id) => actions.find((x) => x.id === id);
         // Une campagne bloquée par une demande en retard : même pressé, on finit par répondre
         let a = suivi || p.retards() ? actions.find((x) => x.id.startsWith('d:') || (suivi && x.id === 'rival')) : null;
+        // On va voir les sympathisant·es qu’on a repéré·es
+        if (!a && suivi) a = actions.find((x) => x.id.startsWith('y:'));
         if (!a) a = ORDRE.map(trouver).find(Boolean);
         const carte = trouver('syndiquer');
         // On relance des cartes quand l'objectif le demande, ou quand elles manquent pour mobiliser

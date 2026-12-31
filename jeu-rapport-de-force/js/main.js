@@ -972,7 +972,7 @@ function demarrer() {
                 genre: 'fin',
                 titre: f.titre,
                 texte: f.texte,
-                lignes: f.lignes.length ? f.lignes : null,
+                lignes: [...f.lignes, ...(f.lecons || [])],
                 sousTexte: f.bilan.join(' · '),
                 choix: [
                     { id: 'suite', label: 'L’année suivante : la lutte continue', detail: 'On garde les syndiqué·es, les formé·es et les élu·es. Nouvelle négociation, direction plus dure.' },
@@ -1169,10 +1169,11 @@ function demarrer() {
             const ag = foule.nommes.get(p.id);
             const proche = distance(ag) < 9;
             if (!ouverts.has(p.id) || distance(ag) > 55) { if (m) { m.remove(); marques.delete(p.id); } continue; }
-            const classe = proche ? 'nom' : 'marque';
-            const texte = proche ? `${p.nom} · ${p.role}` : '!';
+            // Qui est prêt à reparler d’adhésion clignote autrement
+            const classe = `${proche ? 'nom' : 'marque'}${p.mur ? ' mur' : (p.rejoint && !proche ? ' sympa' : '')}`;
+            const texte = proche ? `${p.mur ? '★ ' : ''}${p.nom} · ${p.role}` : (p.mur ? '★' : (p.rejoint ? '🤝' : '!'));
             if (!m) { m = bulle(classe); marques.set(p.id, m); }
-            if (m.dataset.t !== texte) { m.dataset.t = texte; m.className = `bulle ${classe}`; m.textContent = texte; }
+            if (m.dataset.t !== classe + texte) { m.dataset.t = classe + texte; m.className = `bulle ${classe}`; m.textContent = texte; }
             placer(m, ag.x, 2.35, ag.z);
         }
         const joueurs = (hote || invite)?.etiquettes || [];

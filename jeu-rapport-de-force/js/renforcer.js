@@ -196,7 +196,7 @@ export const RENFORT = {
     rateRenfort(titre, texte, { confiance = 0, faute = 0 } = {}) {
         this.delais.renfort = ATTENTE;
         this.changer({ confiance });
-        if (faute) this.faute(faute);
+        if (faute) { this.faute(faute); this.noterErreur(`Renforcer la CGT — ${titre.toLowerCase()}.`); }
         return this.info(titre, texte, 'L’étape reste ouverte : reprends-la dans un instant.');
     },
 

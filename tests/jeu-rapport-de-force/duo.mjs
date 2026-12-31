@@ -83,7 +83,8 @@ async function fermerTout(page) {
 async function parler(page, id) {
     await page.evaluate((qui) => { const j = window.__jeu, a = j.foule.nommes.get(qui); Object.assign(j.foule.joueur, { x: a.x + 1.2, z: a.z + 0.6, vx: 0, vz: 0 }); }, id);
     await attendre(page, () => document.querySelector('#b-agir').textContent.startsWith('💬') && !document.querySelector('#b-agir').hidden);
-    await page.tap('#b-agir');
+    // Le bouton suit la personne pendant que la caméra se pose : sans carte graphique, cela prend du temps
+    await page.tap('#b-agir', LENT);
     // Un chef peut passer à ce moment-là : la conversation devient « pas ici ». On le laisse s’éloigner et on recommence
     await attendre(page, () => !!window.__jeu.ui.fiche);
     if (await titre(page) === 'Le chef est à deux pas') {

@@ -2,15 +2,17 @@
 // testé seul. Toutes les fenêtres du jeu sont décrites par des « fiches » :
 // { titre, texte, choix: [{ id, label, detail, bloque }], multiple, vote, suite(ids) }
 
+import { SCENES, SCENE } from './scenes.js';
 import {
     PROBLEMES, VOISINS, FREINS, COMPETENCES, FORMATIONS, REPONSES_OUI, REPONSES_NON, PERSONNES,
-    RELANCES, REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF, ZONES, COURRIERS, REFRAIN } from './donnees.js';
+    REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF, ZONES, COURRIERS, REFRAIN } from './donnees.js';
 import { situation, ENTRE_SITUATIONS } from './situations.js';
 import { COLLEGUES } from './collegues.js';
 import { VIE, SEUIL_SYNDICAT } from './vie.js';
 import { CAMPAGNE, DELAI_RETARD, ATTENDU, laOS } from './campagne.js';
 import { PARCOURS, PARCOURS_REGLES } from './parcours.js';
 import { DEMARCHE, ETAPES, demarcheVide } from './demarche.js';
+import { RENFORT, COURRIERS_RENFORT, renfortVide } from './renforcer.js';
 
 // Les règles ont été équilibrées pour 180 salarié·es : au-delà, tout ce qui compte
 // en nombre de collègues (renforts, seuils, poids) suit la taille de l'entreprise
@@ -141,6 +143,7 @@ export class Partie {
         this.prochaineSection = 50;
         this.invites = [];           // les camarades qui jouent avec nous : { nom, zone }
         this.courriers = [];         // les messages de l’union locale et de l’union départementale
+        this.renfort = renfortVide(); // le parcours « Renforcer la CGT »
         this.tresorerie = 0;         // les cotisations : à part de la caisse de grève
         this.cotisants = 1;          // cartes déjà encaissées (celle de Rémi était payée)
         this.prochaineCotisation = 1 + MOIS;
@@ -204,7 +207,7 @@ export class Partie {
             vus: [...evenementsVus],
             acquis: [...competences],
             // Les textes des collègues ne sont pas gardés : seulement où on en est avec chacun
-            gens: personnes.map(({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque }) => ({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque }))
+            gens: personnes.map(({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu }) => ({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu }))
         };
     }
 
@@ -291,6 +294,7 @@ export class Partie {
         r += f.section && this.infos >= 80 ? 1 : 0;
         r += Math.min(2, this.relais.length);
         r += f.rp ? 2 : 0;
+        r += this.renfortFini() ? 2 : 0;
         r -= this.riposte ? 3 : 0; // la version du chef court encore
         if (f.section) { const vie = this.vieSyndicale(); r += vie >= 75 ? 2 : (vie < 40 ? -5 : 0); }
         r -= this.rival ? this.rival.audience / 6 : 0;
@@ -411,6 +415,8 @@ export class Partie {
                 choix: [{ id: 'ok', label: 'D’accord' }]
             };
         }
+        // Certaines conversations se jouent en scène, écrite pour la personne
+        if (SCENES[p.id]) return this.scene(p);
         return this.fichePersonne(p, p.accroche, `Ce qui pèse : ${PROBLEMES[p.probleme].nom.toLowerCase()}.`);
     }
 
@@ -434,7 +440,7 @@ export class Partie {
         };
     }
 
-    aborder(id, approche) {
+    aborder(id, approche, bonus = 0) {
         const p = this.personne(id);
         if (p.rejoint) return this.dejaFait(p);
         if ((approche === 'ecouter' || approche === 'proposer') && !this.invitee) this.pratiquer('impliquer');
@@ -487,7 +493,7 @@ export class Partie {
                 this.changer({ confiance: -3 });
             }
         }
-        if (this.rng() < this.chance(p)) return this.accueillir(p, !prepare);
+        if (this.rng() < this.chance(p) + bonus) return this.accueillir(p, !prepare);
 
         p.attente = 14;
         p.lien = Math.max(0, p.lien - (prepare ? 0 : 0.25));
@@ -531,93 +537,9 @@ export class Partie {
                 { id: 'carte', label: 'Lui proposer l’adhésion', detail: 'Ne jamais supposer : la proposer vraiment.' },
                 { id: 'ok', label: 'Pas maintenant' }
             ];
-            fiche.suite = ([c]) => c === 'carte' ? this.proposerCarte(p) : null;
+            fiche.suite = ([c]) => c === 'carte' ? this.sceneCarte(p) : null;
         }
         return fiche;
-    }
-
-    // Proposer l’adhésion. La première réponse reste floue : il faut demander avant de répondre
-    proposerCarte(p) {
-        if (p.adherent) return this.dejaFait(p);
-        const devine = this.tirer(Object.keys(FREINS));
-        return {
-            genre: 'dialogue',
-            etape: 3,
-            titre: `L’adhésion — ${p.nom}`,
-            texte: `Rémi : « Et si tu prenais ta carte à la CGT ? Plus on est de syndiqués, plus on pèse : aux élections, dans les luttes, à la NAO. »\n\n${p.nom} : ${p.hesite}`,
-            sousTexte: 'Ni oui ni non. Qu’est-ce qui retient, au fond ?',
-            choix: this.melanger([
-                { id: 'demander', label: '« Qu’est-ce qui te fait hésiter ? »' },
-                { id: 'deviner', label: FREINS[devine].devine },
-                { id: 'plaider', label: '« Fais-moi confiance, tu as tout à y gagner. »' }
-            ]),
-            suite: ([choix]) => {
-                if (choix === 'plaider') {
-                    this.changer({ confiance: -2 });
-                    return this.seReprendre(p, 'Trop vite', `${p.nom} : « Tu ne m’as même pas demandé ce qui me gêne. »`, 'Répondre avant d’avoir compris ne lève aucun frein.');
-                }
-                if (choix === 'deviner' && devine !== p.frein) {
-                    return this.seReprendre(p, 'Ce n’est pas ça', `${p.nom} : « Non… ce n’est pas ça. »`, 'Deviner à la place des gens ferme la porte : mieux vaut demander.');
-                }
-                return this.entendreFrein(p);
-            }
-        };
-    }
-
-    // Une maladresse se rattrape, si on sait revenir en arrière et écouter
-    seReprendre(p, titre, texte, lecon) {
-        return {
-            genre: 'dialogue',
-            etape: 3,
-            titre,
-            texte,
-            sousTexte: lecon,
-            choix: [
-                { id: 'redemander', label: '« Excuse-moi, je vais trop vite. Dis-moi ce qui te retient. »' },
-                { id: 'laisser', label: 'Ne pas insister pour aujourd’hui' }
-            ],
-            suite: ([c]) => c === 'redemander' ? this.entendreFrein(p, 0.8) : this.pasEncore('À reprendre', `${p.nom} retourne à son poste.`, lecon)
-        };
-    }
-
-    // La réponse ne nomme pas le frein : à Rémi de l’entendre. Une erreur laisse une seconde chance
-    entendreFrein(p, base = 0.92, ecartes = null) {
-        const nom = FREINS[p.frein].nom;
-        const autres = this.melanger(Object.keys(FREINS).filter((id) => id !== p.frein)).slice(0, 2);
-        let proposes = ecartes || this.melanger([p.frein, ...autres]);
-        // Qui s’est formé à la syndicalisation repère parfois la fausse piste : de plus en plus souvent
-        const savoir = this.maitriseEnDirect('renforcer');
-        const ecartee = !ecartes && this.suivies.includes('renforcer') && this.rng() < savoir;
-        if (ecartee) proposes = proposes.filter((id) => id !== autres[0]);
-        return {
-            genre: 'dialogue',
-            etape: 3,
-            titre: `L’adhésion — ${p.nom}`,
-            texte: ecartes ? `« C’est sans doute vrai, mais ce n’est pas ça. » ${p.nom} reprend : ${p.indice}` : `${p.nom} : ${p.indice}`,
-            sousTexte: ecartes ? 'Réécoute. Qu’est-ce que ça dit vraiment ?'
-                : ecartee ? 'Qu’est-ce que ça dit vraiment ? Avec la formation, Rémi a déjà écarté une fausse piste.'
-                    : 'Qu’est-ce que ça dit vraiment ? Les trois réponses se défendent, une seule touche juste.',
-            choix: proposes.map((id) => ({ id, label: FREINS[id].argument })),
-            suite: ([id]) => {
-                if (id === p.frein) return this.relancer(p, base, nom);
-                if (!ecartes) return this.entendreFrein(p, base - 0.22, proposes.filter((x) => x !== id));
-                return this.pasEncore('Pas encore', `${p.nom} : « Non, vraiment. Une autre fois. »`, `Son frein, c’était ${nom}.`);
-            }
-        };
-    }
-
-    // Le frein est entendu : reste la question qui vient derrière
-    relancer(p, base, nom) {
-        const [question, bonne, ...fausses] = RELANCES[p.frein];
-        return {
-            genre: 'dialogue',
-            etape: 3,
-            titre: `L’adhésion — ${p.nom}`,
-            texte: `${p.nom} : « ${question} »`,
-            sousTexte: 'La réponse compte autant que la première.',
-            choix: this.melanger([['bon', bonne], ['faux1', fausses[0]], ['faux2', fausses[1]]]).map(([id, t]) => ({ id, label: `« ${t} »` })),
-            suite: ([c]) => this.conclureAdhesion(p, c === 'bon' ? base + 0.05 : base - 0.45, nom)
-        };
     }
 
     pasEncore(titre, texte, lecon) {
@@ -741,6 +663,7 @@ export class Partie {
             this.tresorerie += somme;
             this.prochaineCotisation += MOIS;
             this.annoncer(`🪙 Un mois est passé : ${somme} € de cotisations à la trésorerie.`, 'bien');
+            this.renfortMensuel();
         }
     }
 
@@ -775,7 +698,7 @@ export class Partie {
 
     // ---------- La messagerie ----------
     releverCourrier() {
-        for (const c of COURRIERS) {
+        for (const c of [...COURRIERS, ...COURRIERS_RENFORT]) {
             if (this.courriers.some((x) => x.id === c.id) || !c.quand(this)) continue;
             this.courriers.push({ id: c.id, de: c.de, objet: c.objet, texte: c.texte, jour: this.jour, lu: false });
         }
@@ -785,7 +708,8 @@ export class Partie {
         const c = this.courriers.find((x) => x.id === id);
         if (!c) return null;
         c.lu = true;
-        return { genre: 'courrier', titre: c.objet, texte: c.texte, sousTexte: `De : ${c.de} · J${c.jour}`, choix: [{ id: 'ok', label: 'Fermer' }] };
+        const fiche = { genre: 'courrier', titre: c.objet, texte: c.texte, sousTexte: `De : ${c.de} · J${c.jour}`, choix: [{ id: 'ok', label: 'Fermer' }] };
+        return c.id === 'renforcer' ? this.avecInvitation(fiche) : fiche;
     }
 
     ficheBoite() {
@@ -1510,6 +1434,7 @@ export class Partie {
         this.releverCourrier();
         this.encaisser();
         if (this.fin) return;
+        this.suivreRenfort();
         this.horloge += dt;
         for (const k of Object.keys(this.delais)) this.delais[k] = Math.max(0, this.delais[k] - dt);
         this.repartir();
@@ -1710,6 +1635,6 @@ export class Partie {
     }
 }
 
-Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES, DEMARCHE);
+Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES, DEMARCHE, RENFORT, SCENE);
 
 export { ENTREPRISE, EFFECTIF };

@@ -8,6 +8,7 @@ import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
 import { jouer, jouerSur } from './bot.mjs';
 import { Scrutin, majorite, Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee } from '../../jeu-rapport-de-force/js/duo.js';
 import { hasard } from '../../jeu-rapport-de-force/js/jeu.js';
+import { SCENES } from '../../jeu-rapport-de-force/js/scenes.js';
 
 let echecs = 0;
 const verifier = (vrai, texte) => { console.log(`${vrai ? '✔' : '✘'} ${texte}`); if (!vrai) echecs++; };
@@ -71,9 +72,11 @@ verifier(resultats.frontal.victoire < resultats.patient.victoire, 'foncer réuss
     q.invitee = false;
     q.savoir.renforcer = 1;
     q.suivies.push('renforcer');
-    verifier(q.entendreFrein(conv).choix.length === 2, 'bien formé, Rémi écarte une fausse piste');
+    Object.assign(conv, { frein: 'engagement' });
+    const pistes = () => q.sceneCarte(conv).suite(['demander']).choix.length;
+    verifier(pistes() === 2, 'bien formé, Rémi écarte une fausse piste');
     q.savoir.renforcer = 0;
-    verifier(q.entendreFrein(conv).choix.length === 3, 'sans la formation, les trois pistes restent');
+    verifier(pistes() === 3, 'sans la formation, les trois pistes restent');
     const table = (m) => { const t = new Partie(3); Object.assign(t, { confiance: 80, opinion: 60, interne: 300, externe: 350, caisse: 8000, voix: 55, adherents: 120, tours: 3 }); t.savoir.mandat = m; return t.offre().score; };
     verifier(table(1) > table(0.4) && table(0.4) > table(0), 'à la table, le mandat se sent d’autant plus qu’il est maîtrisé');
     const r = Partie.restaurer(q.exporter());
@@ -385,7 +388,7 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     const mobilises = p.mobilises;
     const encore = c.choisir(p, apres.n, ['proposer']);
     verifier(p.mobilises === mobilises && encore.fiche.texte.includes('déjà'), 'la même personne ne rejoint pas deux fois');
-    const a = p.proposerCarte(p.personne(qui)), b = p.proposerCarte(p.personne(qui));
+    const a = p.sceneCarte(p.personne(qui)), b = p.sceneCarte(p.personne(qui));
     p.personne(qui).frein ||= 'temps';
     p.conclureAdhesion(p.personne(qui), 2, 'x');
     const nb = p.adherents;
@@ -658,6 +661,208 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     const ancienne = p.exporter();
     delete ancienne.tresorerie;
     verifier(Partie.restaurer(ancienne).tresorerie === 40 * 15, 'une ancienne sauvegarde repart avec une cotisation par carte');
+}
+
+// ---------- Le parcours « Renforcer la CGT » ----------
+{
+    const p = new Partie(6);
+    const jouer = (id) => p.ficheRenfort().suite(['jouer']).suite(Array.isArray(id) ? id : [id]);
+    const patienter = () => { p.delais.renfort = 0; };
+    const ouvert = () => p.ficheRenfort().choix.some((c) => c.id === 'jouer' && !c.bloque);
+    p.avancer(0.1);
+    verifier(p.boutonRenfort().etat === 'verrou' && p.ficheRenfort().texte.includes('section') && p.ficheRenfort().choix.length === 1, 'le parcours est verrouillé, et dit comment le débloquer');
+    p.accepterRenfort();
+    verifier(!p.renfort.accepte, 'sans section, rien à accepter');
+    Object.assign(p, { niveau: 2, interne: 40, adherents: 8, confiance: 60, zones: { montage: 6, maintenance: 1 } });
+    p.faits.section = true;
+    p.avancer(0.1);
+    verifier(p.courriers.some((c) => c.id === 'renforcer') && p.boutonRenfort().etat === 'invite', 'avec la section, l’union locale le propose par message');
+    verifier(p.ficheCourrier('renforcer').suite(['non']) === null && !p.renfort.accepte, '« Plus tard » laisse le cadenas');
+    const hub = p.ficheCourrier('renforcer').suite(['accepter']);
+    verifier(p.renfort.accepte && hub.titre.includes('1/5') && p.boutonRenfort().texte.includes('1/5'), 'accepter le débloque');
+    verifier(p.ficheCourrier('renforcer').choix[0].id === 'ok', 'une fois accepté, le message ne redemande rien');
+
+    let confiance = p.confiance;
+    jouer(['montage', 'maintenance']);
+    verifier(p.renfort.etape === 0 && p.confiance < confiance && !ouvert(), 'ne regarder que là où l’on est : l’étape reste, et cela se paie');
+    patienter();
+    jouer(['montage', 'logistique']);
+    verifier(p.renfort.etape === 1 && p.renfort.cibles.join() === 'montage,logistique', 'un service où l’on est, un où l’on n’est pas');
+
+    confiance = p.confiance;
+    jouer('attendre');
+    verifier(p.renfort.etape === 1 && p.confiance < confiance, 'attendre un meilleur moment ne fait venir personne');
+    patienter();
+    jouer('nous').suite(['proposer']);
+    verifier(p.renfort.etape === 2 && !!p.renfort.mission, 'oser demander ouvre la mission');
+
+    p.avancer(0.1);
+    verifier(!p.renfort.pret && p.ficheRenfort().texte.includes('0/3'), 'la mission se lit, avec son avancement');
+    const reprise = Partie.restaurer(p.exporter());
+    verifier(reprise.renfort.etape === 2 && JSON.stringify(reprise.renfort) === JSON.stringify(p.renfort), 'la sauvegarde garde le parcours en cours');
+    p.interne = 60;
+    p.syndiquer(3);
+    p.repartir('bureaux');
+    p.suivreRenfort();
+    verifier(!p.renfort.pret, 'trois cartes ailleurs que dans les services visés ne suffisent pas');
+    p.zones.logistique = 1;
+    p.suivreRenfort();
+    verifier(p.renfort.pret && p.boutonRenfort().etat === 'pret', 'des cartes là où l’on visait : mission remplie');
+    p.ficheRenfort().suite(['valider']);
+    verifier(p.renfort.etape === 3 && !p.renfort.pret, 'on fait le point, étape suivante');
+
+    p.demandesSyndiques = [{ id: 'planning', qui: 'Camarade', age: 100, reprochee: true }];
+    verifier(p.ficheRenfort().choix[0].bloque?.includes('demandes'), 'd’abord répondre aux demandes en retard');
+    p.demandesSyndiques = [];
+    let cartes = p.adherents;
+    jouer('caisse');
+    verifier(p.renfort.etape === 3 && p.adherents === cartes - 1, 'sans accueil, une carte s’en va');
+    patienter();
+    jouer('accueil').suite(['voir']);
+    verifier(p.renfort.etape === 4 && p.retraites === 1, 'accueillir et aller voir : on garde et on regagne');
+
+    cartes = p.adherents;
+    const vote = jouer('plan').vote;
+    verifier(vote.pour + vote.contre + vote.abstention === cartes, 'le plan se vote entre syndiqué·es');
+    for (let i = 0; i < 5 && !p.renfort.objectif; i++) { patienter(); jouer('plan'); }
+    verifier(p.renfort.objectif.but > cartes, `le plan voté fixe un objectif (${p.renfort.objectif.but})`);
+    p.interne = 200;
+    p.syndiquer(p.renfort.objectif.but - p.adherents);
+    p.suivreRenfort();
+    verifier(p.renfort.pret, 'objectif atteint');
+    p.ficheRenfort().suite(['valider']).suite(['bureau']);
+    verifier(!p.renfortFini(), 'un résultat caché ne termine rien');
+    patienter();
+    const avant = { rapport: p.rapport, cartes: p.adherents };
+    const fin = p.ficheRenfort().suite(['valider']).suite(['tous']);
+    verifier(p.renfortFini() && fin.texte.includes('pour gagner') && p.boutonRenfort().etat === 'fini', 'le faire connaître termine le parcours : on fait tout ça pour gagner');
+    verifier(p.rapport > avant.rapport && p.adherents > avant.cartes && p.courriers.some((c) => c.id === 'renforce'), 'à la clé : du rapport de force, des cartes, un message de l’UL');
+    cartes = p.adherents;
+    p.interne = 200;
+    p.jour = p.prochaineCotisation;
+    p.encaisser();
+    verifier(p.adherents === cartes + 2, 'et chaque mois le plan continue de rapporter');
+
+    const ancienne = new Partie(6);
+    ancienne.faits.section = true;
+    const donnees = ancienne.exporter();
+    delete donnees.renfort;
+    const q = Partie.restaurer(donnees);
+    q.avancer(0.1);
+    verifier(!q.renfort.accepte && q.boutonRenfort().etat === 'invite' && q.courriers.some((c) => c.id === 'renforcer' && !c.lu), 'une ancienne sauvegarde reçoit la proposition et continue');
+}
+
+// ---------- Les conversations en scène ----------
+{
+    const failles = [];
+    for (const [qui, s] of Object.entries(SCENES)) {
+        if (!s.noeuds[s.ensuite]) failles.push(`${qui} : suite inconnue`);
+        for (const [nom, liste] of Object.entries(s.noeuds)) {
+            // Les paroles après lesquelles on arrive ici
+            const avant = Object.values(s.noeuds).flat().filter((c) => c.vers === nom).map((c) => c.rep);
+            if (nom === 'debut') avant.push(s.ouvre);
+            for (const c of liste) {
+                if (c.vers && !s.noeuds[c.vers]) failles.push(`${qui}/${nom} : « ${c.vers} » n’existe pas`);
+                if (c.mot && !avant.some((t) => t.includes(`{${c.mot}|`))) failles.push(`${qui}/${nom} : le mot « ${c.mot} » n’est jamais dit`);
+            }
+            if (!liste.some((c) => c.id === 'proposer') || !liste.some((c) => c.id === 'partir')) failles.push(`${qui}/${nom} : on ne peut ni proposer ni partir`);
+            if (nom !== 'fin' && nom !== 'repart' && liste.filter((c) => !c.mot && c.id !== 'partir').length < 2) failles.push(`${qui}/${nom} : trop peu de réponses sans toucher un mot`);
+        }
+        for (const c of s.carte.justes.concat(s.carte.fausses)) if (c.mot && !s.carte.indice.includes(`{${c.mot}|`)) failles.push(`${qui} : le mot « ${c.mot} » n’est pas dans ce qui retient`);
+    }
+    verifier(!failles.length, `les scènes se tiennent${failles.length ? ` : ${failles.join(' ; ')}` : ''}`);
+
+    const ids = (f) => f.choix.map((c) => c.id);
+    const sansChef = (x) => Object.defineProperty(x, 'sousSurveillance', { get: () => false });
+    const p = new Partie(7);
+    sansChef(p);
+    const debut = p.dialogue('samira');
+    verifier(!!debut.scene && debut.scene.pause === 4 && !debut.etape && debut.scene.mots.texto === 'ecouter' && !/[{}|]/.test(debut.texte), 'la conversation s’ouvre en scène, sans bandeau de méthode');
+    const ordres = new Set();
+    for (let g = 1; g <= 40; g++) ordres.add(ids(new Partie(g).dialogue('samira'))[0]);
+    verifier(ordres.size >= 3, 'aucune réponse n’est toujours la première');
+
+    const confiance = p.confiance;
+    const suite = debut.suite(['ecouter']);
+    verifier(p.personne('samira').ecoute && p.confiance === confiance + 2 && p.entendus.temps === 1 && suite.scene.pause === 3 && suite.scene.humeur === 2, 'écouter compte comme avant, et elle s’ouvre');
+    const proposees = [];
+    p.aborder = (id, approche, bonus) => { proposees.push([approche, bonus]); return Partie.prototype.aborder.call(p, id, approche, bonus); };
+    const fin = suite.suite(['petits']).suite(['aider']).suite(['proposer']);
+    delete p.aborder;
+    const [approche, bonus] = proposees.at(-1);
+    verifier(approche === 'proposer' && bonus > 0 && fin.lignes?.[0].nom === 'Ce qui a ouvert' && fin.scene.ligne === null && fin.scene.pause === null, 'une bonne conversation aide à convaincre, et se relit en deux lignes');
+
+    const q = new Partie(7);
+    sansChef(q);
+    let f = q.dialogue('bruno');
+    verifier(f.scene.dispose === 'sur la réserve', 'Bruno commence sur la réserve');
+    f = f.suite(['calme']);
+    verifier(f.scene.dispose === 'fermé' && ids(f).includes('ecouter'), 'une maladresse le ferme, et on peut se reprendre');
+    f.suite(['partir']);
+    const retour = q.dialogue('bruno');
+    verifier(q.personne('bruno').vu === 'mal' && retour.texte.startsWith('« Encore toi') && retour.scene.humeur === 0, 'il se souvient de la dernière fois');
+    verifier(Partie.restaurer(q.exporter()).personne('bruno').vu === 'mal', 'la sauvegarde garde ce souvenir');
+
+    const chef = new Partie(7);
+    Object.defineProperty(chef, 'sousSurveillance', { get: () => true });
+    let c = chef.dialogue('bruno').suite(['ecouter']);
+    verifier(c.texte.includes('chef d’atelier') && ids(c).sort().join() === 'discret,fort,rdv', 'quand on est peu nombreux, le chef interrompt');
+    verifier(c.suite(['discret']).scene.pause === 3, 'puis la conversation reprend');
+
+    let longue = new Partie(7).dialogue('karim');
+    for (const id of ['question', 'ecouter', 'droit']) longue = longue.suite([id]);
+    verifier(ids(longue).sort().join() === 'partir,proposer' && longue.texte.includes('portière'), 'le temps d’une pause : on ne peut pas tout faire');
+
+    const k = new Partie(7);
+    Object.assign(k.personne('karim'), { frein: 'greve', ecoute: true });
+    k.accueillir(k.personne('karim'), false);
+    let carte = k.sceneCarte(k.personne('karim')).suite(['demander']);
+    carte = carte.suite(['voix']);
+    verifier(carte.texte.includes('assemblée'), 'après le frein vient la question d’après');
+    carte = carte.suite(['juste']);
+    verifier(k.personne('karim').adherent && !!carte.scene && carte.lignes.length > 0, 'un frein entendu et levé mène à la carte');
+    const l = new Partie(7);
+    l.accueillir(l.personne('karim'), false);
+    const rate = l.sceneCarte(l.personne('karim')).suite(['plaider']).suite(['deviner']);
+    verifier(!l.personne('karim').adherent && rate.titre === 'Pas encore' && rate.lignes.some((x) => x.nom === 'Ce qui a fermé'), 'répondre sans demander n’aboutit pas');
+
+    // Le frein tiré au sort pour cette partie est celui dont on parle
+    const m = new Partie(7);
+    Object.assign(m.personne('samira'), { frein: 'engagement', hesite: FREINS.engagement.hesite[0], indice: FREINS.engagement.indice[0] });
+    m.accueillir(m.personne('samira'), false);
+    let autre = m.sceneCarte(m.personne('samira'));
+    const hesitation = autre.texte;
+    autre = autre.suite(['demander']);
+    const entendu = autre.texte, bonne = autre.choix.find((c) => c.id === 'juste');
+    autre = autre.suite(['juste']);
+    verifier(hesitation === FREINS.engagement.hesite[0] && entendu === FREINS.engagement.indice[0] && bonne.label.includes('aucun mandat') && autre.texte.includes('bureau'), 'un frein tiré au sort amène ses mots, sa réponse et sa question d’après');
+
+    // Toute la troupe : chacun·e a sa scène, et toute conversation mène quelque part
+    const troupe = PERSONNES.filter((x) => COLLEGUES[x.id]);
+    verifier(troupe.every((x) => SCENES[x.id]) && Object.keys(SCENES).length === troupe.length, `les ${troupe.length} collègues ont chacun leur scène`);
+    const h = hasard(11), perdus = [];
+    for (const x of troupe) {
+        for (let essai = 0; essai < 60; essai++) {
+            const g = new Partie(essai + 1);
+            g.niveau = x.niveau;
+            const qui = g.personne(x.id);
+            qui.ecoute = essai % 3 === 1;
+            qui.vu = essai % 5 === 2 ? 'mal' : essai % 5 === 3 ? 'bien' : undefined;
+            let fiche = g.dialogue(x.id), pas = 0;
+            while (fiche?.suite && ++pas < 30) {
+                const offerts = fiche.choix.filter((c) => !c.bloque);
+                if (/undefined|\{|\|/.test(`${fiche.texte} ${offerts.map((c) => c.label).join(' ')}`) || offerts.length < 2) perdus.push(`${x.id} : ${fiche.titre} « ${fiche.texte.slice(0, 40)} »`);
+                fiche = fiche.suite([offerts[Math.floor(h() * offerts.length)].id]);
+            }
+            if (pas >= 30) perdus.push(`${x.id} tourne en rond`);
+        }
+    }
+    verifier(!perdus.length, `aucune conversation ne se perd${perdus.length ? ` : ${[...new Set(perdus)].slice(0, 6).join(' ; ')}` : ''}`);
+
+    const envoi = ficheAEnvoyer(new Partie(7).dialogue('samira'), 'Alice');
+    const apres = new Partie(7).dialogue('samira').suite(['expliquer']);
+    const copie = ficheAEnvoyer(apres, 'Alice');
+    verifier(envoi.scene.mots.texto === 'ecouter' && envoi.scene.notes === undefined && copie.scene.fil.at(-1).moi && !JSON.stringify(copie).includes('Rémi'), 'le camarade voit la scène, sans la clé des réponses');
 }
 
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');

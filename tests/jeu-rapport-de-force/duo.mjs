@@ -83,7 +83,8 @@ async function fermerTout(page) {
 async function parler(page, id) {
     await page.evaluate((qui) => { const j = window.__jeu, a = j.foule.nommes.get(qui); Object.assign(j.foule.joueur, { x: a.x + 1.2, z: a.z + 0.6, vx: 0, vz: 0 }); }, id);
     await attendre(page, () => document.querySelector('#b-agir').textContent.startsWith('💬') && !document.querySelector('#b-agir').hidden);
-    await page.tap('#b-agir');
+    // Le bouton suit la personne pendant que la caméra se pose : sans carte graphique, cela prend du temps
+    await page.tap('#b-agir', LENT);
     // Un chef peut passer à ce moment-là : la conversation devient « pas ici ». On le laisse s’éloigner et on recommence
     await attendre(page, () => !!window.__jeu.ui.fiche);
     if (await titre(page) === 'Le chef est à deux pas') {
@@ -241,7 +242,10 @@ try {
 
     const qui = await invite.evaluate(() => window.__jeu.partie.accessibles()[0].id);
     await parler(invite, qui);
-    await choisirDans(invite, 'ecouter');
+    // La réponse attachée à un mot n’apparaît qu’une fois le mot relevé, chez l’invité aussi
+    if (await invite.isVisible('#f-choix button[data-id="ecouter"]')) throw new Error('la réponse se lit avant qu’on ait relevé le mot');
+    await invite.click('button.mot[data-mot="ecouter"]');
+    await invite.click('#f-choix button[data-id="ecouter"]');
     await attendre(invite, () => window.__jeu.ui.fiche?.choix.some((c) => c.id === 'proposer') && !window.__jeu.ui.fiche.choix.some((c) => c.id === 'ecouter'));
     const texte = await invite.evaluate(() => `${window.__jeu.ui.fiche.texte} ${window.__jeu.ui.fiche.sousTexte}`);
     if (texte.includes('Rémi') || !texte.includes('Alice')) throw new Error(`la conversation ne parle pas de l’invité : ${texte}`);

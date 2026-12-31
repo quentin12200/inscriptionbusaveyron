@@ -102,6 +102,7 @@
         <div class="commandes">
             <button type="button" id="b-parler" hidden></button>
             <button type="button" id="b-agir" hidden></button>
+            <button type="button" id="b-renforcer" hidden></button>
             <button type="button" id="b-actions">✊ Actions <em id="n-demandes" hidden></em> <kbd>R</kbd></button>
         </div>
 
@@ -109,9 +110,10 @@
     </div>
 
     <div id="fenetre" class="voile" hidden>
-        <div class="carte" role="dialog" aria-modal="true" aria-labelledby="f-titre">
+        <div class="carte" role="dialog" aria-modal="true" aria-labelledby="f-titre" tabindex="-1">
             <p class="genre" id="f-genre"></p>
             <h2 id="f-titre"></h2>
+            <div id="f-scene" hidden></div>
             <ol id="f-etapes" hidden><li>Écouter</li><li>Renseigner</li><li>Proposer</li></ol>
             <p id="f-texte"></p>
             <div id="f-tableau" hidden></div>

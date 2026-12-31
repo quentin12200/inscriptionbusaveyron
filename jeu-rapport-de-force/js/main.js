@@ -424,8 +424,24 @@ function demarrer() {
     $('b-courrier').addEventListener('click', (e) => {
         e.currentTarget.blur();
         // Chez l’invité, la partie est remplacée à chaque nouvelle de l’hôte : le message se lit dans la partie du moment
-        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir({ ...partie.ficheBoite(), suite: ([id]) => partie.ficheCourrier(id) });
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir({ ...partie.ficheBoite(), suite: ([id]) => lireCourrier(id) });
     });
+    // Le parcours « Renforcer la CGT » est mené par Rémi : un·e invité·e le suit sans y toucher
+    const enLecture = (f) => (invite && f?.suite ? { ...f, sousTexte: 'C’est Rémi qui mène le parcours. Ce que tu fais compte pour les missions.', choix: [{ id: 'ok', label: 'Fermer' }], suite: null } : f);
+    function lireCourrier(id) {
+        const f = partie.ficheCourrier(id);
+        return id === 'renforcer' ? enLecture(f) : f;
+    }
+    $('b-renforcer').hidden = false;
+    $('b-renforcer').addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(enLecture(partie.ficheRenfort()));
+    });
+    function majRenfort() {
+        const b = $('b-renforcer'), { texte, etat: ou } = partie.boutonRenfort();
+        if (b.textContent !== texte) b.textContent = texte;
+        if (b.dataset.etat !== ou) b.dataset.etat = ou;
+    }
     $('b-syndicat').addEventListener('click', (e) => {
         e.currentTarget.blur();
         if (invite) { invite.syndicat(); return; }
@@ -511,7 +527,7 @@ function demarrer() {
         for (const c of partie.courriers) {
             if (signales.has(c.id)) continue;
             signales.add(c.id);
-            if (!c.lu) ui.notifier(c.de, c.objet, () => { if (!ui.bloque) ui.ouvrir(partie.ficheCourrier(c.id)); });
+            if (!c.lu) ui.notifier(c.de, c.objet, () => { if (!ui.bloque) ui.ouvrir(lireCourrier(c.id)); });
         }
     }
 
@@ -1583,6 +1599,7 @@ function demarrer() {
             if (action && aVoir && !trajet && voisin()?.id === aVoir) { aVoir = null; agir(); }
             ui.agir(action?.texte);
             aCote($('b-agir'), action?.pres);
+            majRenfort();
             majGuidage();
             majBulles(dt);
             parole.maj(dt);

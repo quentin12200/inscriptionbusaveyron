@@ -115,9 +115,9 @@ try {
         s.dispatchEvent(new PointerEvent('pointerup', o));
     }, [dx, dy]);
     const position = () => page.evaluate(() => { const j = window.__jeu.foule.joueur; return [j.x, j.z]; });
-    const depart = await position();
+    const avantClic = await position();
     await clic(70, 90);
-    await page.waitForFunction(([x, z]) => Math.hypot(window.__jeu.foule.joueur.x - x, window.__jeu.foule.joueur.z - z) > 1, depart, { timeout: 90000 });
+    await page.waitForFunction(([x, z]) => Math.hypot(window.__jeu.foule.joueur.x - x, window.__jeu.foule.joueur.z - z) > 1, avantClic, { timeout: 90000 });
     console.log('✔ un clic à la souris déplace Rémi');
 
     // Sur une machine lente comme celle-ci, le jeu peut déjà les avoir coupés : on les redemande pour le contrôle

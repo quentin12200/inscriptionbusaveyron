@@ -107,6 +107,19 @@ try {
     }, garde);
     console.log('✔ la démarche des élections se suit étape par étape');
 
+    // À la souris : un clic au sol, Rémi s'y rend ; un glissé ne le fait pas partir
+    const clic = (dx, dy) => page.evaluate(([x, y]) => {
+        const s = document.getElementById('scene'), o = { pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, clientX: innerWidth / 2 + x, clientY: innerHeight / 2 + y };
+        s.setPointerCapture = () => {};
+        s.dispatchEvent(new PointerEvent('pointerdown', o));
+        s.dispatchEvent(new PointerEvent('pointerup', o));
+    }, [dx, dy]);
+    const position = () => page.evaluate(() => { const j = window.__jeu.foule.joueur; return [j.x, j.z]; });
+    const depart = await position();
+    await clic(70, 90);
+    await page.waitForFunction(([x, z]) => Math.hypot(window.__jeu.foule.joueur.x - x, window.__jeu.foule.joueur.z - z) > 1, depart, { timeout: 90000 });
+    console.log('✔ un clic à la souris déplace Rémi');
+
     // Sur une machine lente comme celle-ci, le jeu peut déjà les avoir coupés : on les redemande pour le contrôle
     await page.waitForFunction(() => window.__jeu.foule.figures, null, { timeout: 120000 });
     await page.evaluate(() => window.__jeu.foule.detailler(true));

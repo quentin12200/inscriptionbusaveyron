@@ -1,4 +1,5 @@
 // Les règles du jeu, vérifiées sans écran sur des centaines de parties. Échoue (code 1) au premier défaut.
+import { chercherChemin, enLigne } from '../../jeu-rapport-de-force/js/chemin.js';
 import { Partie } from '../../jeu-rapport-de-force/js/jeu.js';
 import { SITUATIONS } from '../../jeu-rapport-de-force/js/situations.js';
 import { PERSONNES, FREINS, VOISINS, PROBLEMES, ZONES, EFFECTIF } from '../../jeu-rapport-de-force/js/donnees.js';
@@ -255,6 +256,16 @@ manoeuvre.suite(['rien']);
 verifier(Math.max(...Object.values(seule.autres)) >= Math.min(25, avantOS + 1), 'laisser passer les renforce');
 seule.rivalPret = false; seule.voix = 40;
 verifier(seule.autresListes().reduce((s, t) => s + Number(t.match(/(\d+) %/)[1]), 0) === 60, 'aux élections, les voix restantes vont aux autres listes');
+
+// Cliquer pour se déplacer : on contourne les murs par la porte
+const mur = (x, z) => !(x > 4 && x < 6 && (z < 8 || z > 10));
+const route = chercherChemin({ x: 0, z: 0 }, { x: 10, z: 0 }, mur);
+let ici = { x: 0, z: 0 };
+const sansTraverser = route.every((c) => { const ok = enLigne(ici, c, mur); ici = c; return ok; });
+verifier(route.length >= 2 && sansTraverser && Math.hypot(ici.x - 10, ici.z) < 0.1, `le chemin passe par la porte (${route.length} points)`);
+verifier(chercherChemin({ x: 0, z: 0 }, { x: 3, z: 1 }, mur).length === 1, 'sans obstacle, on va tout droit');
+const devant = chercherChemin({ x: 0, z: 0 }, { x: 5, z: 0 }, mur);
+verifier(devant.length >= 1 && mur(devant[devant.length - 1].x, devant[devant.length - 1].z), 'cliquer dans un mur mène au plus près, pas dedans');
 
 // ---------- Jouer à deux ----------
 const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', zone: 'maintenance' }); c.arriver(p); return { p, c }; };

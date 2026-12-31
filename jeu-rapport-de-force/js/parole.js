@@ -8,7 +8,7 @@ const RAPIDES = ['Salut camarade !', 'On y va ensemble ?', 'Tu en penses quoi ?'
 // Ce qui vient de l’autre appareil n’est qu’un texte court, jamais autre chose
 export const nettoyerParole = (t) => String(t ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LONGUEUR);
 
-export function creerParole({ ui, foule, etat, autres, envoyer, bulle, placer }) {
+export function creerParole({ ui, foule, etat, autres, envoyer, bulle, placer, placerBouton }) {
     const $ = (id) => document.getElementById(id);
     const bouton = $('b-parler'), boite = $('parole'), champ = $('p-texte');
     const dites = new Map(); // un prénom (« » : moi) → { e, vie }
@@ -76,6 +76,7 @@ export function creerParole({ ui, foule, etat, autres, envoyer, bulle, placer })
             const possible = v.length > 0 && !ui.bloque && !etat.pause && etat.lance;
             if (possible) bouton.textContent = `🗨️ ${titre(v)}`;
             bouton.hidden = !possible || !boite.hidden;
+            placerBouton(bouton, possible ? v[0].ag : null);
             if (!boite.hidden && (ui.bloque || etat.pause)) fermer();
             for (const [qui, d] of dites) {
                 d.vie -= dt;

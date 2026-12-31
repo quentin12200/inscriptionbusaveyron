@@ -15,6 +15,7 @@ import { construireCour } from './cour.js';
 import { Son } from './son.js';
 import { reglages, memoriser, tactile, modeste } from './reglages.js';
 import { creerManche } from './manche.js';
+import { chercherChemin } from './chemin.js';
 import { creerHote } from './hote.js';
 import { creerInvite } from './invite.js';
 import { creerParole } from './parole.js';
@@ -379,7 +380,17 @@ function demarrer() {
 
     const manche = creerManche($('manche'));
     let glisse = null;
-    $('scene').addEventListener('pointerdown', (e) => { glisse = { id: e.pointerId, x: e.clientX }; $('scene').setPointerCapture(e.pointerId); });
+    // À la souris, un clic sans glisser : on s’y rend. Glisser fait toujours tourner la vue
+    let appui = null;
+    $('scene').addEventListener('pointerdown', (e) => {
+        glisse = { id: e.pointerId, x: e.clientX };
+        appui = e.pointerType === 'mouse' && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+        $('scene').setPointerCapture(e.pointerId);
+    });
+    $('scene').addEventListener('pointerup', (e) => {
+        if (appui?.id === e.pointerId && Math.hypot(e.clientX - appui.x, e.clientY - appui.y) < 6) allerVers(e.clientX, e.clientY);
+        appui = null;
+    });
     $('scene').addEventListener('pointermove', (e) => {
         if (!glisse || glisse.id !== e.pointerId) return;
         etat.yaw -= (e.clientX - glisse.x) * 0.006;
@@ -616,14 +627,18 @@ function demarrer() {
     }
 
     function contexte() {
-        if (invite) return invite.contexte(voisin(), distance);
+        if (invite) {
+            const v = voisin(), c = invite.contexte(v, distance);
+            if (c && v && c.texte.startsWith('💬')) c.pres = foule.nommes.get(v.id);
+            return c;
+        }
         const vise = lieuVise();
         if (vise && distance(vise) < 7) return { texte: `🤝 Aller à la rencontre : ${vise.court}`, faire: () => ui.ouvrir(partie.rencontre(vise.id)) };
         if (partie.incident && !partie.incident.bloc && distance(lieuIncident()) < 7) return { texte: '✊ Faire bloc', faire: () => ui.ouvrir(partie.a_bloc()) };
         const danger = partie.dangersRestants().find((d) => distance(d) < 3.6);
         if (danger) return { texte: `🦺 Inspecter : ${danger.nom}`, faire: () => ui.ouvrir(partie.inspecter(danger.id)) };
         const p = voisin();
-        if (p) return { texte: `💬 Parler à ${p.nom}`, faire: () => aborder(p) };
+        if (p) return { texte: `💬 Parler à ${p.nom}`, faire: () => aborder(p), pres: foule.nommes.get(p.id) };
         for (const id of ['ul', 'ud', 'direction']) {
             const lieu = LIEUX[id];
             if (distance(lieu) > 7) continue;
@@ -1008,6 +1023,23 @@ function demarrer() {
         ui.fleche({ angle: Math.atan2(-avant, droite), distance: Math.hypot(dx, dz), nom: c.nom });
     }
 
+    // Le bouton se tient à côté de la personne concernée, sans sortir de l’écran ni couvrir les jauges
+    function aCote(bouton, ag) {
+        if (ag) projection.set(ag.x, 1.25, ag.z).project(camera);
+        const visible = !!ag && !bouton.hidden && projection.z < 1 && Math.abs(projection.x) < 1 && Math.abs(projection.y) < 1;
+        bouton.classList.toggle('a-cote', visible);
+        if (!visible) { bouton.style.left = bouton.style.top = ''; return; }
+        const x = (projection.x * 0.5 + 0.5) * largeur, y = (-projection.y * 0.5 + 0.5) * hauteur;
+        const l = bouton.offsetWidth, h = bouton.offsetHeight;
+        // Du côté où n’est pas Rémi, pour ne pas le cacher ; de l’autre si la place manque
+        projection.set(foule.joueur.x, 1.25, foule.joueur.z).project(camera);
+        const aDroite = x + 34, aGauche = x - 34 - l;
+        let gauche = (projection.x * 0.5 + 0.5) * largeur > x ? aGauche : aDroite;
+        if (gauche < 8 || gauche + l > largeur - 8) gauche = gauche === aGauche ? aDroite : aGauche;
+        bouton.style.left = `${Math.max(8, Math.min(largeur - l - 8, gauche))}px`;
+        bouton.style.top = `${Math.max(96, Math.min(hauteur - h - 96, y - h / 2))}px`;
+    }
+
     // ---------- Bulles de parole ----------
     const bulles = [];
     const projection = new THREE.Vector3();
@@ -1031,7 +1063,7 @@ function demarrer() {
     }
     // Se parler entre joueurs, quand on est côte à côte
     const parole = creerParole({
-        ui, foule, etat, bulle, placer,
+        ui, foule, etat, bulle, placer, placerBouton: aCote,
         autres: () => (hote || invite)?.etiquettes || [],
         envoyer: (texte) => (hote || invite)?.parler(texte)
     });
@@ -1086,6 +1118,65 @@ function demarrer() {
         }
     }
 
+    // ---------- Cliquer pour se déplacer ----------
+    let trajet = null; // { points, meilleur, bloque }
+    const viseur = new THREE.Raycaster(), sol = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), touche = new THREE.Vector3(), ecran = new THREE.Vector2();
+    const repereClic = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.55, 28).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.85, depthWrite: false }));
+    repereClic.visible = false;
+    repereClic.renderOrder = 3;
+    scene.add(repereClic);
+    const libre = (x, z) => !repousser({ x, z }, 0.45);
+    // La personne sous le curseur, si l’on a cliqué sur quelqu’un
+    function personneSous(x, y) {
+        let meilleure = null, d = 46;
+        for (const p of partie.accessibles()) {
+            const ag = foule.nommes.get(p.id);
+            projection.set(ag.x, 1.1, ag.z).project(camera);
+            if (projection.z >= 1) continue;
+            const ecart = Math.hypot((projection.x * 0.5 + 0.5) * largeur - x, (-projection.y * 0.5 + 0.5) * hauteur - y);
+            if (ecart < d) { d = ecart; meilleure = ag; }
+        }
+        return meilleure;
+    }
+    function allerVers(x, y) {
+        if (!etat.lance || etat.pause || ui.bloque) return;
+        const j = foule.joueur;
+        let but = personneSous(x, y);
+        if (but) {
+            // On s’arrête à côté de la personne, pas dessus
+            const l = Math.hypot(j.x - but.x, j.z - but.z) || 1;
+            but = { x: but.x + (j.x - but.x) / l * 1.5, z: but.z + (j.z - but.z) / l * 1.5 };
+        } else {
+            viseur.setFromCamera(ecran.set(x / largeur * 2 - 1, 1 - y / hauteur * 2), camera);
+            if (!viseur.ray.intersectPlane(sol, touche)) return;
+            but = { x: touche.x, z: touche.z };
+        }
+        const points = chercherChemin({ x: j.x, z: j.z }, but, libre);
+        trajet = points.length ? { points, meilleur: Infinity, bloque: 0 } : null;
+        const fin = points[points.length - 1];
+        if (fin) repereClic.position.set(fin.x, 0.09, fin.z);
+    }
+    // La direction à prendre pour le point suivant, ou rien une fois arrivé
+    function suivreTrajet(dt) {
+        const j = foule.joueur;
+        while (trajet) {
+            const c = trajet.points[0], d = Math.hypot(c.x - j.x, c.z - j.z);
+            if (d < 0.45) {
+                trajet.points.shift();
+                trajet.meilleur = Infinity;
+                if (!trajet.points.length) trajet = null;
+                continue;
+            }
+            // Coincé contre quelque chose : on s’arrête là
+            if (d < trajet.meilleur - 0.15) { trajet.meilleur = d; trajet.bloque = 0; }
+            else if ((trajet.bloque += dt) > 1) { trajet = null; break; }
+            const fin = trajet.points.length === 1;
+            return { x: (c.x - j.x) / d, z: (c.z - j.z) / d, allure: fin ? Math.max(0.35, Math.min(1, d / 1.5)) : 1 };
+        }
+        return null;
+    }
+
     // ---------- Déplacement et caméra ----------
     function deplacer(dt) {
         const j = foule.joueur;
@@ -1097,13 +1188,20 @@ function demarrer() {
         let allure = 1;
         const pousse = Math.hypot(manche.x, manche.y);
         if (!dx && !dz && pousse > 0.15) { dx = manche.x; dz = manche.y; allure = Math.min(1, pousse / 0.85); }
+        // Les touches et le manche reprennent la main sur le clic
+        if (ui.bloque || dx || dz) trajet = null;
         if (ui.bloque) dx = dz = 0;
-        const bouge = dx || dz;
+        const guide = dx || dz ? null : suivreTrajet(dt);
+        repereClic.visible = !!trajet;
+        const bouge = dx || dz || guide;
         // Le pas s'accélère quand on avance sans s'arrêter : le cortège prend de l'élan
         etat.elan = bouge ? Math.min(1, etat.elan + dt * 0.4) : Math.max(0, etat.elan - dt * 3);
         const vmax = touches.has('course') ? 10.5 : 5.6 + etat.elan * 3.4;
         let vx = 0, vz = 0;
-        if (bouge) {
+        if (guide) {
+            vx = guide.x * vmax * guide.allure;
+            vz = guide.z * vmax * guide.allure;
+        } else if (bouge) {
             const l = Math.hypot(dx, dz);
             const s = Math.sin(etat.yaw), c = Math.cos(etat.yaw);
             vx = (dx * c + dz * s) / l * vmax * allure;
@@ -1361,7 +1459,9 @@ function demarrer() {
         if (etat.lance) {
             ui.jauges(partie);
             ui.objectifs(partie, NIVEAUX[partie.niveau], AMBIANCES[partie.niveau].heure);
-            ui.agir(ui.bloque ? null : contexte()?.texte);
+            const action = ui.bloque ? null : contexte();
+            ui.agir(action?.texte);
+            aCote($('b-agir'), action?.pres);
             majGuidage();
             majBulles(dt);
             parole.maj(dt);

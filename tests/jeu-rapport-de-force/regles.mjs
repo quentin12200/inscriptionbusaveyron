@@ -1248,6 +1248,10 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     p.noterErreur('Deviner à sa place ferme la porte.');
     p.finir('compromis');
     verifier(p.fin.lecons[0].nom.includes('2 fois') && p.fin.lecons[0].texte.startsWith('Deviner'), 'le bilan dit quoi revoir');
+    const perdu = new Partie(2), gagne = new Partie(2);
+    perdu.finir('essoufflement');
+    gagne.finir('victoire');
+    verifier([perdu, p].every((x) => /Recommence et essaie d’autres choix/.test(x.fin.texte)) && !/Recommence/.test(gagne.fin.texte), 'sans victoire, on est invité·e à recommencer autrement');
     let gagnees = 0;
     for (let g = 1; g <= 100; g++) gagnees += simuler(g, { ...PROFILS.patient, maladroit: true }).p.fin?.type === 'victoire' ? 1 : 0;
     verifier(gagnees < 50, `qui répond à côté gagne bien moins souvent (${gagnees} victoires sur 100)`);

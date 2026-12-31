@@ -1466,7 +1466,8 @@ export class Partie {
             type, lignes, score,
             lecons: this.lecons(),
             titre: titres[type],
-            texte: `${textes[type]}\n\nRémi : « ${REFRAIN}. »`,
+            // Une partie perdue ou à moitié gagnée n’est pas un échec : on rejoue en changeant ses choix
+            texte: `${textes[type]}${type === 'victoire' ? '' : '\n\nRecommence et essaie d’autres choix : « À revoir » montre par où commencer.'}\n\nRémi : « ${REFRAIN}. »`,
             bilan: [
                 `Jours de lutte : ${this.jour}`,
                 `Mobilisé·es à la fin : ${this.mobilises}`,

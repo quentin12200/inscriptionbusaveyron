@@ -974,11 +974,9 @@ function demarrer() {
                 texte: f.texte,
                 lignes: [...f.lignes, ...(f.lecons || [])],
                 sousTexte: f.bilan.join(' · '),
-                choix: [
+                choix: ((suite, rejouer) => [...(f.type === 'victoire' ? [suite, rejouer] : [rejouer, suite]), { id: 'rester', label: 'Regarder la place' }])(
                     { id: 'suite', label: 'L’année suivante : la lutte continue', detail: 'On garde les syndiqué·es, les formé·es et les élu·es. Nouvelle négociation, direction plus dure.' },
-                    { id: 'rejouer', label: 'Rejouer autrement', detail: 'Plus patiemment, ou plus frontalement : la partie se déroulera différemment.' },
-                    { id: 'rester', label: 'Regarder la place' }
-                ],
+                    { id: 'rejouer', label: 'Recommencer et essayer d’autres choix', detail: 'Écouter davantage, former, consulter : la partie se déroulera différemment.' }),
                 suite: ([c]) => {
                     if (c === 'rejouer') setTimeout(recommencer, 0);
                     if (c === 'suite') setTimeout(continuer, 0);

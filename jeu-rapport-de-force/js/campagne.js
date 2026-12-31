@@ -3,6 +3,7 @@
 // Ces méthodes complètent la classe Partie.
 
 import { ZONES, EFFECTIF } from './donnees.js';
+import { ETAPES } from './demarche.js';
 
 // Au-delà de ce délai, une demande est en retard ; bien plus tard, la personne rend sa carte
 export const DELAI_RETARD = 60;
@@ -16,6 +17,13 @@ const PAS_SYNDICALISATION = 8;
 const PAS_CSE = 6;
 
 const borne = (v, min, max) => Math.max(min, Math.min(max, v));
+
+// Les autres organisations, proches de la direction : quelques cartes au départ, et des manœuvres
+// dès que la CGT est peu nombreuse
+export const AUTRES_OS = { lc: 'LC', lpc: 'LPC', fola: 'FOLA' };
+export const nomOS = (id) => AUTRES_OS[id] || AUTRES_OS.lc;
+export const laOS = (id) => (id === 'fola' ? nomOS(id) : `la ${nomOS(id)}`);
+const Majuscule = (s) => s[0].toUpperCase() + s.slice(1);
 
 export const CAMPAGNE = {
     // ---------- La vie du syndicat ----------
@@ -54,10 +62,19 @@ export const CAMPAGNE = {
 
     servicesVides() { return ZONES.filter((z) => !this.nombreZone(z.id)); },
 
+    effectifsOS() { return Object.keys(AUTRES_OS).map((id) => `${nomOS(id)} ${this.autres[id]}`).join(' · '); },
+    // Celle qui a le plus de cartes : c’est elle que la direction met en avant
+    plusForteOS() {
+        const max = Math.max(...Object.values(this.autres));
+        return this.tirer(Object.keys(this.autres).filter((id) => this.autres[id] === max));
+    },
+    cartesOS(id, n) { this.autres[id] = borne(this.autres[id] + n, 1, 25); },
+
     // Appelé à chaque instant : campagnes, usure ou élan, et la concurrence qui guette
     animer(dt) {
         if (this.campagne && (this.campagne.prochain -= dt) <= 0) this.pasDeCampagne();
         if (this.campagneCse && (this.campagneCse.prochain -= dt) <= 0) this.pasDeCampagneCse();
+        if (this.demarche.tournee && (this.demarche.tournee.prochain -= dt) <= 0) this.pasDeTournee();
         this.malaise = Math.max(0, this.malaise - 0.06 * dt);
         if (this.niveau < 2) return;
         if (!this.rival && !this.rivalPret) this.guetter(dt);
@@ -75,7 +92,7 @@ export const CAMPAGNE = {
         faiblesse += 0.35 * this.retards();
         if (this.faits.section && this.vieSyndicale() < 45) faiblesse += 0.5;
         // Une campagne en cours occupe le terrain
-        if (this.campagne || this.campagneCse) faiblesse = 0;
+        if (this.campagne || this.campagneCse || this.demarche.tournee) faiblesse = 0;
         this.risque = borne(this.risque + (faiblesse || -0.8) * dt, -40, 100);
         if (this.risque < 20) this.rivalAnnonce = false;
         if (this.risque >= 55 && !this.rivalAnnonce) {
@@ -93,13 +110,17 @@ export const CAMPAGNE = {
             if (n) this.annoncer(`${n} syndiqué·e(s) ne reprennent pas leur carte : ${this.raisonDuMalaise()}.`, 'patron');
         }
         const r = this.rival;
-        if (!r) return;
         const faible = this.adherents < ATTENDU[this.niveau] || this.retards() > 0 || vie < 50;
+        for (const id of Object.keys(AUTRES_OS)) {
+            if (faible) { if (this.rng() < (r?.org === id ? 0.8 : 0.2)) this.cartesOS(id, 1); }
+            else if (vie >= 60 && this.rng() < 0.35) this.cartesOS(id, -1);
+        }
+        if (!r) return;
         r.audience = Math.min(40, r.audience + (faible ? 4 : -6));
         if (r.audience <= 0) {
             this.rival = null;
             this.risque = -40;
-            this.annoncer(r.type === 'maison' ? 'Le « syndicat maison » n’attire plus personne : la CGT est là où il faut.' : 'L’autre organisation ne prend plus : les collègues savent à qui parler.', 'victoire');
+            this.annoncer(`${Majuscule(laOS(r.org))} n’attire plus personne : les collègues savent à qui parler.`, 'victoire');
         } else if (faible && r.audience >= 24 && this.adherents > NOYAU && this.perdreCartes(1)) {
             this.annoncer('Un·e syndiqué·e part voir ailleurs.', 'patron');
         }
@@ -109,7 +130,9 @@ export const CAMPAGNE = {
     ficheRival() {
         this.rivalPret = false;
         const maison = this.rng() < 0.5;
-        this.rival = { type: maison ? 'maison' : 'os', audience: 18 };
+        const org = this.plusForteOS(), la = laOS(org);
+        this.cartesOS(org, 2);
+        this.rival = { org, type: maison ? 'maison' : 'os', audience: 18 };
         const options = [
             { id: 'terrain', label: 'Réunir les syndiqué·es : chacun·e va voir son service, avec nos revendications', audience: 12, effet: { confiance: 3 },
                 resultat: 'On ne répond pas avec des noms d’oiseaux, mais avec des visages et un cahier. Il faudra tenir dans la durée.' },
@@ -122,10 +145,10 @@ export const CAMPAGNE = {
             resultat: 'Local prêté, réunions payées : tout est consigné. L’employeur ne doit faire pression ni pour ni contre un syndicat (article L2141-7), et l’indépendance est exigée pour être représentatif (article L2121-1).' });
         return {
             genre: 'patron',
-            titre: maison ? 'La direction pousse un « syndicat maison »' : 'Une autre organisation s’installe',
+            titre: maison ? `La direction pousse ${la}` : `${Majuscule(la)} s’installe`,
             texte: maison
-                ? 'Un nouveau « syndicat » a son local en deux jours et ses réunions sur le temps de travail. Son mot d’ordre : « Avec nous, pas de conflit. »'
-                : 'Une autre organisation syndicale distribue ses premiers tracts. « La CGT ? On ne la voit jamais dans notre service. » Elle présentera une liste aux élections.',
+                ? `${Majuscule(la)} obtient un local en deux jours et ses réunions sur le temps de travail. Son mot d’ordre : « Avec nous, pas de conflit. »`
+                : `${Majuscule(la)} distribue ses tracts. « La CGT ? On ne la voit jamais dans notre service. » Elle présentera une liste aux élections.`,
             sousTexte: `${this.adherents} syndiqué·es CGT, ${ZONES.length - this.servicesVides().length} services sur ${ZONES.length} : une place vide finit par être occupée.`,
             choix: options.map((o) => ({ id: o.id, label: o.label })),
             suite: ([c]) => {
@@ -133,7 +156,7 @@ export const CAMPAGNE = {
                 this.rival.audience = o.audience;
                 this.changer(o.effet);
                 if (o.faute) this.faute(o.faute);
-                return this.info(maison ? 'Face au « syndicat maison »' : 'Face à l’autre organisation', o.resultat,
+                return this.info(`Face à ${la}`, o.resultat,
                     'Il recule quand la CGT grandit, répond à ses syndiqué·es et va dans tous les services.');
             }
         };
@@ -145,8 +168,8 @@ export const CAMPAGNE = {
         const couverts = ZONES.length - this.servicesVides().length;
         return {
             genre: 'action',
-            titre: r.type === 'maison' ? 'Face au « syndicat maison »' : 'Face à l’autre organisation',
-            texte: `Son audience : environ ${r.audience} %. La CGT a des syndiqué·es dans ${couverts} services sur ${ZONES.length}.`,
+            titre: `Face à ${laOS(r.org)}`,
+            texte: `Syndiqué·es : ${this.effectifsOS()}. Son audience : environ ${r.audience} %. La CGT a des syndiqué·es dans ${couverts} services sur ${ZONES.length}.`,
             choix: [
                 { id: 'terrain', label: 'Tournée des services avec les syndiqué·es, cahier en main', detail: 'D’autant plus fort qu’il y a du monde partout.' },
                 r.type === 'maison'
@@ -171,6 +194,35 @@ export const CAMPAGNE = {
                     return this.info('La place est reprise', 'Les collègues ne s’y trompent pas : on voit qui est là, tous les jours.');
                 }
                 return this.info(recul > 0 ? 'Ils reculent' : 'Ils en profitent', `Son audience : environ ${r.audience} %.`, recul > 0 ? 'Le terrain se regagne service par service.' : 'Attaquer au lieu de proposer leur fait de la publicité.');
+            }
+        };
+    },
+
+    // ---------- Les manœuvres avec la direction, quand la CGT est peu nombreuse ----------
+    ficheManoeuvre() {
+        const org = this.plusForteOS(), la = laOS(org), n = this.autres[org];
+        const options = [
+            { id: 'faits', label: 'Informer avec les faits : ce qui est proposé, ce qui manque', cartes: -1, effet: { confiance: 3, opinion: 2 },
+                resultat: 'Les collègues comparent. Une prime unique ne fait pas un salaire.' },
+            { id: 'terrain', label: 'Aller voir les collègues avec nos syndiqué·es, service par service', cartes: 0, effet: { confiance: 4, interne: 3 },
+                resultat: 'Dans les services, la question devient : « Qui nous a demandé notre avis ? »' },
+            { id: 'insulte', label: 'Les traiter de vendus dans un tract', cartes: 1, effet: { confiance: -5, opinion: -4 }, faute: 8,
+                resultat: 'On parle de la querelle, plus de l’arrangement. Ils se posent en victimes.' },
+            { id: 'rien', label: 'Laisser passer', cartes: 2, effet: { confiance: -3, pression: 2 },
+                resultat: 'L’arrangement passe pour une avancée. Des collègues prennent leur carte chez eux.' }
+        ];
+        return {
+            genre: 'patron',
+            titre: `La direction s’arrange avec ${la}`,
+            texte: `Réunion à huis clos, puis un communiqué commun : « Une prime pour calmer le jeu, et pas de débrayage. » Avec ${n} syndiqué·e${n > 1 ? 's' : ''}, ${la} parle au nom de « tous les salariés ».`,
+            sousTexte: `CGT ${this.adherents} · ${this.effectifsOS()}. La manœuvre prend quand la CGT est peu nombreuse.`,
+            choix: options.map((o) => ({ id: o.id, label: o.label })),
+            suite: ([c]) => {
+                const o = options.find((x) => x.id === c);
+                this.changer(o.effet);
+                this.cartesOS(org, o.cartes);
+                if (o.faute) this.faute(o.faute);
+                return this.info(`Face à ${la}`, o.resultat, 'Elles et ils manœuvrent d’autant moins que la CGT grandit.');
             }
         };
     },
@@ -304,6 +356,8 @@ export const CAMPAGNE = {
         c.appui[z.id] = equipes
             ? (n ? Math.min(1, 0.6 + 4 * n / z.effectif) : 0.1)
             : (n ? 0.35 : 0.15);
+        // Un service retenu comme prioritaire reçoit plus de visites
+        if (equipes && this.demarche.cibles.includes(z.id)) c.appui[z.id] = Math.min(1, c.appui[z.id] + 0.15);
         const texte = !n ? 'personne pour porter la liste' : equipes ? `${this.camarades(2, z.id).join(' et ')} font campagne` : 'des affiches sur le panneau';
         c.lignes.push({ nom: z.court, texte: n ? `${n} syndiqué·e${n > 1 ? 's' : ''} : ${texte}` : texte });
         this.pratiquer('campagne');
@@ -319,7 +373,9 @@ export const CAMPAGNE = {
         this.campagneCse = null;
         const couverture = ZONES.reduce((s, z) => s + z.effectif * (c.appui[z.id] || 0), 0) / EFFECTIF;
         const elan = borne(8 + this.adherents * 3 + this.relais.length * 2 + this.formes.impliquer * 0.5 + this.savoir.campagne * 10 + this.confiance * 0.15 + this.interne / (EFFECTIF / 180) * 0.15 + (this.rng() - 0.5) * 6, 8, 90);
-        const score = borne(elan * (0.3 + 0.7 * couverture) - (this.rival ? this.rival.audience * 0.5 : 0), 11, 82);
+        const sautees = ETAPES.filter(([id]) => !this.etapeFaite(id)).map(([, , nom]) => nom);
+        const cartesAdverses = Object.values(this.autres).reduce((s, n) => s + n - 1, 0);
+        const score = borne(elan * (0.3 + 0.7 * couverture) * this.poidsDemarche() - (this.rival ? this.rival.audience * 0.5 : 0) - 0.3 * cartesAdverses, 11, 82);
         const sieges = 13; // de 500 à 599 salarié·es (article R2314-1)
         const elus = Math.max(1, Math.round(sieges * score / 100));
         this.faits.elus = elus;
@@ -328,7 +384,19 @@ export const CAMPAGNE = {
         this.jour += 14;
         this.changer({ confiance: this.voix >= 30 ? 5 : -2, interne: this.entier(3, 7) });
         this.effets.push({ type: 'tracts' });
-        this.bilans.push({ type: 'cse', elus, sieges, lignes: c.lignes, vides: this.servicesVides().map((z) => z.court) });
+        this.bilans.push({ type: 'cse', elus, sieges, sautees, listes: this.autresListes(), lignes: c.lignes, vides: this.servicesVides().map((z) => z.court) });
+    },
+
+    // Ce qui reste des voix va aux autres listes, selon leurs cartes et leur audience
+    autresListes() {
+        const poids = Object.keys(AUTRES_OS).map((id) => [id, this.autres[id] + (this.rival && (this.rival.org || 'lc') === id ? this.rival.audience / 3 : 0)]);
+        const total = poids.reduce((s, [, p]) => s + p, 0);
+        let reste = 100 - this.voix;
+        return poids.map(([id, p], i) => {
+            const part = i === poids.length - 1 ? reste : Math.min(reste, Math.round((100 - this.voix) * p / total));
+            reste -= part;
+            return `${nomOS(id)} ${part} %`;
+        });
     },
 
     // Le compte rendu d'une campagne terminée
@@ -353,7 +421,9 @@ export const CAMPAGNE = {
         return {
             genre: 'action',
             titre: `Élections du CSE : ${this.voix} % des voix`,
-            texte: `${b.elus} élu·e(s) CGT sur ${b.sieges} au premier tour.${b.vides.length ? ` Là où la CGT n’avait personne (${b.vides.join(', ')}), les voix ont manqué.` : ''}`,
+            texte: `${b.elus} élu·e(s) CGT sur ${b.sieges} au premier tour.${b.vides.length ? ` Là où la CGT n’avait personne (${b.vides.join(', ')}), les voix ont manqué.` : ''}`
+                + (b.listes ? `\n\nLes autres listes : ${b.listes.join(', ')}. Sous 10 %, une liste n’est pas représentative.` : '')
+                + (b.sautees?.length ? `\n\nÉtapes sautées : ${b.sautees.join(' ; ')}. Des voix sont restées en route.` : '\n\nToute la démarche a été menée : cela se voit dans les urnes.'),
             lignes: b.lignes,
             sousTexte: `${poids} Reste à désigner le délégué syndical : qui les syndiqué·es proposent-ils ?`,
             choix: [
@@ -364,9 +434,9 @@ export const CAMPAGNE = {
                 this.faits.ds = true;
                 this.changer({ confiance: c === 'collectif' ? 6 : -5 });
                 if (c === 'collectif') this.reparer(5); else this.faute(10);
-                return this.info('Délégué·e syndical·e désigné·e',
+                return { ...this.info('Délégué·e syndical·e désigné·e',
                     c === 'collectif' ? 'La réunion des syndiqué·es a choisi. Le mandat est clair et collectif.'
-                        : 'Le mandat existe, mais des collègues disent qu’on a décidé sans eux.');
+                        : 'Le mandat existe, mais des collègues disent qu’on a décidé sans eux.'), suite: () => this.ficheApres() };
             }
         };
     }

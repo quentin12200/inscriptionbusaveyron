@@ -8,8 +8,9 @@ import {
 import { situation, ENTRE_SITUATIONS } from './situations.js';
 import { COLLEGUES } from './collegues.js';
 import { VIE, SEUIL_SYNDICAT } from './vie.js';
-import { CAMPAGNE, DELAI_RETARD } from './campagne.js';
+import { CAMPAGNE, DELAI_RETARD, ATTENDU, laOS } from './campagne.js';
 import { PARCOURS, PARCOURS_REGLES } from './parcours.js';
+import { DEMARCHE, ETAPES, demarcheVide } from './demarche.js';
 
 // Les règles ont été équilibrées pour 180 salarié·es : au-delà, tout ce qui compte
 // en nombre de collègues (renforts, seuils, poids) suit la taille de l'entreprise
@@ -149,6 +150,7 @@ export class Partie {
         this.riposte = false;        // il a marqué des points : repartir tracter
         this.campagne = null;        // syndicalisation décidée en AG, en cours
         this.campagneCse = null;     // campagne des élections, en cours
+        this.demarche = demarcheVide(); // avant, pendant, après : les étapes faites
         this.bilans = [];            // comptes rendus à présenter
         this.malaise = 0;            // ce que les mauvais choix laissent derrière eux
         this.prochaineVie = 45;
@@ -156,6 +158,7 @@ export class Partie {
         this.rivalAnnonce = false;
         this.rivalPret = false;
         this.rival = null;
+        this.autres = { lc: 1, lpc: 1, fola: 1 }; // les cartes des autres organisations
 
         // Chaque collègue a son histoire ; celles des autres entreprises sont dans VOISINS
         this.personnes = PERSONNES.map((p) => ({
@@ -252,7 +255,8 @@ export class Partie {
 
     get composition() {
         const dedans = `Dans l’entreprise : ${this.adherents} syndiqué·es, ${this.sympathisants} sympathisant·es`;
-        return this.externe ? `${dedans}\nEn dehors : ${this.interpro} interpro, ${this.habitants} habitant·es` : dedans;
+        const lignes = `${dedans}\nAutres organisations : ${this.effectifsOS()}`;
+        return this.externe ? `${lignes}\nEn dehors : ${this.interpro} interpro, ${this.habitants} habitant·es` : lignes;
     }
 
     get rapport() {
@@ -658,7 +662,7 @@ export class Partie {
         const liste = [
             ...demandes,
             a('parcours', 'Me former', 1, 'Les formations de Rémi, et ce qu’il en maîtrise.', this.stage ? `En formation : « ${PARCOURS[this.stage.id].nom} »` : null),
-            a('rival', this.rival?.type === 'maison' ? 'Face au « syndicat maison »' : 'Face à l’autre organisation', 2, `Son audience : ${this.rival?.audience} %.`, null, null, !this.rival),
+            a('rival', `Face à ${laOS(this.rival?.org)}`, 2, `Son audience : ${this.rival?.audience} %.`, null, null, !this.rival),
             a('promesses', `Promesses à tenir (${en})`, 1, 'Ce qu’on a promis. La confiance se gagne là.', en ? null : 'Rien en attente'),
             a('tract', 'Tractage', 2, this.riposte ? '⚠️ Le chef a marqué des points : il faut repartir tracter.' : 'Choisir le sujet que les collègues font remonter, puis distribuer.'),
             a('section', 'Créer la section syndicale', 2, 'Il faut au moins deux syndiqué·es.', f.section ? 'Déjà créée' : (this.adherents < 2 ? 'Il faut au moins 2 syndiqué·es' : null)),
@@ -688,8 +692,8 @@ export class Partie {
             a('bloc', '✊ Faire bloc', 2, 'Un chef s’en prend à un·e collègue : tout le monde sur place.', null, null, !this.incident || this.incident.bloc),
             a('assemblee', 'Assemblée des syndiqué·es', 2, 'Elles et ils proposent, décident et font.', !f.syndicat ? 'Crée d’abord le syndicat' : null),
             a('cahier', 'Cahier revendicatif', 2, 'Choisir les revendications, puis les faire voter en AG.', !f.section ? 'Crée d’abord la section' : (f.cahier ? 'Déjà adopté' : null)),
-            a('elections', 'Campagne des élections du CSE', 2, `Il faut des syndiqué·es dans tous les services. Aujourd’hui : ${ZONES.length - this.servicesVides().length} sur ${ZONES.length}.`,
-                !f.cahier ? 'Adopte d’abord le cahier revendicatif' : (f.elus ? 'Élections passées' : enCampagne || dAbord)),
+            a('elections', 'Élections du CSE : la démarche', 2, `Avant, pendant, après : ${this.etapesFaites()} étapes sur ${ETAPES.length}. Des syndiqué·es dans ${ZONES.length - this.servicesVides().length} services sur ${ZONES.length}.`,
+                !f.section ? 'Crée d’abord la section' : (f.elus ? 'Élections passées' : (this.demarche.tournee ? 'Les tournées sont en cours' : enCampagne || dAbord))),
             a('ag', 'Assemblée générale', 2, 'Faire le point, débattre, décider ensemble.', !f.section ? 'Crée d’abord la section' : null),
             a('debrayage', 'Débrayage d’une heure', 3, 'Proposé au vote de l’AG.', !f.cahier ? 'Il faut des revendications' : (f.debrayage ? 'Déjà fait' : null)),
             a('collecte', 'Collecte pour la caisse de grève', 2, 'La cagnotte de la section : la solidarité, c’est ce qui permet de tenir.', !f.section ? 'Débloquée avec la section syndicale' : null),
@@ -952,7 +956,7 @@ export class Partie {
                 const entendus = Object.keys(this.entendus);
                 const couverts = entendus.filter((k) => ids.includes(k)).length;
                 const couverture = entendus.length ? couverts / entendus.length : 0.4;
-                const vote = this.voter(0.42 + 0.36 * couverture + (this.confiance - 50) * 0.004);
+                const vote = this.voter(0.42 + 0.36 * couverture + 0.12 * (this.demarche.faites.besoins || 0) + (this.confiance - 50) * 0.004);
                 if (!vote.adopte) {
                     this.delais.cahier = 8;
                     this.changer({ confiance: 1 });
@@ -966,7 +970,7 @@ export class Partie {
         };
     }
 
-    a_elections() { return this.ficheCampagneCse(); }
+    a_elections() { return this.ficheDemarche(); }
 
     a_ag() {
         return {
@@ -1430,7 +1434,7 @@ export class Partie {
                 n('Syndiquer des collègues', this.adherents, 6),
                 n('Formation « S’impliquer »', this.formes.impliquer, 4),
                 o('Faire adopter le cahier revendicatif', f.cahier),
-                o('Faire campagne aux élections du CSE', f.elus > 0 && f.ds),
+                o(f.elus ? 'Faire campagne aux élections du CSE' : `Élections du CSE : la démarche (${this.etapesFaites()}/${ETAPES.length})`, f.elus > 0 && f.ds),
                 mobiliser('Mobiliser', OBJECTIF_SECTION)
             ];
             case 3: return [
@@ -1586,6 +1590,7 @@ export class Partie {
 
     evenements() {
         return {
+            manoeuvre: { min: 2, si: (f) => f.section && this.adherents < ATTENDU[this.niveau], fiche: () => this.ficheManoeuvre() },
             prime: {
                 min: 2,
                 fiche: () => this.reponses('La direction sort une prime',
@@ -1686,6 +1691,6 @@ export class Partie {
     }
 }
 
-Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES);
+Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES, DEMARCHE);
 
 export { ENTREPRISE, EFFECTIF };

@@ -150,6 +150,7 @@ export class Interface {
             partie.faits.section ? `Vie ${partie.vieSyndicale()} %` : '',
             partie.campagne ? `📣 ${partie.campagne.rang}/7` : '',
             partie.campagneCse ? `🗳️ ${partie.campagneCse.rang}/7` : '',
+            partie.demarche.tournee ? `🗒️ ${partie.demarche.tournee.rang}/7` : '',
             partie.rival ? `⚠️ Concurrence ${partie.rival.audience} %` : ''
         ].filter(Boolean).join(' · ');
         const cle = JSON.stringify([partie.niveau, partie.jour, liste, part, partie.infos, partie.annee, partie.faits.section, partie.composition, partie.retraites, partie.faits.syndicat, Object.keys(partie.sections).length, suivi]);

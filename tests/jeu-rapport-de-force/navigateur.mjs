@@ -74,6 +74,39 @@ try {
     await passer();
     console.log('✔ la partie démarre');
 
+    // La démarche des élections : les étapes s'ouvrent au doigt, l'une après l'autre
+    const capture = async (nom) => { if (process.env.CAPTURES) await page.screenshot({ path: path.join(process.env.CAPTURES, `${nom}.png`) }); };
+    const garde = await page.evaluate(() => {
+        const { partie, ui } = window.__jeu;
+        const intacte = JSON.stringify(partie.exporter());
+        Object.assign(partie, { niveau: 2, adherents: 9 });
+        partie.faits.section = true;
+        partie.zones = { montage: 6, maintenance: 3 };
+        ui.ouvrir(partie.action('elections'));
+        return intacte;
+    });
+    await page.waitForTimeout(600);
+    await capture('demarche');
+    await toucher('forces');
+    await toucher('montage');
+    await toucher('logistique');
+    await page.tap('#f-choix button.valider');
+    await page.waitForTimeout(600);
+    if (!await page.evaluate(() => window.__jeu.partie.etapeFaite('forces') && window.__jeu.partie.demarche.cibles.join() === 'montage,logistique')) throw new Error('la première étape de la démarche n’est pas notée');
+    await passer();
+    await page.evaluate(() => { const { partie, ui } = window.__jeu; ui.ouvrir(partie.action('elections')); });
+    await page.waitForTimeout(600);
+    await capture('demarche-suite');
+    if (await page.isVisible('#f-choix button[data-id="forces"]')) throw new Error('une étape faite reste proposée');
+    await toucher('non');
+    // On remet la partie comme elle était
+    await page.evaluate((garde) => {
+        const { partie } = window.__jeu;
+        const d = JSON.parse(garde);
+        for (const k of ['niveau', 'adherents', 'zones', 'faits', 'demarche', 'jour']) partie[k] = d[k];
+    }, garde);
+    console.log('✔ la démarche des élections se suit étape par étape');
+
     // Sur une machine lente comme celle-ci, le jeu peut déjà les avoir coupés : on les redemande pour le contrôle
     await page.waitForFunction(() => window.__jeu.foule.figures, null, { timeout: 120000 });
     await page.evaluate(() => window.__jeu.foule.detailler(true));

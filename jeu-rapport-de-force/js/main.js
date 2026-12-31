@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Partie, hasard } from './jeu.js';
 import { NIVEAUX, PROLOGUE, SLOGANS, MOTS, ZONES } from './donnees.js';
+import { nomOS } from './campagne.js';
 import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART, POSTES } from './monde.js';
 import { Foule, Banderole } from './foule.js';
 import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
@@ -657,7 +658,8 @@ function demarrer() {
         if (partie.retards()) notes.push({ texte: 'Des demandes sont en retard : y répondre avant toute campagne.', ton: 'mal' });
         if (partie.campagne) notes.push({ texte: `📣 Campagne de syndicalisation : ${partie.campagne.rang} services vus sur 7.` });
         if (partie.campagneCse) notes.push({ texte: `🗳️ Campagne des élections : ${partie.campagneCse.rang} services vus sur 7.` });
-        if (partie.rival) notes.push({ texte: `⚠️ ${partie.rival.type === 'maison' ? 'Le « syndicat maison »' : 'L’autre organisation'} : ${partie.rival.audience} % d’audience.`, ton: 'mal' });
+        if (partie.demarche.tournee) notes.push({ texte: `🗒️ Tournées des besoins : ${partie.demarche.tournee.rang} services vus sur 7.` });
+        if (partie.rival) notes.push({ texte: `⚠️ ${nomOS(partie.rival.org)} : ${partie.rival.audience} % d’audience.`, ton: 'mal' });
         ui.ouvrir({
             genre: 'action',
             menu: true,

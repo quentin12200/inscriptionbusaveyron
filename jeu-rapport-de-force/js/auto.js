@@ -3,21 +3,22 @@
 
 import { Partie, hasard } from './jeu.js';
 import { PARCOURS } from './parcours.js';
+import { ETAPES as DEMARCHE_ETAPES } from './demarche.js';
 
 // temps : on va voir un·e collègue un tour sur `temps` (1 = à chaque fois)
 export const PROFILS = {
-    patient: { approche: 'ecoute', temps: 1, suivi: true, collectif: true, formeCamarades: true, formations: [] },
-    frontal: { approche: 'direct', temps: 1, suivi: false, collectif: false, formeCamarades: false, formations: [] },
+    patient: { approche: 'ecoute', temps: 1, suivi: true, collectif: true, formeCamarades: true, demarche: true, formations: [] },
+    frontal: { approche: 'direct', temps: 1, suivi: false, collectif: false, formeCamarades: false, demarche: false, formations: [] },
     hasard: { hasard: true, temps: 1, formations: [] }
 };
 
-const BONS = ['ecouter', 'aider', 'collectif', 'convaincre', 'commun', 'ag', 'comptes', 'accompagner', 'cse', 'conf', 'defendre', 'bilan', 'voter', 'merci', 'collecte', 'ok', 'table', 'devant', 'public', 'tract', 'faits', 'exiger', 'garder', 'orienter', 'verifier', 'bloc', 'ecrit', 'redemander', 'chiffres', 'partage', 'mandat', 'salle', 'rester', 'droit', 'bon', 'consulter', 'candidats', 'debat', 'volontaires', 'tous', 'equipes', 'terrain', 'preuves'];
-const SEULS = ['presents', 'seul', 'lire', 'designer', 'annoncer', 'remi', 'nommer', 'menace', 'action', 'moi', 'barrer', 'seuls', 'affiches', 'insulte', 'voter', 'ag', 'devant', 'tract', 'public', 'colere', 'tenir', 'ok', 'table', 'bilan', 'commun', 'collecte', 'porte', 'merci', 'rien'];
+const BONS = ['ecouter', 'aider', 'collectif', 'convaincre', 'commun', 'ag', 'comptes', 'accompagner', 'cse', 'conf', 'defendre', 'bilan', 'voter', 'merci', 'collecte', 'ok', 'table', 'devant', 'public', 'tract', 'faits', 'exiger', 'garder', 'orienter', 'verifier', 'bloc', 'ecrit', 'redemander', 'chiffres', 'partage', 'mandat', 'salle', 'rester', 'droit', 'bon', 'consulter', 'candidats', 'debat', 'volontaires', 'tous', 'equipes', 'terrain', 'preuves', 'reunion', 'construire', 'amener', 'pointer', 'syndicalisation'];
+const SEULS = ['presents', 'seul', 'lire', 'designer', 'annoncer', 'remi', 'nommer', 'menace', 'action', 'moi', 'barrer', 'seuls', 'affiches', 'insulte', 'voter', 'ag', 'devant', 'tract', 'public', 'colere', 'tenir', 'ok', 'table', 'bilan', 'commun', 'collecte', 'porte', 'merci', 'rien', 'mail', 'affiche'];
 const ORDRE = ['section', 'cahier', 'elections', 'syndicat', 'debrayage', 'piquet', 'ul', 'ud', 'inter', 'manif', 'reconductible'];
 
 export function simuler(graine, profil, { partie = new Partie(graine), observer = null, toursMax = 1500 } = {}) {
     const p = partie, r = hasard(graine * 7 + 1);
-    const { hasard: auPetitBonheur = false, approche, temps = 1, suivi, collectif, formeCamarades, formations = [] } = profil;
+    const { hasard: auPetitBonheur = false, approche, temps = 1, suivi, collectif, formeCamarades, demarche = true, formations = [] } = profil;
     const ecoute = approche === 'ecoute';
     let tours = 0, evenements = 0;
 
@@ -28,9 +29,15 @@ export function simuler(graine, profil, { partie = new Partie(graine), observer 
         if (s.multiple) {
             const pref = Object.keys(p.entendus);
             const tri = [...libres].sort((a, b) => (pref.includes(b) - pref.includes(a)) || (r() - 0.5));
-            return tri.slice(0, s.multiple.min + 1);
+            return tri.slice(0, Math.min(s.multiple.max, s.multiple.min + 1));
         }
         if (auPetitBonheur) return auHasard();
+        if (s.titre === 'Élections du CSE : la démarche') {
+            // Qui suit la démarche fait les étapes l’une après l’autre ; le pressé file au vote
+            const reste = s.choix.filter((c) => DEMARCHE_ETAPES.some(([id]) => id === c.id));
+            if (demarche && reste.length) return [reste.find((c) => !c.bloque)?.id || 'non'];
+            return [libres.includes('scrutin') ? 'scrutin' : 'non'];
+        }
         if (s.situation && suivi) return ['oui'];
         if (libres.includes('proposer')) {
             if (!ecoute) return ['proposer'];

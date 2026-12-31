@@ -190,13 +190,71 @@ const voter = (zones) => {
     p.faits.cahier = ['salaires', 'conditions', 'embauches'];
     p.zones = zones;
     p.prochaineDemande = 1e9;
-    p.action('elections').suite(['equipes']);
+    p.action('elections').suite(['scrutin']).suite(['equipes']);
     laisser(p, 60);
     return p;
 };
 const partout = voter(Object.fromEntries(ZONES.map((z) => [z.id, 2])));
 const coin = voter({ montage: 14 });
 verifier(partout.faits.elus > 0 && partout.voix > coin.voix + 10, `présente partout, la CGT fait bien plus de voix (${partout.voix} % contre ${coin.voix} %)`);
+
+// ---------- La démarche : avant, pendant, après ----------
+const preparee = () => {
+    const p = partieAvecSection(11, 14);
+    p.zones = Object.fromEntries(ZONES.map((z) => [z.id, 2]));
+    p.confiance = 80;
+    p.prochaineDemande = 1e9;
+    return p;
+};
+const etape = (p, id, ...reponses) => {
+    let f = p.action('elections').suite([id]);
+    for (const r of reponses) f = f.suite(r);
+    return f;
+};
+const vite = preparee();
+vite.faits.cahier = ['salaires', 'conditions', 'embauches'];
+etape(vite, 'scrutin', ['equipes']);
+laisser(vite, 60);
+const methode = preparee();
+etape(methode, 'forces', ['montage', 'logistique']);
+etape(methode, 'plan', ['reunion']);
+etape(methode, 'ag1', ['construire']);
+etape(methode, 'besoins');
+verifier(!!methode.demarche.tournee && methode.listeActions().find((a) => a.id === 'elections').bloque, 'les tournées prennent du temps : la démarche attend qu’elles finissent');
+const reprisee = Partie.restaurer(JSON.parse(JSON.stringify(methode.exporter())));
+laisser(reprisee, 40);
+verifier(!reprisee.demarche.tournee && reprisee.etapeFaite('besoins') && Object.keys(reprisee.entendus).length > 0, 'les tournées se poursuivent après reprise et font remonter les besoins');
+laisser(methode, 40);
+verifier(methode.action('elections').choix.find((x) => x.id === 'salaries').bloque, 'pas d’AG des salarié·es sans cahier revendicatif');
+etape(methode, 'cahier', ['salaires', 'conditions', 'embauches']);
+etape(methode, 'salaries', ['amener']);
+etape(methode, 'pointage', ['pointer']);
+verifier(methode.etapesFaites() === 7, `les sept étapes sont faites (${methode.etapesFaites()})`);
+etape(methode, 'scrutin', ['equipes']);
+laisser(methode, 60);
+verifier(methode.voix > vite.voix + 8, `suivre la démarche rapporte des voix (${methode.voix} % contre ${vite.voix} % en allant droit au vote)`);
+const bilan = methode.evenement();
+verifier(bilan.titre.startsWith('Élections du CSE') && bilan.texte.includes('Toute la démarche'), 'le bilan du scrutin dit ce qui a été fait');
+const apres = bilan.suite(['collectif']).suite(['ok']);
+verifier(apres.titre === 'AG des syndiqué·es : bilan et perspectives' && apres.choix.length === 4, 'après le vote, une AG décide des perspectives');
+apres.suite(['syndicalisation']);
+verifier(!!methode.campagne, 'le plan de syndicalisation lance une campagne');
+verifier(vite.evenement().texte.includes('Étapes sautées'), 'qui va droit au vote voit les étapes sautées');
+
+// Les autres organisations : une carte chacune au départ, elles grandissent quand la CGT est peu nombreuse
+verifier(Object.values(new Partie(3).autres).join() === '1,1,1' && new Partie(3).composition.includes('LC 1 · LPC 1 · FOLA 1'), 'au départ, chaque autre organisation a une carte');
+const seule = partieAvecSection(5, 3);
+seule.prochaineDemande = 1e9;
+laisser(seule, 400);
+const adverses = Object.values(seule.autres).reduce((s, n) => s + n, 0);
+verifier(adverses > 3, `peu de syndiqué·es à la CGT : elles gagnent des cartes (${adverses})`);
+const manoeuvre = seule.evenement('manoeuvre');
+verifier(manoeuvre.titre.startsWith('La direction s’arrange avec') && manoeuvre.choix.length === 4, 'et elles manœuvrent avec la direction');
+const avantOS = Math.max(...Object.values(seule.autres));
+manoeuvre.suite(['rien']);
+verifier(Math.max(...Object.values(seule.autres)) >= Math.min(25, avantOS + 1), 'laisser passer les renforce');
+seule.rivalPret = false; seule.voix = 40;
+verifier(seule.autresListes().reduce((s, t) => s + Number(t.match(/(\d+) %/)[1]), 0) === 60, 'aux élections, les voix restantes vont aux autres listes');
 
 // ---------- Jouer à deux ----------
 const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', zone: 'maintenance' }); c.arriver(p); return { p, c }; };

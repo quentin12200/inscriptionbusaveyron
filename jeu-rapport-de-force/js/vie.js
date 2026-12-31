@@ -1,6 +1,7 @@
 // La vie syndicale : relais de terrain, syndicat, tournée sécurité, information,
 // liens avec les autres syndicats et nouveau cycle. Ces méthodes complètent la classe Partie.
 
+import { demarcheVide } from './demarche.js';
 import { ZONES, zoneDe, EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES, PRENOMS, PROPOSITIONS } from './donnees.js';
 import { SITUATIONS, ENTRE_SITUATIONS, situation, dialogueSituation, bilanSituation } from './situations.js';
 import { DELAI_RETARD, DELAI_PERDU } from './campagne.js';
@@ -1157,7 +1158,7 @@ export const VIE = {
             infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80, incident: null, prochainIncident: 50, justifie: false,
             demandesSyndiques: [], demandesVues: [], dernierTract: null,
             prochainEvenement: 80, prochainSpontane: 14, prioriteNego: null,
-            campagne: null, campagneCse: null, bilans: [], malaise: Math.round(this.malaise / 2), prochaineVie: 45, risque: -40, rivalAnnonce: false, rivalPret: false,
+            campagne: null, campagneCse: null, demarche: demarcheVide(), bilans: [], malaise: Math.round(this.malaise / 2), prochaineVie: 45, risque: -40, rivalAnnonce: false, rivalPret: false,
             // Une organisation installée ne disparaît pas avec l’année
             rival: this.rival && this.rival.audience > 8 ? { ...this.rival, audience: Math.round(this.rival.audience / 2) } : null
         });

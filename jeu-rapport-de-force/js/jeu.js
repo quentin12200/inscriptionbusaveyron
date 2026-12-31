@@ -5,7 +5,7 @@
 import { SCENES, SCENE } from './scenes.js';
 import {
     PROBLEMES, VOISINS, FREINS, COMPETENCES, FORMATIONS, REPONSES_OUI, REPONSES_NON, PERSONNES,
-    RELANCES, REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF, ZONES, COURRIERS, REFRAIN } from './donnees.js';
+    REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF, ZONES, COURRIERS, REFRAIN } from './donnees.js';
 import { situation, ENTRE_SITUATIONS } from './situations.js';
 import { COLLEGUES } from './collegues.js';
 import { VIE, SEUIL_SYNDICAT } from './vie.js';
@@ -537,93 +537,9 @@ export class Partie {
                 { id: 'carte', label: 'Lui proposer l’adhésion', detail: 'Ne jamais supposer : la proposer vraiment.' },
                 { id: 'ok', label: 'Pas maintenant' }
             ];
-            fiche.suite = ([c]) => c !== 'carte' ? null : SCENES[p.id] ? this.sceneCarte(p) : this.proposerCarte(p);
+            fiche.suite = ([c]) => c === 'carte' ? this.sceneCarte(p) : null;
         }
         return fiche;
-    }
-
-    // Proposer l’adhésion. La première réponse reste floue : il faut demander avant de répondre
-    proposerCarte(p) {
-        if (p.adherent) return this.dejaFait(p);
-        const devine = this.tirer(Object.keys(FREINS));
-        return {
-            genre: 'dialogue',
-            etape: 3,
-            titre: `L’adhésion — ${p.nom}`,
-            texte: `Rémi : « Et si tu prenais ta carte à la CGT ? Plus on est de syndiqués, plus on pèse : aux élections, dans les luttes, à la NAO. »\n\n${p.nom} : ${p.hesite}`,
-            sousTexte: 'Ni oui ni non. Qu’est-ce qui retient, au fond ?',
-            choix: this.melanger([
-                { id: 'demander', label: '« Qu’est-ce qui te fait hésiter ? »' },
-                { id: 'deviner', label: FREINS[devine].devine },
-                { id: 'plaider', label: '« Fais-moi confiance, tu as tout à y gagner. »' }
-            ]),
-            suite: ([choix]) => {
-                if (choix === 'plaider') {
-                    this.changer({ confiance: -2 });
-                    return this.seReprendre(p, 'Trop vite', `${p.nom} : « Tu ne m’as même pas demandé ce qui me gêne. »`, 'Répondre avant d’avoir compris ne lève aucun frein.');
-                }
-                if (choix === 'deviner' && devine !== p.frein) {
-                    return this.seReprendre(p, 'Ce n’est pas ça', `${p.nom} : « Non… ce n’est pas ça. »`, 'Deviner à la place des gens ferme la porte : mieux vaut demander.');
-                }
-                return this.entendreFrein(p);
-            }
-        };
-    }
-
-    // Une maladresse se rattrape, si on sait revenir en arrière et écouter
-    seReprendre(p, titre, texte, lecon) {
-        return {
-            genre: 'dialogue',
-            etape: 3,
-            titre,
-            texte,
-            sousTexte: lecon,
-            choix: [
-                { id: 'redemander', label: '« Excuse-moi, je vais trop vite. Dis-moi ce qui te retient. »' },
-                { id: 'laisser', label: 'Ne pas insister pour aujourd’hui' }
-            ],
-            suite: ([c]) => c === 'redemander' ? this.entendreFrein(p, 0.8) : this.pasEncore('À reprendre', `${p.nom} retourne à son poste.`, lecon)
-        };
-    }
-
-    // La réponse ne nomme pas le frein : à Rémi de l’entendre. Une erreur laisse une seconde chance
-    entendreFrein(p, base = 0.92, ecartes = null) {
-        const nom = FREINS[p.frein].nom;
-        const autres = this.melanger(Object.keys(FREINS).filter((id) => id !== p.frein)).slice(0, 2);
-        let proposes = ecartes || this.melanger([p.frein, ...autres]);
-        // Qui s’est formé à la syndicalisation repère parfois la fausse piste : de plus en plus souvent
-        const savoir = this.maitriseEnDirect('renforcer');
-        const ecartee = !ecartes && this.suivies.includes('renforcer') && this.rng() < savoir;
-        if (ecartee) proposes = proposes.filter((id) => id !== autres[0]);
-        return {
-            genre: 'dialogue',
-            etape: 3,
-            titre: `L’adhésion — ${p.nom}`,
-            texte: ecartes ? `« C’est sans doute vrai, mais ce n’est pas ça. » ${p.nom} reprend : ${p.indice}` : `${p.nom} : ${p.indice}`,
-            sousTexte: ecartes ? 'Réécoute. Qu’est-ce que ça dit vraiment ?'
-                : ecartee ? 'Qu’est-ce que ça dit vraiment ? Avec la formation, Rémi a déjà écarté une fausse piste.'
-                    : 'Qu’est-ce que ça dit vraiment ? Les trois réponses se défendent, une seule touche juste.',
-            choix: proposes.map((id) => ({ id, label: FREINS[id].argument })),
-            suite: ([id]) => {
-                if (id === p.frein) return this.relancer(p, base, nom);
-                if (!ecartes) return this.entendreFrein(p, base - 0.22, proposes.filter((x) => x !== id));
-                return this.pasEncore('Pas encore', `${p.nom} : « Non, vraiment. Une autre fois. »`, `Son frein, c’était ${nom}.`);
-            }
-        };
-    }
-
-    // Le frein est entendu : reste la question qui vient derrière
-    relancer(p, base, nom) {
-        const [question, bonne, ...fausses] = RELANCES[p.frein];
-        return {
-            genre: 'dialogue',
-            etape: 3,
-            titre: `L’adhésion — ${p.nom}`,
-            texte: `${p.nom} : « ${question} »`,
-            sousTexte: 'La réponse compte autant que la première.',
-            choix: this.melanger([['bon', bonne], ['faux1', fausses[0]], ['faux2', fausses[1]]]).map(([id, t]) => ({ id, label: `« ${t} »` })),
-            suite: ([c]) => this.conclureAdhesion(p, c === 'bon' ? base + 0.05 : base - 0.45, nom)
-        };
     }
 
     pasEncore(titre, texte, lecon) {

@@ -33,7 +33,7 @@ export function simuler(graine, profil, { partie = new Partie(graine), observer 
         }
         if (auPetitBonheur) return auHasard();
         // Une conversation en scène : qui écoute choisit ce qui ouvre, puis propose ; qui fonce propose
-        if (s.scene && libres.length && s.scene.notes) {
+        if (s.scene && libres.length && Object.keys(s.scene.notes || {}).length) {
             const note = (id) => s.scene.notes[id] ?? 0;
             if (!ecoute && libres.includes('proposer')) return ['proposer'];
             if (!ecoute) return libres.includes('plaider') ? ['plaider'] : auHasard();
@@ -55,13 +55,7 @@ export function simuler(graine, profil, { partie = new Partie(graine), observer 
             return [libres.includes('expliquer') ? 'expliquer' : 'proposer'];
         }
         if (libres.includes('carte')) return ['carte'];
-        // Adhésion : qui écoute demande et tombe juste 4 fois sur 5 ; qui fonce plaide ou devine
-        if (libres.includes('demander')) return ecoute ? ['demander'] : [r() < 0.5 ? 'plaider' : 'deviner'];
         if (libres.includes('bon')) return ecoute ? ['bon'] : auHasard();
-        if (s.titre.startsWith('L’adhésion')) {
-            const juste = p.personnes.find((x) => s.titre.endsWith('— ' + x.nom)).frein;
-            return ecoute && r() < 0.8 && libres.includes(juste) ? [juste] : auHasard();
-        }
         if (libres.includes('bonne')) return collectif ? ['bonne'] : ['moyenne'];
         if (s.titre === 'Formation syndicale') {
             const ordre = ['mandat', 'impliquer', 'decouvrir', 'participer'];

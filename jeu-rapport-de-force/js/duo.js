@@ -56,6 +56,8 @@ const zoneDeSection = (id) => (id.startsWith('s:') ? ZONES.find((z) => z.id === 
 // « s:montage » : la section d'un service. Avant la section, proposer la carte autour de soi n'est pas une AG
 export function seDecideADeux(partie, id) {
     if (zoneDeSection(id)) return true;
+    // Sans consultation, le « cahier » lance des tournées : personne n’a encore rien à voter
+    if (id === 'cahier' && !partie.consulte) return false;
     return Object.hasOwn(ASSEMBLEES, id) && (id !== 'syndiquer' || !!partie.faits.section);
 }
 

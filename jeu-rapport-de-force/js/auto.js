@@ -42,6 +42,7 @@ export function simuler(graine, profil, { partie = new Partie(graine), observer 
             if (utiles.length) return r() < 0.85 ? [utiles[Math.floor(r() * utiles.length)]] : auHasard();
         }
         if (libres.includes('carte')) return ['carte'];
+        if (libres.includes('consulter')) return ['consulter'];
         if (s.titre === 'Élections du CSE : la démarche') {
             // Qui suit la démarche fait les étapes l’une après l’autre ; le pressé file au vote
             const reste = s.choix.filter((c) => DEMARCHE_ETAPES.some(([id]) => id === c.id));

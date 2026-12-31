@@ -276,6 +276,7 @@ verifier(devant.length >= 1 && mur(devant[devant.length - 1].x, devant[devant.le
     const cahier = ['salaires', 'conditions', 'embauches'];
     const p = preparee();
     p.entendus = { salaires: 3, conditions: 2, embauches: 1 };
+    p.demarche.faites.besoins = 1;
     const vote = p.action('cahier').suite(cahier);
     verifier(!!p.faits.cahier && !p.etapeFaite('cahier'), 'le cahier voté depuis le menu ne suffit pas : la 2e AG attend la liste');
     const liste = vote.suite(['ok']);
@@ -304,6 +305,7 @@ verifier(devant.length >= 1 && mur(devant[devant.length - 1].x, devant[devant.le
     verifier(enCours.etapeFaite('cahier') && elue.etapeFaite('cahier'), 'ancienne sauvegarde en campagne ou élue : rien n’est redemandé');
     const an2 = preparee();
     an2.faits.elus = 4;
+    an2.demarche.faites.besoins = 1;
     verifier(!an2.action('cahier').suite(cahier).suite, 'élections passées : le cahier ne redemande pas de liste');
 }
 
@@ -889,6 +891,21 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     const apres = new Partie(7).dialogue('samira').suite(['expliquer']);
     const copie = ficheAEnvoyer(apres, 'Alice');
     verifier(envoi.scene.mots.texto === 'ecouter' && envoi.scene.notes === undefined && copie.scene.fil.at(-1).moi && !JSON.stringify(copie).includes('Rémi'), 'le camarade voit la scène, sans la clé des réponses');
+}
+
+// ---------- Le cahier part de la consultation, et se vote entre syndiqué·es ----------
+{
+    const p = preparee();
+    const f = p.action('cahier');
+    verifier(!f.multiple && f.choix.some((c) => c.id === 'consulter'), 'pas de cahier sans avoir demandé aux collègues');
+    verifier(!seDecideADeux(p, 'cahier'), 'à deux, lancer la consultation n’est pas un vote sur le cahier');
+    verifier(p.action('elections').choix.find((c) => c.id === 'cahier').bloque?.includes('tournées'), 'la démarche attend aussi les tournées avant le cahier');
+    f.suite(['consulter']);
+    verifier(!!p.demarche.tournee && p.listeActions().find((a) => a.id === 'cahier').bloque, 'la consultation prend du temps : le cahier attend');
+    laisser(p, 40);
+    verifier(p.action('cahier').multiple && seDecideADeux(p, 'cahier'), 'les besoins entendus, le cahier s’écrit');
+    const { vote } = p.action('cahier').suite(['salaires', 'conditions', 'embauches']);
+    verifier(vote.pour + vote.contre + vote.abstention === p.adherents && vote.qui.includes('personne d’autre'), 'le cahier est la position du syndicat : les syndiqué·es le votent');
 }
 
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');

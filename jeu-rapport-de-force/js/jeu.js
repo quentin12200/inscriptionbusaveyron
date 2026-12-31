@@ -261,6 +261,7 @@ export class Partie {
     // Peu de cartes et pas d’élu·es : on ne parle pas syndicat sous les yeux du chef
     get sousSurveillance() { return !this.faits.elus && this.adherents < SEUIL_SYNDICAT; }
 
+    get consulte() { return this.demarche.faites.besoins !== undefined; } // a-t-on demandé aux collègues cette année ?
     get mobilises() { return this.interne + this.externe; }
     get interpro() { return this.externe - this.habitants; }
 
@@ -636,7 +637,8 @@ export class Partie {
                 null, null, this.annee < 2 || !!f.suivi || !this.acquisNego.length),
             a('bloc', '✊ Faire bloc', 2, 'Un chef s’en prend à un·e collègue : tout le monde sur place.', null, null, !this.incident || this.incident.bloc),
             a('assemblee', 'Assemblée des syndiqué·es', 2, 'Elles et ils proposent, décident et font.', !f.syndicat ? 'Crée d’abord le syndicat' : null),
-            a('cahier', 'Cahier revendicatif', 2, 'Choisir les revendications, puis les faire voter en AG.', !f.section ? 'Crée d’abord la section' : (f.cahier ? 'Déjà adopté' : null)),
+            a('cahier', 'Cahier revendicatif', 2, this.consulte ? 'Choisir les revendications, puis les faire voter par les syndiqué·es.' : 'D’abord demander aux collègues, service par service.',
+                !f.section ? 'Crée d’abord la section' : (f.cahier ? 'Déjà adopté' : (this.demarche.tournee ? 'Les tournées sont en cours' : null))),
             a('elections', 'Élections du CSE : la démarche', 2, `Avant, pendant, après : ${this.etapesFaites()} étapes sur ${ETAPES.length}. Des syndiqué·es dans ${ZONES.length - this.servicesVides().length} services sur ${ZONES.length}.`,
                 !f.section ? 'Crée d’abord la section' : (f.elus ? 'Élections passées' : (this.demarche.tournee ? 'Les tournées sont en cours' : enCampagne || dAbord))),
             a('ag', 'Assemblée générale', 2, 'Faire le point, débattre, décider ensemble.', !f.section ? 'Crée d’abord la section' : null),
@@ -891,11 +893,25 @@ export class Partie {
         this.annoncer(`🎓 ${n} camarade(s) reviennent de « ${FORMATIONS[id].nom} ».`, 'bien');
     }
 
+    // Un cahier part de ce que disent les collègues : sans les tournées, on ne l’écrit pas
+    ficheConsulter() {
+        return {
+            genre: 'action',
+            titre: 'Avant le cahier : demander',
+            texte: 'Rémi veut écrire les revendications ce soir. Une camarade l’arrête : « Et au nettoyage, à la nuit, dans les bureaux, ils voudraient quoi ? » Personne ne sait.',
+            sousTexte: 'Les tournées prennent un peu de temps, et la partie continue pendant ce temps.',
+            choix: [{ id: 'consulter', label: '🗒️ Lancer les tournées, service par service' }, { id: 'non', label: 'Plus tard' }],
+            suite: ([c]) => c === 'consulter' && !this.consulte && !this.demarche.tournee ? this.etape_besoins() : null
+        };
+    }
+
     a_cahier() {
         const f = this.faits;
+        if (this.demarche.tournee) return this.info('Les tournées sont en cours', 'Le cahier s’écrira avec ce qu’elles font remonter.');
+        if (!f.cahier && !this.consulte) return this.ficheConsulter();
         return {
             titre: 'Cahier revendicatif',
-            texte: 'Choisis de 3 à 5 revendications à proposer à l’AG. Ce qui vient de tes collègues sera mieux soutenu.',
+            texte: 'Choisis de 3 à 5 revendications à proposer aux syndiqué·es. Ce qui vient de tes collègues sera mieux soutenu.',
             multiple: { min: 3, max: 5 },
             choix: REVENDICATIONS.map((r) => ({
                 id: r.id,
@@ -906,16 +922,16 @@ export class Partie {
                 const entendus = Object.keys(this.entendus);
                 const couverts = entendus.filter((k) => ids.includes(k)).length;
                 const couverture = entendus.length ? couverts / entendus.length : 0.4;
-                const vote = this.voter(0.42 + 0.36 * couverture + 0.12 * (this.demarche.faites.besoins || 0) + (this.confiance - 50) * 0.004);
+                const vote = this.voterSyndiques(0.5 + 0.34 * couverture + 0.12 * (this.demarche.faites.besoins || 0) + (this.confiance - 50) * 0.004);
                 if (!vote.adopte) {
                     this.delais.cahier = 8;
                     this.changer({ confiance: 1 });
-                    return { ...this.info('L’AG renvoie le texte', 'Des collègues ne s’y retrouvent pas. On retravaille.', 'Conseil : écoute davantage, puis reprends ce qui te remonte.'), vote };
+                    return { ...this.info('L’AG renvoie le texte', 'Des syndiqué·es n’y retrouvent pas leur service. On retravaille.', 'Conseil : écoute davantage, puis reprends ce qui te remonte.'), vote };
                 }
                 this.faits.cahier = ids.slice();
                 this.nouvelle(45);
                 this.changer({ confiance: 5, opinion: ids.some((i) => i === 'services' || i === 'retraite') ? 5 : 2, interne: this.entier(3, 6) });
-                const fiche = { ...this.info('Cahier revendicatif adopté', 'Les revendications sont celles de l’assemblée, et elle les portera.'), vote };
+                const fiche = { ...this.info('Cahier revendicatif adopté', 'C’est la position du syndicat : les syndiqué·es l’ont décidée, et la portent devant tou·tes les salarié·es.'), vote };
                 // Tant que les élections sont à venir, la même AG enchaîne sur la liste
                 if (!f.elus && !this.demarche.liste) {
                     fiche.choix = [{ id: 'ok', label: 'Passer à la liste des candidat·es' }];

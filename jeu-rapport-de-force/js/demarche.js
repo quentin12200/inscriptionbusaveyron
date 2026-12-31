@@ -51,7 +51,8 @@ export const DEMARCHE = {
         };
         const attendre = (id) => (this.delais[id] > 0 ? `À nouveau dans ${Math.ceil(this.delais[id])} s` : null);
         const avantSalaries = !this.faits.cahier ? 'Il faut d’abord le cahier revendicatif' : (!this.demarche.liste ? 'Il faut d’abord la liste des candidat·es' : null);
-        const bloque = (id) => attendre(id) || (id === 'salaries' ? avantSalaries : null);
+        const avantCahier = !this.faits.cahier && !this.consulte ? 'Il faut d’abord les tournées : recueillir les besoins' : null;
+        const bloque = (id) => attendre(id) || (id === 'salaries' ? avantSalaries : (id === 'cahier' ? avantCahier : null));
         const reste = ETAPES.filter(([id]) => !this.etapeFaite(id));
         const listeSeule = !!this.faits.cahier && !this.demarche.liste; // voté, mais personne pour le porter
         const sautees = reste.filter(([id]) => id !== 'cahier' || !listeSeule).length;

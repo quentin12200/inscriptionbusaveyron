@@ -32,6 +32,16 @@ export function simuler(graine, profil, { partie = new Partie(graine), observer 
             return tri.slice(0, Math.min(s.multiple.max, s.multiple.min + 1));
         }
         if (auPetitBonheur) return auHasard();
+        // Une conversation en scène : qui écoute choisit ce qui ouvre, puis propose ; qui fonce propose
+        if (s.scene && libres.length && s.scene.notes) {
+            const note = (id) => s.scene.notes[id] ?? 0;
+            if (!ecoute && libres.includes('proposer')) return ['proposer'];
+            if (!ecoute) return libres.includes('plaider') ? ['plaider'] : auHasard();
+            const utiles = libres.filter((id) => id !== 'proposer' && id !== 'partir' && note(id) > 0).sort((a, b) => note(b) - note(a));
+            if (libres.includes('proposer') && (s.scene.humeur >= 3 || !utiles.length)) return ['proposer'];
+            if (utiles.length) return r() < 0.85 ? [utiles[Math.floor(r() * utiles.length)]] : auHasard();
+        }
+        if (libres.includes('carte')) return ['carte'];
         if (s.titre === 'Élections du CSE : la démarche') {
             // Qui suit la démarche fait les étapes l’une après l’autre ; le pressé file au vote
             const reste = s.choix.filter((c) => DEMARCHE_ETAPES.some(([id]) => id === c.id));

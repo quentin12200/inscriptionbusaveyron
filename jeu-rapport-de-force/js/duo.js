@@ -114,8 +114,13 @@ export function suivreAssemblee(fiche, issue, accord = null) {
 // Dans une conversation, ce que « dit » Rémi, c'est l'invité qui le dit
 export function ficheAEnvoyer(fiche, nom) {
     const dire = (t) => (typeof t === 'string' && !fiche.collectif ? t.replace(/Rémi/g, () => nom) : t);
-    const { genre, etape, multiple, vote } = fiche;
+    const { genre, etape, multiple, vote, scene } = fiche;
     return {
+        // La scène voyage sans ce qui dirait quelle est la bonne réponse
+        scene: scene && {
+            ...scene, notes: undefined, lieu: dire(scene.lieu), ligne: dire(scene.ligne),
+            fil: scene.fil.map((m) => ({ moi: m.moi, t: dire(m.t) }))
+        },
         genre: genre || 'action', etape, multiple, vote,
         fin: !fiche.suite, // rien à renvoyer : la fenêtre se ferme simplement
         titre: dire(fiche.titre), texte: dire(fiche.texte), sousTexte: dire(fiche.sousTexte),

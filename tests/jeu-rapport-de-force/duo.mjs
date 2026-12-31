@@ -241,7 +241,10 @@ try {
 
     const qui = await invite.evaluate(() => window.__jeu.partie.accessibles()[0].id);
     await parler(invite, qui);
-    await choisirDans(invite, 'ecouter');
+    // La réponse attachée à un mot n’apparaît qu’une fois le mot relevé, chez l’invité aussi
+    if (await invite.isVisible('#f-choix button[data-id="ecouter"]')) throw new Error('la réponse se lit avant qu’on ait relevé le mot');
+    await invite.click('button.mot[data-mot="ecouter"]');
+    await invite.click('#f-choix button[data-id="ecouter"]');
     await attendre(invite, () => window.__jeu.ui.fiche?.choix.some((c) => c.id === 'proposer') && !window.__jeu.ui.fiche.choix.some((c) => c.id === 'ecouter'));
     const texte = await invite.evaluate(() => `${window.__jeu.ui.fiche.texte} ${window.__jeu.ui.fiche.sousTexte}`);
     if (texte.includes('Rémi') || !texte.includes('Alice')) throw new Error(`la conversation ne parle pas de l’invité : ${texte}`);

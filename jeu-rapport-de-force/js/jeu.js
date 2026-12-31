@@ -2,6 +2,7 @@
 // testé seul. Toutes les fenêtres du jeu sont décrites par des « fiches » :
 // { titre, texte, choix: [{ id, label, detail, bloque }], multiple, vote, suite(ids) }
 
+import { SCENES, SCENE } from './scenes.js';
 import {
     PROBLEMES, VOISINS, FREINS, COMPETENCES, FORMATIONS, REPONSES_OUI, REPONSES_NON, PERSONNES,
     RELANCES, REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF, ZONES, COURRIERS, REFRAIN } from './donnees.js';
@@ -206,7 +207,7 @@ export class Partie {
             vus: [...evenementsVus],
             acquis: [...competences],
             // Les textes des collègues ne sont pas gardés : seulement où on en est avec chacun
-            gens: personnes.map(({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque }) => ({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque }))
+            gens: personnes.map(({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu }) => ({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu }))
         };
     }
 
@@ -414,6 +415,8 @@ export class Partie {
                 choix: [{ id: 'ok', label: 'D’accord' }]
             };
         }
+        // Certaines conversations se jouent en scène, écrite pour la personne
+        if (SCENES[p.id]) return this.scene(p);
         return this.fichePersonne(p, p.accroche, `Ce qui pèse : ${PROBLEMES[p.probleme].nom.toLowerCase()}.`);
     }
 
@@ -437,7 +440,7 @@ export class Partie {
         };
     }
 
-    aborder(id, approche) {
+    aborder(id, approche, bonus = 0) {
         const p = this.personne(id);
         if (p.rejoint) return this.dejaFait(p);
         if ((approche === 'ecouter' || approche === 'proposer') && !this.invitee) this.pratiquer('impliquer');
@@ -490,7 +493,7 @@ export class Partie {
                 this.changer({ confiance: -3 });
             }
         }
-        if (this.rng() < this.chance(p)) return this.accueillir(p, !prepare);
+        if (this.rng() < this.chance(p) + bonus) return this.accueillir(p, !prepare);
 
         p.attente = 14;
         p.lien = Math.max(0, p.lien - (prepare ? 0 : 0.25));
@@ -534,7 +537,7 @@ export class Partie {
                 { id: 'carte', label: 'Lui proposer l’adhésion', detail: 'Ne jamais supposer : la proposer vraiment.' },
                 { id: 'ok', label: 'Pas maintenant' }
             ];
-            fiche.suite = ([c]) => c === 'carte' ? this.proposerCarte(p) : null;
+            fiche.suite = ([c]) => c !== 'carte' ? null : SCENES[p.id] ? this.sceneCarte(p) : this.proposerCarte(p);
         }
         return fiche;
     }
@@ -1716,6 +1719,6 @@ export class Partie {
     }
 }
 
-Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES, DEMARCHE, RENFORT);
+Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES, DEMARCHE, RENFORT, SCENE);
 
 export { ENTREPRISE, EFFECTIF };

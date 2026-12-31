@@ -1,5 +1,6 @@
 // Interface : jauges, objectifs, fenêtres de dialogue et de vote, réglages.
 
+import { dessinerScene } from './portraits.js';
 import { ORGANISATION, REPERES, PRINCIPES, EFFECTIF } from './donnees.js';
 import { reglages, memoriser } from './reglages.js';
 
@@ -234,12 +235,13 @@ export class Interface {
         $('f-titre').textContent = f.titre;
         // Les trois temps de la conversation : écouter, renseigner, proposer
         const etapes = $('f-etapes');
-        etapes.hidden = !f.etape;
+        etapes.hidden = !f.etape || !!f.scene;
         [...etapes.children].forEach((li, i) => {
             li.classList.toggle('actif', i + 1 === f.etape);
             li.classList.toggle('fait', i + 1 < f.etape);
         });
         $('f-texte').textContent = f.texte || '';
+        this.afficherScene(f, voile);
         $('f-sous').textContent = f.sousTexte || '';
 
         const plan = $('f-plan');
@@ -281,11 +283,16 @@ export class Interface {
             const b = el('button');
             b.type = 'button';
             b.dataset.id = c.id;
+            // Une réponse attachée à un mot n’apparaît que si on l’a relevé
+            if (f.scene && Object.values(f.scene.mots).includes(c.id)) b.hidden = true;
+            if (f.scene && c.id === 'partir') b.classList.add('partir');
             if (c.urgent) b.classList.add('urgent');
             const corps = el('span');
             corps.append(document.createTextNode(c.label));
             if (c.bloque || c.detail) corps.append(el('small', null, c.bloque || c.detail));
-            b.append(el('span', 'num', String(i + 1)), corps);
+            // En scène, pas de numéros : aucune réponse ne passe devant les autres
+            if (!f.scene) b.append(el('span', 'num', String(i + 1)));
+            b.append(corps);
             b.disabled = !!c.bloque;
             if (f.multiple) {
                 b.setAttribute('aria-pressed', 'false');
@@ -310,7 +317,28 @@ export class Interface {
             zone.append(valider);
         }
         $('fenetre').firstElementChild.scrollTop = 0;
-        zone.querySelector('button:not(:disabled):not([data-onglet])')?.focus({ preventScroll: true });
+        // En scène, aucune réponse n’est désignée d’avance : la fenêtre seule prend la main
+        const cible = f.scene ? voile.firstElementChild : zone.querySelector('button:not(:disabled):not([data-onglet])');
+        cible?.focus({ preventScroll: true });
+    }
+
+    afficherScene(f, voile) {
+        const zone = $('f-scene');
+        zone.hidden = !f.scene;
+        voile.classList.toggle('scene', !!f.scene);
+        voile.classList.toggle('vive', !!f.scene?.ligne);
+        if (!f.scene) { zone.replaceChildren(); this.humeurVue = null; return; }
+        dessinerScene(zone, f.scene, {
+            avant: this.humeurVue,
+            surMot: (id) => {
+                const b = $('f-choix').querySelector(`button[data-id="${id}"]`);
+                if (!b) return;
+                b.hidden = false;
+                b.classList.add('revele');
+                b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+        });
+        this.humeurVue = { qui: f.scene.qui, humeur: f.scene.humeur };
     }
 
     // Le menu : ce qui presse en haut, un onglet par volet, une tuile par action

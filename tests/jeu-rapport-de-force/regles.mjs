@@ -3,11 +3,12 @@ import { ficheZone, osParZone, zonesAppel, zoneSous } from '../../jeu-rapport-de
 import { chercherChemin, enLigne } from '../../jeu-rapport-de-force/js/chemin.js';
 import { Partie } from '../../jeu-rapport-de-force/js/jeu.js';
 import { SITUATIONS } from '../../jeu-rapport-de-force/js/situations.js';
-import { PERSONNES, FREINS, VOISINS, PROBLEMES, ZONES, EFFECTIF, REFRAIN, SLOGANS, MOTS } from '../../jeu-rapport-de-force/js/donnees.js';
+import { PERSONNES, FREINS, RELANCES, VOISINS, PROBLEMES, ZONES, EFFECTIF, REFRAIN, SLOGANS, MOTS } from '../../jeu-rapport-de-force/js/donnees.js';
 import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
 import { jouer, jouerSur } from './bot.mjs';
-import { Scrutin, majorite, Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee } from '../../jeu-rapport-de-force/js/duo.js';
+import { Scrutin, majorite, Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee, assembleeAttendue } from '../../jeu-rapport-de-force/js/duo.js';
 import { hasard } from '../../jeu-rapport-de-force/js/jeu.js';
+import * as donnees from '../../jeu-rapport-de-force/js/donnees.js';
 import { SCENES } from '../../jeu-rapport-de-force/js/scenes.js';
 
 let echecs = 0;
@@ -231,7 +232,7 @@ laisser(reprisee, 40);
 verifier(!reprisee.demarche.tournee && reprisee.etapeFaite('besoins') && Object.keys(reprisee.entendus).length > 0, 'les tournées se poursuivent après reprise et font remonter les besoins');
 laisser(methode, 40);
 verifier(methode.action('elections').choix.find((x) => x.id === 'salaries').bloque, 'pas d’AG des salarié·es sans cahier revendicatif');
-etape(methode, 'cahier', ['salaires', 'conditions', 'embauches'], ['ok'], ['ensemble']);
+etape(methode, 'cahier', ['salaires', 'conditions', 'embauches'], ['syndiques'], ['ok'], ['ensemble']);
 etape(methode, 'salaries', ['amener']);
 etape(methode, 'pointage', ['pointer']);
 verifier(methode.etapesFaites() === 7, `les sept étapes sont faites (${methode.etapesFaites()})`);
@@ -276,7 +277,8 @@ verifier(devant.length >= 1 && mur(devant[devant.length - 1].x, devant[devant.le
     const cahier = ['salaires', 'conditions', 'embauches'];
     const p = preparee();
     p.entendus = { salaires: 3, conditions: 2, embauches: 1 };
-    const vote = p.action('cahier').suite(cahier);
+    p.demarche.faites.besoins = 1;
+    const vote = p.action('cahier').suite(cahier).suite(['syndiques']);
     verifier(!!p.faits.cahier && !p.etapeFaite('cahier'), 'le cahier voté depuis le menu ne suffit pas : la 2e AG attend la liste');
     const liste = vote.suite(['ok']);
     verifier(liste.titre === 'La liste des candidat·es' && liste.choix.map((x) => x.id).join() === 'ensemble,habitues,bureau', 'et il enchaîne aussitôt sur la liste, sans « plus tard »');
@@ -304,7 +306,8 @@ verifier(devant.length >= 1 && mur(devant[devant.length - 1].x, devant[devant.le
     verifier(enCours.etapeFaite('cahier') && elue.etapeFaite('cahier'), 'ancienne sauvegarde en campagne ou élue : rien n’est redemandé');
     const an2 = preparee();
     an2.faits.elus = 4;
-    verifier(!an2.action('cahier').suite(cahier).suite, 'élections passées : le cahier ne redemande pas de liste');
+    an2.demarche.faites.besoins = 1;
+    verifier(!an2.action('cahier').suite(cahier).suite(['syndiques']).suite, 'élections passées : le cahier ne redemande pas de liste');
 }
 
 // ---------- Ce que le syndicat mène pendant la campagne, sans rien à choisir ----------
@@ -602,9 +605,9 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     p.adherents = 50;
     p.avancer(0.1);
     p.avancer(0.1);
-    verifier(p.courriers.length === 6 && p.courriers.slice(4).every((c) => c.de === 'Union départementale CGT'), 'le syndicat grandit : l’union départementale écrit, une seule fois');
+    verifier(p.courriers.slice(4).map((c) => c.id).join() === 'syndicat,cinquante,animer', 'le syndicat grandit : l’union départementale écrit, une seule fois, et l’union locale propose d’animer');
     const boite = p.ficheBoite();
-    verifier(boite.choix.length === 7 && boite.suite(['premier']).sousTexte.includes('Union locale') && p.courriers[0].lu && p.ficheBoite().suite(['ok']) === null, 'la messagerie s’ouvre et retient ce qui est lu');
+    verifier(boite.choix.length === 8 && boite.suite(['premier']).sousTexte.includes('Union locale') && p.courriers[0].lu && p.ficheBoite().suite(['ok']) === null, 'la messagerie s’ouvre et retient ce qui est lu');
     verifier(Partie.restaurer(p.exporter()).courriers[0].lu, 'les messages lus le restent après reprise');
     const ancienne = p.exporter();
     delete ancienne.courriers;
@@ -889,6 +892,263 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     const apres = new Partie(7).dialogue('samira').suite(['expliquer']);
     const copie = ficheAEnvoyer(apres, 'Alice');
     verifier(envoi.scene.mots.texto === 'ecouter' && envoi.scene.notes === undefined && copie.scene.fil.at(-1).moi && !JSON.stringify(copie).includes('Rémi'), 'le camarade voit la scène, sans la clé des réponses');
+}
+
+// ---------- Le cahier part de la consultation, et se vote entre syndiqué·es ----------
+{
+    const p = preparee();
+    const f = p.action('cahier');
+    verifier(!f.multiple && f.choix.some((c) => c.id === 'consulter'), 'pas de cahier sans avoir demandé aux collègues');
+    verifier(!seDecideADeux(p, 'cahier'), 'à deux, lancer la consultation n’est pas un vote sur le cahier');
+    verifier(p.action('elections').choix.find((c) => c.id === 'cahier').bloque?.includes('tournées'), 'la démarche attend aussi les tournées avant le cahier');
+    f.suite(['consulter']);
+    verifier(!!p.demarche.tournee && p.listeActions().find((a) => a.id === 'cahier').bloque, 'la consultation prend du temps : le cahier attend');
+    laisser(p, 40);
+    verifier(p.action('cahier').multiple && seDecideADeux(p, 'cahier'), 'les besoins entendus, le cahier s’écrit');
+    const cahier = ['salaires', 'conditions', 'embauches'];
+    const qui = p.action('cahier').suite(cahier);
+    const ids = (x) => x.choix.map((c) => c.id).join();
+    verifier(!p.faits.cahier && ids(qui) === 'syndiques,elargir_ag', `avant le syndicat, élargir se décide en AG (${ids(qui)})`);
+    p.annonces = [];
+    const { vote } = qui.suite(['syndiques']);
+    verifier(p.annonces.some((a) => JSON.stringify(a).includes('présenté aux salarié·es')), 'adopté, le cahier est montré aux salarié·es');
+    verifier(vote.pour + vote.contre + vote.abstention === p.adherents && vote.qui.includes('personne d’autre'), 'le cahier est la position du syndicat : les syndiqué·es le votent');
+
+    p.faits.cahier = null;
+    Object.assign(p.faits, { syndicat: true });
+    p.animation.commission = ['Aline', 'Farid'];
+    const large = p.action('cahier').suite(cahier);
+    verifier(ids(large) === 'syndiques,elargir_ag,elargir_ce,elargir_bureau', `le syndicat créé, la commission exécutive ou le bureau peuvent aussi le décider (${ids(large)})`);
+    const ouvert = large.suite(['elargir_bureau']).vote;
+    verifier(ouvert.pour + ouvert.contre + ouvert.abstention === p.interne && ouvert.qui.includes('syndiqué·es ou non'), 'vote élargi : tou·tes les mobilisé·es de l’entreprise');
+}
+
+// ---------- Les freins de la formation « Renforcer la CGT » ----------
+{
+    const nouveaux = ['jamais', 'absents', 'connaitre', 'soutien', 'irrealiste', 'loin', 'plustard', 'titulaire'];
+    const tires = Object.keys(FREINS).filter((id) => FREINS[id].indice);
+    const incomplets = [...new Set([...nouveaux, ...tires])].filter((id) => {
+        const f = FREINS[id];
+        return !f || !f.nom || !f.devine || !f.argument || !f.hesite?.length || !f.indice?.length
+            || RELANCES[id]?.length !== 4 || !RELANCES[id].every(Boolean);
+    });
+    verifier(!incomplets.length, `chaque frein tiré au sort a ses mots, sa réponse et sa question d’après ${incomplets.join(' ')}`);
+    verifier(nouveaux.every((id) => FREINS[id]?.indice?.length === 2) && ['lucas', 'kevin', 'ines'].every((x) => FREINS.titulaire?.sauf?.includes(x)),
+        'les freins de la formation ont deux façons de se dire, et « titulaire » épargne les précaires');
+
+    const parties = Array.from({ length: 200 }, (_, i) => new Partie(i + 1));
+    const porteurs = (p) => p.personnes.filter((x) => COLLEGUES[x.id] && x.frein === 'concurrence');
+    verifier(parties.every((p) => porteurs(p).length === 1 && porteurs(p)[0].niveau === 1 && p.personnes.every((x) => !x.autres.includes('concurrence'))),
+        '« pourquoi la CGT ? » se pose à chaque partie, chez un·e collègue de l’atelier, et toujours en deux temps');
+
+    const t = new Partie(1), qui = porteurs(t)[0] || t.personne('samira');
+    Object.assign(qui, { ecoute: true });
+    t.accueillir(qui, false);
+    let c = t.sceneCarte(qui).suite(['demander']).suite(['juste']);
+    verifier(/pourquoi la CGT/.test(c.texte) && c.choix.length === 3, 'après « pourquoi se syndiquer ? » vient « pourquoi la CGT ? »');
+
+    // Les réponses proposées à côté : on retrouve de quel frein vient chacune
+    const nu = (x) => x.replace(/^«\s*|\s*»$/g, '');
+    const deQui = (dis) => Object.keys(FREINS).find((id) => nu(FREINS[id].argument) === nu(dis));
+    const obligees = [['absents', 'experience'], ['soutien', 'delegation'], ['plustard', 'temps'], ['loin', 'image']];
+    const interdite = (vrai, faux) => faux === 'concurrence' || obligees.some(([a, b]) => (a === vrai && b === faux) || (b === vrai && a === faux)) || !!donnees.tropProches?.(vrai, faux);
+    const fautes = new Set();
+    for (const vrai of Object.keys(FREINS)) {
+        for (let g = 1; g <= 60; g++) {
+            const p = new Partie(g), x = p.personne('nadia');
+            if (vrai !== COLLEGUES.nadia.frein) {
+                Object.assign(x, { frein: vrai, indice: '« … »', autres: [] });
+                for (const f of p.pistes(x).fausses) if (interdite(vrai, deQui(f.dis))) fautes.add(`${vrai}/${deQui(f.dis)}`);
+            }
+            const premier = vrai === 'peur' ? 'cout' : 'peur';
+            Object.assign(x, { frein: premier, hesite: '« Hum. »', autres: [vrai], leve: true, ecoute: true });
+            for (const choix of p.sceneCarte(x).choix.filter((o) => o.id.startsWith('autre'))) {
+                const faux = deQui(choix.label);
+                if (interdite(vrai, faux)) fautes.add(`${vrai}/${faux} (second)`);
+            }
+        }
+    }
+    verifier(!fautes.size, `aucune fausse piste n’est trop proche du vrai frein ${[...fautes].slice(0, 6).join(' ')}`);
+
+    // Une ancienne sauvegarde : les freins sont retirés au sort, « autres » vient de l’ancien tirage
+    const ancienne = JSON.parse(JSON.stringify(new Partie(9).exporter()));
+    const futur = new Partie(9).personnes;
+    for (const g of ancienne.gens) g.autres = [futur.find((x) => x.id === g.id).frein, 'peur'].filter(Boolean);
+    const reprise = Partie.restaurer(ancienne);
+    verifier(reprise.personnes.every((x) => !x.autres.includes(x.frein) && !x.autres.includes('concurrence')),
+        'après reprise, le frein principal n’est jamais compté deux fois');
+}
+
+// ---------- Le parcours « Animer le syndicat », et l’AVS ----------
+{
+    const creer = (graine) => {
+        const p = new Partie(graine);
+        Object.assign(p, { niveau: 2, interne: 250, adherents: 40, confiance: 60, zones: { montage: 25, maintenance: 14 } });
+        p.faits.section = true;
+        return p;
+    };
+    const syndicat = (p) => { p.faits.syndicat = true; p.bureau = { sg: 'Nadia', tresorier: 'Ali' }; };
+    const choisir = (f, ...etapes) => etapes.reduce((x, id) => x.suite([].concat(id)), f);
+    const jouer = (p, ...etapes) => { p.delais.animation = 0; return choisir(p.ficheAnimation(), 'jouer', ...etapes); };
+
+    const p = creer(11);
+    p.avancer(0.1);
+    verifier(p.boutonAnimation().etat === 'verrou' && p.ficheAnimation().texte.includes('syndicat') && p.ficheAnimation().choix.length === 1, 'animer : verrouillé, et dit comment le débloquer');
+    p.accepterAnimation();
+    verifier(!p.animation.accepte, 'sans syndicat, rien à accepter');
+    syndicat(p);
+    p.avancer(0.1);
+    verifier(p.courriers.some((c) => c.id === 'animer') && p.boutonAnimation().etat === 'invite', 'le syndicat créé, l’union locale propose le parcours');
+    verifier(p.ficheCourrier('animer').suite(['non']) === null && !p.animation.accepte, '« Plus tard » laisse le cadenas');
+    const hub = p.ficheCourrier('animer').suite(['accepter']);
+    verifier(p.animation.accepte && hub.titre.includes('1/4') && p.boutonAnimation().texte.includes('1/4'), 'accepter le débloque');
+
+    // 1. Tout sur la même table
+    let confiance = p.confiance;
+    const rate1 = jouer(p, 'moi', 'moi', 'moi', 'moi');
+    verifier(p.animation.etape === 0 && p.confiance < confiance && rate1.lignes.length === 4, 'tout prendre sur soi : l’étape reste, et cela se paie');
+    verifier(p.ficheAnimation().choix[0].bloque?.includes('dans'), 'après une erreur, on rejoue un peu plus tard');
+    let cartes = p.adherents;
+    jouer(p, 'tres', 'bureau', 'bureau', 'vol');
+    verifier(p.animation.etape === 0 && p.adherents === cartes - 1, 'le bureau qui décide de tout : un·e camarade s’en va');
+    const election = jouer(p, 'tres', 'ce', 'bureau', 'vol');
+    verifier(!!election.multiple && election.choix.some((c) => c.id === 'tres') && election.choix.some((c) => c.id === 'sg'), 'dossiers répartis : reste à élire la commission de contrôle');
+    confiance = p.confiance;
+    choisir(election, ['tres', 'c0', 'c1']);
+    verifier(p.animation.etape === 0 && p.confiance < confiance && !p.animation.controle.length, 'qui tient les comptes ne les contrôle pas');
+    const vote1 = jouer(p, 'tres', 'ce', 'bureau', 'tres', ['c0', 'c1', 'c2']).vote;
+    verifier(vote1.pour + vote1.contre + vote1.abstention === p.adherents && p.animation.etape === 1, 'la commission de contrôle s’élit entre syndiqué·es');
+    verifier(p.animation.controle.length === 3 && !p.animation.controle.includes('Ali') && !p.animation.controle.includes('Nadia')
+        && p.ficheSyndicat().lignes.some((l) => l.nom === 'Commission financière de contrôle'), 'elle se lit dans la fiche du syndicat');
+
+    // 2. La direction a déjà son texte
+    verifier(p.ficheAnimation().choix[0].bloque?.includes('CSE'), 'négocier attend un·e délégué·e syndical·e');
+    p.faits.ds = true;
+    cartes = p.adherents;
+    jouer(p, 'seul');
+    verifier(p.animation.etape === 1 && p.adherents < cartes, 'le DS prépare seul : personne derrière, des cartes partent');
+    jouer(p, 'reunir', ['copie', 'grand']);
+    verifier(p.animation.etape === 1 && !p.animation.mission, 'sans partir du travail, le dossier ne tient pas');
+    jouer(p, 'reunir', ['vecu', 'sante', 'emploi'], 'ds');
+    verifier(p.animation.etape === 1 && !p.animation.mission, 'le DS ne dit pas oui à la place des syndiqué·es');
+    jouer(p, 'reunir', ['vecu', 'sante', 'emploi'], 'eux');
+    verifier(p.animation.mission?.type === 'compte' && p.infos <= 40 && !p.animation.pret, 'après la table, une mission : rendre compte');
+    p.avancer(0.1);
+    verifier(!p.animation.pret && p.ficheAnimation().texte.includes('80 %'), 'la mission se lit, avec son avancement');
+    const reprise = Partie.restaurer(JSON.parse(JSON.stringify(p.exporter())));
+    verifier(JSON.stringify(reprise.animation) === JSON.stringify(p.animation), 'la sauvegarde garde le parcours en cours');
+    p.action('informer').suite(['mail', 'direct', 'telephone']);
+    p.avancer(0.1);
+    verifier(p.animation.pret && p.boutonAnimation().etat === 'pret', 'tout le monde est à jour : mission remplie');
+    choisir(p.ficheAnimation(), 'valider', 'classer');
+    verifier(p.animation.etape === 1, 'un accord classé n’est pas un accord appliqué');
+    p.delais.animation = 0;
+    choisir(p.ficheAnimation(), 'valider', 'suivre');
+    verifier(p.animation.etape === 2 && !p.animation.pret && !p.animation.mission, 'vérifier avec les collègues : étape suivante');
+
+    // 3. « Je ne me représente pas »
+    cartes = p.adherents;
+    jouer(p, 'habituel');
+    verifier(p.animation.etape === 2 && p.adherents < cartes, 'un congrès à 17 h : la nuit n’y est pas');
+    jouer(p, 'equipes', 'successeur');
+    verifier(p.animation.etape === 2 && p.bureau.sg === 'Nadia', 'un successeur désigné d’avance ne tient pas');
+    jouer(p, 'equipes', 'criteres', ['presents', 'orateur', 'mandats']);
+    verifier(p.animation.etape === 2, 'de mauvais critères');
+    jouer(p, 'equipes', 'criteres', ['services', 'mixte', 'formation'], 'apres');
+    verifier(p.animation.etape === 2, 'un désaccord repoussé revient');
+    const vote3 = jouer(p, 'equipes', 'criteres', ['services', 'mixte', 'formation'], 'debat').vote;
+    verifier(!!vote3 && p.animation.etape === 3 && p.bureau.sg !== 'Nadia' && p.bureau.tresorier === 'Ali', 'le congrès renouvelle la direction');
+    verifier(p.ficheSyndicat().lignes.some((l) => l.nom === 'Commission exécutive' && l.texte.includes(p.bureau.sg)), 'la commission exécutive se lit dans la fiche');
+    const melange = [];
+    for (let g = 1; g <= 40; g++) {
+        const c = creer(g);
+        syndicat(c);
+        Object.assign(c.animation, { accepte: true, etape: 2, controle: c.horsBureau(3) });
+        jouer(c, 'equipes', 'criteres', ['services', 'mixte', 'formation'], 'debat');
+        if (c.animation.commission.some((n) => c.animation.controle.includes(n))) melange.push(g);
+    }
+    verifier(!melange.length, 'qui contrôle les comptes n’entre pas dans la direction');
+
+    // 4. Voté, et après ?
+    p.tresorerie = 500;
+    jouer(p, 'flou');
+    verifier(p.animation.etape === 3 && !p.animation.mission, '« développer la CGT » n’est pas un objectif');
+    jouer(p, 'mesure', 'tract');
+    jouer(p, 'mesure', 'etat', ['moi', 'c0']);
+    jouer(p, 'mesure', 'etat', ['c0', 'c1'], 'tout');
+    jouer(p, 'mesure', 'etat', ['c0', 'c1'], 'prevu', 'fin');
+    verifier(p.animation.etape === 3 && !p.animation.mission && p.tresorerie === 500, 'sans état des lieux, sans nom, sans argent ou sans point : le plan ne part pas');
+    jouer(p, 'mesure', 'etat', ['c0', 'c1'], 'prevu', 'mi');
+    const m = p.animation.mission;
+    verifier(m?.type === 'plan' && p.tresorerie < 500 && m.but === m.depart + 2 && m.depart === 0, 'le plan voté : un service sans CGT, un budget, une mission');
+    p.avancer(0.1);
+    verifier(!p.animation.pret && p.ficheAnimation().texte.includes('mi-route'), 'la mission demande aussi un point à mi-route');
+    p.zones[m.zone] = m.but; p.adherents += 2;
+    p.suivreAnimation();
+    verifier(!p.animation.pret, 'des cartes sans le point : pas fini');
+    choisir(p.ficheAnimation(), 'point', 'attendre');
+    verifier(!p.animation.mission.point, 'laisser filer l’imprévu ne l’efface pas');
+    p.delais.animation = 0;
+    choisir(p.ficheAnimation(), 'point', 'ajuster');
+    p.suivreAnimation();
+    verifier(p.animation.mission.point && p.animation.pret, 'on ajuste au point prévu : mission remplie');
+    const avant = p.rapport;
+    const fin = choisir(p.ficheAnimation(), 'valider');
+    verifier(p.animationFinie() && fin.texte.includes('On fait tout ça pour gagner') && p.boutonAnimation().etat === 'fini', 'parcours réussi : on fait tout ça pour gagner');
+    verifier(p.rapport > avant && p.courriers.some((c) => c.id === 'anime'), 'à la clé : du rapport de force et un message de l’UL');
+
+    // L’AVS, à partir de trente
+    const q = creer(12);
+    syndicat(q);
+    q.adherents = 29;
+    q.zones = { montage: 20, maintenance: 8 };
+    verifier(q.listeActions().find((a) => a.id === 'avs').bloque.includes('30') && !q.avsDemandee(), 'à 29, pas encore d’AVS');
+    q.adherents = 30; q.repartir();
+    q.releverCourrier();
+    verifier(q.avsDemandee() && q.evenementPret(), 'à 30, la question se pose');
+    verifier(assembleeAttendue(q) === 'avs' && assembleesPossibles(q).includes('avs') && seDecideADeux(q, 'avs'), 'à plusieurs, elle se décide ensemble');
+    const mois = (x) => { x.jour = x.prochaineCotisation; x.encaisser(); };
+    mois(q);
+    verifier(q.adherents === 30 && q.annonces.some((a) => a.texte.includes('CoGiTiel')), 'le premier mois sans AVS : une alerte');
+    mois(q);
+    verifier(q.adherents < 30, 'ensuite, sans suivi, des cartes se perdent');
+    q.adherents = 40; q.repartir();
+    const f = q.a_avs();
+    f.suite(['bureau']);
+    verifier(!q.avs, 'désigné·e par le bureau : pas sans les syndiqué·es');
+    const elu = q.a_avs().suite(['ag']);
+    verifier(!!q.avs && elu.vote.adopte && elu.vote.pour + elu.vote.contre + elu.vote.abstention === 40 && !['Nadia', 'Ali'].includes(q.avs), 'l’AVS est choisi·e en assemblée');
+    verifier(q.ficheSyndicat().lignes.some((l) => l.texte.includes(q.avs) && l.texte.includes('CoGiTiel')), 'affiché·e dans la fiche, avec CoGiTiel à jour');
+    cartes = q.adherents;
+    mois(q);
+    verifier(q.adherents === cartes && !q.avsDemandee() && q.listeActions().find((a) => a.id === 'avs').fini, 'avec un·e AVS, les cartes restent');
+    const perte = (avs) => { const x = creer(13); syndicat(x); x.avs = avs; x.malaise = 50; x.adherents = 100; x.infos = 0; x.repartir(); x.vivre(); return 100 - x.adherents; };
+    verifier(perte('Lina') > 0 && perte('Lina') < perte(null), 'des syndiqué·es suivi·es partent moins');
+    const garde = Partie.restaurer(JSON.parse(JSON.stringify(q.exporter())));
+    verifier(garde.avs === q.avs, 'la sauvegarde garde l’AVS');
+
+    // Une partie enregistrée avant tout cela
+    const vieille = creer(14);
+    syndicat(vieille);
+    const donnees = vieille.exporter();
+    for (const k of ['animation', 'avs', 'avsPropose', 'moisSansAvs']) delete donnees[k];
+    const r = Partie.restaurer(donnees);
+    r.avancer(0.1);
+    verifier(r.avs === null && !r.animation.accepte && r.boutonAnimation().etat === 'invite' && r.courriers.some((c) => c.id === 'animer' && !c.lu), 'une ancienne sauvegarde reçoit la proposition et continue');
+}
+
+// ---------- Le cahier arme la lutte : ses revendications vont à la direction ----------
+{
+    const p = preparee();
+    Object.assign(p, { niveau: 5, interne: 400, caisse: 9000, confiance: 90 });
+    const bloque = (id) => p.listeActions().find((a) => a.id === id).bloque;
+    verifier(!!bloque('debrayage') && !!bloque('reconductible'), 'sans cahier, ni débrayage ni grève reconductible');
+    p.faits.cahier = ['salaires', 'conditions', 'embauches'];
+    for (const id of ['debrayage', 'piquet', 'reconductible']) {
+        p.faits.debrayage = id === 'piquet';
+        const f = p.action(id);
+        verifier(/Salaires, Embauches, Conditions de travail/.test(f.texte) && /préavis/.test(f.texte), `${id} : les revendications du cahier sont sur la note remise à la direction`);
+    }
 }
 
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');

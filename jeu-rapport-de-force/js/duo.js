@@ -41,6 +41,7 @@ const ASSEMBLEES = {
     section: 'Créer la section syndicale',
     syndiquer: 'Assemblée des syndiqué·es : la campagne',
     syndicat: 'Créer le syndicat CGT Korvane',
+    avs: 'Désigner l’animateur·rice à la vie syndicale',
     assemblee: 'Assemblée des syndiqué·es',
     cahier: 'AG : le cahier revendicatif',
     elections: 'La démarche des élections du CSE',
@@ -56,6 +57,8 @@ const zoneDeSection = (id) => (id.startsWith('s:') ? ZONES.find((z) => z.id === 
 // « s:montage » : la section d'un service. Avant la section, proposer la carte autour de soi n'est pas une AG
 export function seDecideADeux(partie, id) {
     if (zoneDeSection(id)) return true;
+    // Sans consultation, le « cahier » lance des tournées : personne n’a encore rien à voter
+    if (id === 'cahier' && !partie.consulte) return false;
     return Object.hasOwn(ASSEMBLEES, id) && (id !== 'syndiquer' || !!partie.faits.section);
 }
 
@@ -77,6 +80,7 @@ export function tenirAssemblee(partie, id) {
 export function assembleeAttendue(partie) {
     if (partie.departsEnAttente || partie.bilans.length || partie.rivalPret || partie.prochaineReunion <= 0 || (!partie.incident && partie.prochainIncident <= 0)) return null;
     if (partie.syndicatDemande()) return 'syndicat';
+    if (partie.avsDemandee()) return 'avs';
     if (partie.assembleePrete()) return 'assemblee';
     if (partie.prochaineSection <= 0 && partie.sectionAProposer()) return `s:${partie.sectionAProposer().id}`;
     return null;
@@ -87,6 +91,7 @@ export function reporterAssemblee(partie, id) {
     const z = zoneDeSection(id);
     if (z) { partie.sectionsProposees[z.id] = true; partie.prochaineSection = 75; }
     else if (id === 'syndicat') partie.syndicatPropose = true;
+    else if (id === 'avs') partie.avsPropose = true;
     else if (id === 'assemblee') partie.prochaineAssemblee = 60;
 }
 

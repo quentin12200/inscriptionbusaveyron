@@ -54,6 +54,7 @@ export const CAMPAGNE = {
         v += 12 * Math.min(1, this.formes.impliquer / this.adherents);
         v += Math.min(8, 2 * Object.keys(this.sections).length) + Math.min(8, 2 * this.decisions.length);
         v += (this.faits.syndicat ? 4 : 0) + Math.min(6, 2 * this.stats.tenues);
+        v += this.avs ? 3 : 0; // quelqu’un suit les syndiqué·es
         return Math.round(borne(v, 0, 100));
     },
 
@@ -135,7 +136,8 @@ export const CAMPAGNE = {
         if (!this.faits.section) return;
         const vie = this.vieSyndicale();
         if (vie < 40 && this.adherents > NOYAU) {
-            const n = this.perdreCartes(Math.min(this.adherents - NOYAU, Math.max(1, Math.round(this.adherents * 0.06))));
+            // Des syndiqué·es suivi·es (AVS) partent deux fois moins
+            const n = this.perdreCartes(Math.min(this.adherents - NOYAU, Math.max(1, Math.round(this.adherents * (this.avs ? 0.03 : 0.06)))));
             if (n) this.annoncer(`${n} syndiqué·e(s) ne reprennent pas leur carte : ${this.raisonDuMalaise()}.`, 'patron');
         }
         const r = this.rival;

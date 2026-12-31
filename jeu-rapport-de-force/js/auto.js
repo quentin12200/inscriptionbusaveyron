@@ -14,7 +14,7 @@ export const PROFILS = {
 
 const BONS = ['ecouter', 'aider', 'collectif', 'convaincre', 'commun', 'ag', 'comptes', 'accompagner', 'cse', 'conf', 'defendre', 'bilan', 'voter', 'merci', 'collecte', 'ok', 'table', 'devant', 'public', 'tract', 'faits', 'exiger', 'garder', 'orienter', 'verifier', 'bloc', 'ecrit', 'redemander', 'chiffres', 'partage', 'mandat', 'salle', 'rester', 'droit', 'bon', 'ensemble', 'consulter', 'candidats', 'debat', 'volontaires', 'tous', 'equipes', 'terrain', 'preuves', 'reunion', 'construire', 'amener', 'pointer', 'syndicalisation'];
 const SEULS = ['bureau', 'presents', 'seul', 'lire', 'designer', 'annoncer', 'remi', 'nommer', 'menace', 'action', 'moi', 'barrer', 'seuls', 'affiches', 'insulte', 'voter', 'ag', 'devant', 'tract', 'public', 'colere', 'tenir', 'ok', 'table', 'bilan', 'commun', 'collecte', 'porte', 'merci', 'rien', 'mail', 'affiche'];
-const ORDRE = ['section', 'cahier', 'elections', 'syndicat', 'debrayage', 'piquet', 'ul', 'ud', 'inter', 'manif', 'reconductible'];
+const ORDRE = ['section', 'cahier', 'elections', 'syndicat', 'avs', 'debrayage', 'piquet', 'ul', 'ud', 'inter', 'manif', 'reconductible'];
 
 export function simuler(graine, profil, { partie = new Partie(graine), observer = null, toursMax = 1500 } = {}) {
     const p = partie, r = hasard(graine * 7 + 1);
@@ -42,6 +42,7 @@ export function simuler(graine, profil, { partie = new Partie(graine), observer 
             if (utiles.length) return r() < 0.85 ? [utiles[Math.floor(r() * utiles.length)]] : auHasard();
         }
         if (libres.includes('carte')) return ['carte'];
+        if (libres.includes('consulter')) return ['consulter'];
         if (s.titre === 'Élections du CSE : la démarche') {
             // Qui suit la démarche fait les étapes l’une après l’autre ; le pressé file au vote
             const reste = s.choix.filter((c) => DEMARCHE_ETAPES.some(([id]) => id === c.id));

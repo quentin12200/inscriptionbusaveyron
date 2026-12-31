@@ -439,6 +439,21 @@ body.tactile .aide kbd { display: inline-block; }
 .bulle.parole { background: #fff; color: #17131a; border: 2px solid #b84d00; max-width: 200px; width: max-content; white-space: normal; text-align: center; font-size: 0.85rem; z-index: 2; }
 .message.parole { border-color: #ffb37a; }
 
+/* À voix haute : le bouton du micro, avec les commandes, ou par-dessus une fenêtre ouverte */
+#voix { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; max-width: min(300px, 70vw); }
+#voix[hidden], #voix [hidden], .v-audio { display: none; }
+#voix p { margin: 0; }
+#voix button { padding: 9px 13px; font-size: 0.85rem; background: rgb(15, 14, 24); }
+#voix .v-micro[aria-pressed="true"] { border-color: var(--rouge); box-shadow: 0 0 0 2px var(--rouge); }
+#voix .v-ecouter { border-color: var(--jaune); color: var(--jaune); }
+.v-qui { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.v-qui span { background: rgb(15, 14, 24); border: 1px solid var(--bord); border-radius: 20px; padding: 3px 9px; font-size: 0.75rem; }
+.v-qui span.parle { border-color: #62e39b; color: #c6ffdd; box-shadow: 0 0 8px rgba(98, 227, 155, 0.6); }
+.v-info:empty { display: none; }
+.v-info { background: rgb(15, 14, 24); border: 1px solid #ffb37a; border-radius: 10px; padding: 6px 10px; font-size: 0.78rem; text-align: right; }
+#voix.devant { position: fixed; z-index: 25; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); max-width: calc(100vw - 16px); flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+body.voix-devant .voile { padding-bottom: calc(var(--voix, 44px) + 16px + env(safe-area-inset-bottom)); }
+
 /* La messagerie */
 #b-courrier { position: relative; }
 #b-courrier em { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--rouge); font: 700 0.68rem/18px system-ui, sans-serif; font-style: normal; }

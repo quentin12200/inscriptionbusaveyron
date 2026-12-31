@@ -1,7 +1,8 @@
 // Jouer à plusieurs, côté invité : un·e syndiqué·e de base de Korvane. La partie est chez l'hôte ;
 // cet écran en reçoit une copie, et demande à l'hôte de faire ce que l'on choisit.
 
-import { joindre, codeValide } from './reseau.js';
+import { joindre, codeValide, glace } from './reseau.js';
+import { creerVoix } from './voix.js';
 import { Partie } from './jeu.js';
 import { nettoyerNom, zoneConnue, assembleesPossibles, titreAssemblee } from './duo.js';
 import { ZONES } from './donnees.js';
@@ -28,6 +29,7 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
 
     const dire = (texte) => { $('j-etat').textContent = texte; };
     const envoyer = (m) => liaison?.envoyer(m);
+    const voix = creerVoix({ glace, signaler: (a, s) => envoyer({ t: 'voix', a, s }), annoncer: (micro) => envoyer({ t: 'voix', micro }) });
 
     // ---------- L'accueil : un prénom, un service ----------
     for (const bloc of document.querySelectorAll('#accueil .vues, #accueil [data-vue], #b-commencer, #b-continuer, #b-inviter, #b-inviter-pause, #b-recommencer')) bloc.hidden = true;
@@ -61,6 +63,7 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
                 surMessage: recevoir,
                 surCoupure: () => {
                     coupe = true;
+                    voix.couper();
                     fermerFenetre();
                     for (const f of [convocation, attenteVote, assemblee]) if (f) ui.remplacer(f, null);
                     convocation = attenteVote = assemblee = proposition = null;
@@ -207,6 +210,7 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
         if (m.t === 'bienvenue') { moi.nom = nettoyerNom(m.nom); foule.incarner(foule.joueur, moi.nom); moi.zone = zoneConnue(m.zone); pret = true; return; }
         if (m.t === 'etat') { coupe = false; recevoirEtat(m); return; }
         if (!entre) return;
+        if (m.t === 'voix') { if (m.qui) voix.participants(m.moi, m.qui); else voix.signal(m.de, m.s); return; }
         if (m.t === 'parole') { entendre(m.texte, m.de); return; }
         if (m.t === 'pos') {
             if (!remi) {

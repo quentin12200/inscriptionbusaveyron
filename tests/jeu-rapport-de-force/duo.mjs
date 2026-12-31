@@ -305,6 +305,29 @@ try {
     }
     console.log('✔ l’invité consulte le syndicat et le plan');
 
+    // La vue plan chez l’invité : la fiche d’un service, un toucher pour aller, et retour en 3D
+    await invite.tap('#b-vue');
+    await attendre(invite, () => !document.getElementById('vue-plan').hidden);
+    await invite.waitForTimeout(1500);
+    const ou = () => invite.evaluate(() => { const j = window.__jeu.foule.joueur; return [j.x, j.z]; });
+    const avantPlan = await ou();
+    const but = await invite.evaluate(() => {
+        const { plan, foule } = window.__jeu, j = foule.joueur;
+        for (const [dx, dz] of [[0, -7], [0, 7], [-7, 0], [7, 0], [5, -5], [-5, -5]]) {
+            const q = plan.projeter(j.x + dx, 0, j.z + dz);
+            if (document.elementFromPoint(q.x, q.y)?.id === 'vue-plan') return q;
+        }
+        return null;
+    });
+    if (!but) throw new Error('vue plan : rien à toucher autour de l’invité');
+    await invite.touchscreen.tap(but.x, but.y);
+    await attendre(invite, ([x, z]) => !!window.__jeu.ui.fiche || Math.hypot(window.__jeu.foule.joueur.x - x, window.__jeu.foule.joueur.z - z) > 1, avantPlan);
+    await photo(invite, '06-invite-plan');
+    await fermerTout(invite);
+    await invite.tap('#b-vue');
+    await attendre(invite, () => document.getElementById('vue-plan').hidden && !document.body.classList.contains('vue-plan'));
+    console.log('✔ l’invité passe en vue plan, y va d’un toucher, et revient en 3D');
+
     // La messagerie : ce que l'invité a lu reste lu chez lui, sans toucher à celle de l'hôte
     await attendre(invite, () => window.__jeu.partie.courriers.some((c) => c.id === 'premier' && !c.lu));
     await invite.tap('#b-courrier');

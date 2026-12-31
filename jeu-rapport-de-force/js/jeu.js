@@ -928,35 +928,61 @@ export class Partie {
         if (!f.cahier && !this.consulte) return this.ficheConsulter();
         return {
             titre: 'Cahier revendicatif',
-            texte: 'Choisis de 3 à 5 revendications à proposer aux syndiqué·es. Ce qui vient de tes collègues sera mieux soutenu.',
+            texte: 'Le cahier se construit avec les attentes et les besoins des salarié·es. Choisis de 3 à 5 revendications : ce qui vient de tes collègues sera mieux soutenu.',
             multiple: { min: 3, max: 5 },
             choix: REVENDICATIONS.map((r) => ({
                 id: r.id,
                 label: r.nom + (this.entendus[r.id] ? ` · entendu ${this.entendus[r.id]} fois` : ''),
                 detail: r.detail
             })),
-            suite: (ids) => {
-                const entendus = Object.keys(this.entendus);
-                const couverts = entendus.filter((k) => ids.includes(k)).length;
-                const couverture = entendus.length ? couverts / entendus.length : 0.4;
-                const vote = this.voterSyndiques(0.5 + 0.34 * couverture + 0.12 * (this.demarche.faites.besoins || 0) + (this.confiance - 50) * 0.004);
-                if (!vote.adopte) {
-                    this.delais.cahier = 8;
-                    this.changer({ confiance: 1 });
-                    return { ...this.info('L’AG renvoie le texte', 'Des syndiqué·es n’y retrouvent pas leur service. On retravaille.', 'Conseil : écoute davantage, puis reprends ce qui te remonte.'), vote };
-                }
-                this.faits.cahier = ids.slice();
-                this.nouvelle(45);
-                this.changer({ confiance: 5, opinion: ids.some((i) => i === 'services' || i === 'retraite') ? 5 : 2, interne: this.entier(3, 6) });
-                const fiche = { ...this.info('Cahier revendicatif adopté', 'C’est la position du syndicat : les syndiqué·es l’ont décidée, et la portent devant tou·tes les salarié·es.'), vote };
-                // Tant que les élections sont à venir, la même AG enchaîne sur la liste
-                if (!f.elus && !this.demarche.liste) {
-                    fiche.choix = [{ id: 'ok', label: 'Passer à la liste des candidat·es' }];
-                    fiche.suite = () => this.ficheListe();
-                }
-                return fiche;
-            }
+            suite: (ids) => this.ficheQuiVote(ids)
         };
+    }
+
+    // Le cahier est la position du syndicat : ses syndiqué·es le votent. Il peut décider d’élargir
+    ficheQuiVote(ids) {
+        const choix = [
+            { id: 'syndiques', label: 'Les syndiqué·es le votent', detail: 'La position du syndicat, portée ensuite devant tou·tes.' },
+            { id: 'elargir_ag', label: 'Élargir : décision de l’AG des syndiqué·es', detail: 'Tou·tes les salarié·es mobilisé·es voteront.' },
+            ...(this.animation.commission.length ? [{ id: 'elargir_ce', label: 'Élargir : décision de la commission exécutive', detail: 'Tou·tes les salarié·es mobilisé·es voteront.' }] : []),
+            ...(this.faits.syndicat ? [{ id: 'elargir_bureau', label: 'Élargir : décision du bureau du syndicat', detail: 'Tou·tes les salarié·es mobilisé·es voteront.' }] : [])
+        ];
+        return {
+            genre: 'action',
+            titre: 'Qui vote le cahier ?',
+            texte: 'D’ordinaire, les syndiqué·es. Le syndicat peut aussi décider d’ouvrir le vote plus largement.',
+            choix,
+            suite: ([c]) => this.faits.cahier || !choix.some((x) => x.id === c) ? null : this.voterCahier(ids, c !== 'syndiques')
+        };
+    }
+
+    voterCahier(ids, elargi) {
+        const f = this.faits;
+        const entendus = Object.keys(this.entendus);
+        const couverts = entendus.filter((k) => ids.includes(k)).length;
+        const couverture = entendus.length ? couverts / entendus.length : 0.4;
+        const appui = 0.36 * couverture + 0.12 * (this.demarche.faites.besoins || 0) + (this.confiance - 50) * 0.004;
+        // Plus on est nombreux à voter, plus il faut que chaque service s’y retrouve
+        const vote = elargi ? this.voter(0.42 + appui) : this.voterSyndiques(0.5 + appui);
+        if (!vote.adopte) {
+            this.delais.cahier = 8;
+            this.changer({ confiance: 1 });
+            return { ...this.info('Le texte est renvoyé', 'Des votant·es n’y retrouvent pas leur service. On retravaille.', 'Conseil : écoute davantage, puis reprends ce qui te remonte.'), vote };
+        }
+        this.faits.cahier = ids.slice();
+        this.nouvelle(45);
+        // Parti des salarié·es, il leur revient : on le leur montre
+        this.annoncer('📋 Le cahier est présenté aux salarié·es, service par service : « Il part de ce que vous avez dit. »', 'bien');
+        this.changer({ confiance: 5, opinion: ids.some((i) => i === 'services' || i === 'retraite') ? 5 : 2, interne: this.entier(3, 6) + (elargi ? 3 : 0) });
+        const fiche = { ...this.info('Cahier revendicatif adopté', elargi
+            ? 'Le syndicat a ouvert le vote : des salarié·es sans carte ont décidé avec vous. Le cahier est ensuite montré à tou·tes.'
+            : 'C’est la position du syndicat : les syndiqué·es l’ont décidée. Le cahier est ensuite montré à tou·tes les salarié·es, qui y retrouvent leurs besoins.'), vote };
+        // Tant que les élections sont à venir, la même AG enchaîne sur la liste
+        if (!f.elus && !this.demarche.liste) {
+            fiche.choix = [{ id: 'ok', label: 'Passer à la liste des candidat·es' }];
+            fiche.suite = () => this.ficheListe();
+        }
+        return fiche;
     }
 
     a_elections() { return this.ficheDemarche(); }

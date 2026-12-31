@@ -232,7 +232,7 @@ laisser(reprisee, 40);
 verifier(!reprisee.demarche.tournee && reprisee.etapeFaite('besoins') && Object.keys(reprisee.entendus).length > 0, 'les tournées se poursuivent après reprise et font remonter les besoins');
 laisser(methode, 40);
 verifier(methode.action('elections').choix.find((x) => x.id === 'salaries').bloque, 'pas d’AG des salarié·es sans cahier revendicatif');
-etape(methode, 'cahier', ['salaires', 'conditions', 'embauches'], ['ok'], ['ensemble']);
+etape(methode, 'cahier', ['salaires', 'conditions', 'embauches'], ['syndiques'], ['ok'], ['ensemble']);
 etape(methode, 'salaries', ['amener']);
 etape(methode, 'pointage', ['pointer']);
 verifier(methode.etapesFaites() === 7, `les sept étapes sont faites (${methode.etapesFaites()})`);
@@ -278,7 +278,7 @@ verifier(devant.length >= 1 && mur(devant[devant.length - 1].x, devant[devant.le
     const p = preparee();
     p.entendus = { salaires: 3, conditions: 2, embauches: 1 };
     p.demarche.faites.besoins = 1;
-    const vote = p.action('cahier').suite(cahier);
+    const vote = p.action('cahier').suite(cahier).suite(['syndiques']);
     verifier(!!p.faits.cahier && !p.etapeFaite('cahier'), 'le cahier voté depuis le menu ne suffit pas : la 2e AG attend la liste');
     const liste = vote.suite(['ok']);
     verifier(liste.titre === 'La liste des candidat·es' && liste.choix.map((x) => x.id).join() === 'ensemble,habitues,bureau', 'et il enchaîne aussitôt sur la liste, sans « plus tard »');
@@ -307,7 +307,7 @@ verifier(devant.length >= 1 && mur(devant[devant.length - 1].x, devant[devant.le
     const an2 = preparee();
     an2.faits.elus = 4;
     an2.demarche.faites.besoins = 1;
-    verifier(!an2.action('cahier').suite(cahier).suite, 'élections passées : le cahier ne redemande pas de liste');
+    verifier(!an2.action('cahier').suite(cahier).suite(['syndiques']).suite, 'élections passées : le cahier ne redemande pas de liste');
 }
 
 // ---------- Ce que le syndicat mène pendant la campagne, sans rien à choisir ----------
@@ -905,8 +905,22 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     verifier(!!p.demarche.tournee && p.listeActions().find((a) => a.id === 'cahier').bloque, 'la consultation prend du temps : le cahier attend');
     laisser(p, 40);
     verifier(p.action('cahier').multiple && seDecideADeux(p, 'cahier'), 'les besoins entendus, le cahier s’écrit');
-    const { vote } = p.action('cahier').suite(['salaires', 'conditions', 'embauches']);
+    const cahier = ['salaires', 'conditions', 'embauches'];
+    const qui = p.action('cahier').suite(cahier);
+    const ids = (x) => x.choix.map((c) => c.id).join();
+    verifier(!p.faits.cahier && ids(qui) === 'syndiques,elargir_ag', `avant le syndicat, élargir se décide en AG (${ids(qui)})`);
+    p.annonces = [];
+    const { vote } = qui.suite(['syndiques']);
+    verifier(p.annonces.some((a) => JSON.stringify(a).includes('présenté aux salarié·es')), 'adopté, le cahier est montré aux salarié·es');
     verifier(vote.pour + vote.contre + vote.abstention === p.adherents && vote.qui.includes('personne d’autre'), 'le cahier est la position du syndicat : les syndiqué·es le votent');
+
+    p.faits.cahier = null;
+    Object.assign(p.faits, { syndicat: true });
+    p.animation.commission = ['Aline', 'Farid'];
+    const large = p.action('cahier').suite(cahier);
+    verifier(ids(large) === 'syndiques,elargir_ag,elargir_ce,elargir_bureau', `le syndicat créé, la commission exécutive ou le bureau peuvent aussi le décider (${ids(large)})`);
+    const ouvert = large.suite(['elargir_bureau']).vote;
+    verifier(ouvert.pour + ouvert.contre + ouvert.abstention === p.interne && ouvert.qui.includes('syndiqué·es ou non'), 'vote élargi : tou·tes les mobilisé·es de l’entreprise');
 }
 
 // ---------- Les freins de la formation « Renforcer la CGT » ----------

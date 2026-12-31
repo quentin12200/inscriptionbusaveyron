@@ -536,6 +536,7 @@ export const VIE = {
     },
 
     issueReunion(choix, replique = 0) {
+        this.refrain();
         // Plus il y a de cartes dans la salle, moins son discours passe
         const chances = 0.2 + Math.min(0.55, this.adherents / 180) + (this.confiance - 60) * 0.006 + (this.infos >= 80 ? 0.08 : -0.05)
             + Math.min(0.12, this.relais.length * 0.04) + { faits: 0.12, question: 0.1, colere: -0.2 }[choix] + replique;
@@ -559,6 +560,7 @@ export const VIE = {
         const { retraites, partants } = this.departsEnAttente;
         const terminer = (garder, orienter) => {
             this.departsEnAttente = null;
+            this.refrain();
             if (garder) this.retraites += retraites; else this.faute(4);
             if (orienter) { this.orientes += partants; this.liens += 1; }
             this.changer({ confiance: (garder ? 2 : -2) + (orienter ? 2 : -2) });
@@ -706,6 +708,7 @@ export const VIE = {
         this.incident = null;
         this.changer({ confiance: p.adherent ? -12 : -8 });
         this.faute(10);
+        this.refrain();
         if (p.adherent && this.adherents > 2) this.adherents--;
         return this.info(`${p.nom} est resté·e seul·e`, p.adherent
             ? 'La carte n’a protégé personne ce jour-là. Ça se dit, et des doutes s’installent.'
@@ -751,6 +754,7 @@ export const VIE = {
     issueBloc(choix) {
         const p = this.personne(this.incident.id);
         this.incident = null;
+        this.refrain();
         if (choix === 'insulte') {
             this.changer({ confiance: -3, opinion: -4, pression: 4 });
             return this.info('Le chef retourne la situation', `Il parle maintenant d’agression. ${p.nom} passe au second plan : il faudra s’expliquer.`);
@@ -1158,7 +1162,7 @@ export const VIE = {
             infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80, incident: null, prochainIncident: 50, justifie: false,
             demandesSyndiques: [], demandesVues: [], dernierTract: null,
             prochainEvenement: 80, prochainSpontane: 14, prioriteNego: null,
-            campagne: null, campagneCse: null, demarche: demarcheVide(), bilans: [], malaise: Math.round(this.malaise / 2), prochaineVie: 45, risque: -40, rivalAnnonce: false, rivalPret: false,
+            campagne: null, campagneCse: null, demarche: demarcheVide(), travaux: [], bilans: [], malaise: Math.round(this.malaise / 2), prochaineVie: 45, risque: -40, rivalAnnonce: false, rivalPret: false,
             // Une organisation installée ne disparaît pas avec l’année
             rival: this.rival && this.rival.audience > 8 ? { ...this.rival, audience: Math.round(this.rival.audience / 2) } : null
         });

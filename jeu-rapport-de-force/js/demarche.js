@@ -2,7 +2,7 @@
 // Les étapes sont conseillées : on peut en sauter, et cela se voit dans les voix.
 // Ces méthodes complètent la classe Partie.
 
-import { ZONES, EFFECTIF, REVENDICATIONS } from './donnees.js';
+import { ZONES, EFFECTIF, REVENDICATIONS, REFRAIN } from './donnees.js';
 
 export const ETAPES = [
     ['forces', 'Avant', 'Connaître nos forces, service par service'],
@@ -14,23 +14,29 @@ export const ETAPES = [
     ['pointage', 'Pendant', 'La dernière ligne droite : le pointage']
 ];
 // Ce que chaque étape ajoute aux voix, quand elle est bien faite
-const APPORT = { forces: 0.03, plan: 0.03, ag1: 0.05, besoins: 0.08, salaries: 0.08, pointage: 0.06 };
+const APPORT = { forces: 0.03, plan: 0.03, ag1: 0.04, besoins: 0.07, salaries: 0.07, pointage: 0.04 };
+// La liste compte aussi, selon la façon de la composer. « ancienne » : campagne enregistrée avant ce choix
+const LISTES = { ensemble: 0.05, habitues: -0.02, bureau: -0.05, ancienne: 0.05 };
+// La boucle : syndicalisation, élections, mobilisation, et on recommence
+const BOUCLE = '🔁 Des cartes pour gagner les élections, des élu·es pour mobiliser, des luttes qui font de nouvelles cartes : et on recommence.';
 const PAS_TOURNEE = 4;
 
-export const demarcheVide = () => ({ faites: {}, cibles: [], tournee: null });
+export const demarcheVide = () => ({ faites: {}, cibles: [], tournee: null, liste: null });
 
 export const DEMARCHE = {
-    etapeFaite(id) { return id === 'cahier' ? !!this.faits.cahier : this.demarche.faites[id] !== undefined; },
+    // La 2e AG n’est faite que si le cahier est voté et la liste composée
+    etapeFaite(id) { return id === 'cahier' ? !!(this.faits.cahier && this.demarche.liste) : this.demarche.faites[id] !== undefined; },
     etapesFaites() { return ETAPES.filter(([id]) => this.etapeFaite(id)).length; },
 
-    // Ce que la préparation vaut le jour du vote : de 0,82 (rien) à 1,15 (tout, et bien)
+    // Ce que la préparation vaut le jour du vote : autour de 0,8 (rien) à 1,15 (tout, et bien)
     poidsDemarche() {
-        return 0.82 + Object.entries(APPORT).reduce((s, [id, v]) => s + v * (this.demarche.faites[id] || 0), 0);
+        return 0.82 + (LISTES[this.demarche.liste] || 0) + Object.entries(APPORT).reduce((s, [id, v]) => s + v * (this.demarche.faites[id] || 0), 0);
     },
 
     noterEtape(id, valeur, jours = 2) {
         this.demarche.faites[id] = valeur;
         this.jour += jours;
+        this.refrain();
     },
 
     ficheDemarche() {
@@ -44,23 +50,59 @@ export const DEMARCHE = {
             pointage: 'Qui a voté, et qui a-t-on fait voter ? Aucune voix ne doit se perdre.'
         };
         const attendre = (id) => (this.delais[id] > 0 ? `À nouveau dans ${Math.ceil(this.delais[id])} s` : null);
-        const bloque = (id) => attendre(id) || (id === 'salaries' && !this.faits.cahier ? 'Il faut d’abord le cahier revendicatif' : null);
+        const avantSalaries = !this.faits.cahier ? 'Il faut d’abord le cahier revendicatif' : (!this.demarche.liste ? 'Il faut d’abord la liste des candidat·es' : null);
+        const bloque = (id) => attendre(id) || (id === 'salaries' ? avantSalaries : null);
         const reste = ETAPES.filter(([id]) => !this.etapeFaite(id));
+        const listeSeule = !!this.faits.cahier && !this.demarche.liste; // voté, mais personne pour le porter
+        const sautees = reste.filter(([id]) => id !== 'cahier' || !listeSeule).length;
         return {
             genre: 'action',
             titre: 'Élections du CSE : la démarche',
             texte: 'Une élection ne se gagne pas par hasard : avant, pendant, après. Chaque étape sautée, ce sont des voix en moins.',
-            lignes: ETAPES.map(([id, temps, nom]) => ({ nom: temps, texte: `${this.etapeFaite(id) ? '✔' : '○'} ${nom}` })),
-            choix: reste.map(([id, , nom]) => ({ id, label: nom, detail: DETAILS[id], bloque: bloque(id) }))
+            lignes: ETAPES.map(([id, temps, nom]) => ({ nom: temps, texte: `${this.etapeFaite(id) ? '✔' : '○'} ${nom}${id === 'cahier' && listeSeule ? ' (cahier voté, reste la liste)' : ''}` })),
+            sousTexte: BOUCLE,
+            choix: reste.map(([id, , nom]) => ({ id, label: nom, detail: id === 'cahier' && listeSeule ? 'Le cahier est voté : qui le portera ?' : DETAILS[id], bloque: bloque(id) }))
                 .concat({ id: 'scrutin', label: 'Ouvrir la campagne jusqu’au vote',
-                    detail: reste.length ? `${reste.length} étape(s) pas encore faite(s) : elles seront sautées.` : 'Tout est prêt.',
+                    detail: (listeSeule ? 'D’abord la liste des candidat·es, puis la campagne. ' : '')
+                        + (sautees ? `${sautees} étape(s) pas encore faite(s) : elles seront sautées.` : (listeSeule ? '' : 'Tout est prêt.')),
                     bloque: !this.faits.cahier ? 'Il faut d’abord le cahier revendicatif' : null })
                 .concat({ id: 'non', label: 'Plus tard' }),
             suite: ([c]) => {
                 if (c === 'non') return null;
-                if (c === 'scrutin') return this.ficheCampagneCse();
-                if (c === 'cahier') return this.a_cahier();
+                // Pas de scrutin sans liste : on ne la saute pas par mégarde
+                if (c === 'scrutin') return this.demarche.liste ? this.ficheCampagneCse() : this.ficheListe(() => this.ficheCampagneCse());
+                if (c === 'cahier') return this.faits.cahier ? this.ficheListe() : this.a_cahier();
                 return this['etape_' + c]();
+            }
+        };
+    },
+
+    // Après le cahier, la liste : qui choisit les candidat·es, et comment ?
+    ficheListe(apres = null) {
+        return {
+            genre: 'action',
+            titre: 'La liste des candidat·es',
+            texte: 'Le cahier est voté. Qui le portera devant les collègues, et qui le décide ?',
+            choix: [
+                { id: 'ensemble', label: 'Chercher dans tous les services, et décider avec les syndiqué·es', detail: 'Des femmes et des hommes à leur proportion, en alternance : la loi l’impose (article L2314-30), la CGT y tient.' },
+                { id: 'habitues', label: 'Reprendre les militant·es habituel·les', detail: 'Elles et ils connaissent : vite bouclé.' },
+                { id: 'bureau', label: 'Le bureau arrête la liste seul', detail: 'Ce soir, c’est réglé.' }
+            ],
+            suite: ([c]) => {
+                const [titre, texte, lecon] = {
+                    ensemble: ['La liste est prête', 'Des candidat·es de tous les services, femmes et hommes. Les syndiqué·es en ont débattu et l’ont votée.', 'Une liste qui ressemble aux salarié·es, et que les syndiqué·es portent parce que c’est la leur.'],
+                    habitues: ['Toujours les mêmes noms', 'Des services entiers ne se reconnaissent dans personne, et les femmes y sont trop peu.', 'Ce sont les collègues de chaque service, femmes et hommes, qui donnent envie de voter.'],
+                    bureau: ['Les noms sont sur le panneau', '« On l’apprend en même temps que tout le monde. » Des camarades qui étaient prêt·es à se présenter restent de côté.', 'Le syndiqué est auteur, acteur et décideur : la liste aussi est son affaire.']
+                }[c];
+                if (!this.demarche.liste) {
+                    this.demarche.liste = c;
+                    if (c === 'ensemble') { this.jour += 3; this.reparer(3); this.changer({ confiance: 4 }); }
+                    else { this.jour += 1; this.faute(c === 'bureau' ? 8 : 4); this.changer({ confiance: c === 'bureau' ? -5 : -2 }); }
+                    this.refrain();
+                }
+                const fiche = this.info(titre, texte, lecon);
+                if (apres) fiche.suite = () => apres();
+                return fiche;
             }
         };
     },
@@ -200,10 +242,11 @@ export const DEMARCHE = {
         return {
             genre: 'action',
             titre: 'AG des syndiqué·es : bilan et perspectives',
-            texte: `${this.voix} % des voix. C’est après le résultat que tout commence : que décide le syndicat ?`,
+            texte: `${this.voix} % des voix. C’est après le résultat que tout commence : que décide le syndicat ?\n\nRémi : « ${REFRAIN}. »`,
+            sousTexte: BOUCLE,
             choix: [
-                { id: 'syndicalisation', label: 'Un plan de syndicalisation : transformer des voix en cartes', detail: 'Une campagne dans chaque service.' },
-                { id: 'action', label: 'Un plan d’action pour gagner le cahier', detail: 'Les revendications ne restent pas sur la profession de foi.' },
+                { id: 'syndicalisation', label: 'Un plan de syndicalisation : transformer des voix en cartes', detail: 'Les cartes d’aujourd’hui sont les luttes et les élections de demain.' },
+                { id: 'action', label: 'Un plan d’action pour gagner le cahier', detail: 'Se mobiliser sur ce qu’on a porté : c’est là aussi que des collègues rejoignent.' },
                 { id: 'parrainage', label: 'Parrainer une entreprise voisine', detail: 'Être fort chez soi ne suffit pas.' },
                 { id: 'rien', label: 'Tout le monde est fatigué : on verra plus tard' }
             ],

@@ -150,6 +150,7 @@ kbd {
 .message.patron { border-color: #ff9f43; color: #ffd4a8; }
 .message.bien, .message.victoire { border-color: #62e39b; color: #c6ffdd; }
 .message.promesse { border-color: var(--jaune); color: #fff0bd; }
+.message.syndicat { border-color: var(--rouge); border-left-width: 5px; text-align: left; }
 @keyframes arrive { from { opacity: 0; transform: translateY(-8px); } }
 
 #fleche {
@@ -296,6 +297,7 @@ body.tactile .aide kbd { display: inline-block; }
     white-space: nowrap;
 }
 .bulle.slogan { background: var(--rouge); color: #fff; font-size: 0.82rem; }
+.bulle.refrain { border: 2px solid var(--jaune); font-size: 0.9rem; z-index: 1; }
 .bulle.nom { background: var(--verre); color: #fff; border: 1px solid var(--bord); }
 .bulle.marque {
     width: 26px;

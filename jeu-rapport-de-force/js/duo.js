@@ -178,7 +178,7 @@ export class Camarade {
     demander(partie, message, { chefPres = () => false } = {}) {
         const id = String(message.id ?? '');
         if (message.t === 'parler') {
-            const p = partie.accessibles().find((x) => x.id === id);
+            const p = partie.joignables().find((x) => x.id === id);
             if (!p) return this.montrer(null);
             if (chefPres(p)) return this.montrer(partie.chefTropPres(p));
             if (this.rendezVous === id) this.rendezVous = null;

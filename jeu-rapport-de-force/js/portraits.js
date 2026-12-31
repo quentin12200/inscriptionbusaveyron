@@ -23,7 +23,12 @@ const ALLURES = {
     kevin: { fond: '#3a3a44', peau: '#c99069', cheveux: '#241a14', haut: '#565a66', coiffe: 'meches' },
     claire: { fond: '#2c3b4d', peau: '#f1c8aa', cheveux: '#4b2e22', haut: '#44485c', coiffe: 'carre', lunettes: true },
     olivier: { fond: '#3b3430', peau: '#e6b595', cheveux: '#8d8880', haut: '#6c7f99', coiffe: 'degarni', lunettes: true },
-    leila: { fond: '#4a2c3a', peau: '#bd855f', cheveux: '#180f0c', haut: '#a8324a', coiffe: 'boucles' }
+    leila: { fond: '#4a2c3a', peau: '#bd855f', cheveux: '#180f0c', haut: '#a8324a', coiffe: 'boucles' },
+    hugo: { fond: '#3f3a2a', peau: '#e3ab86', cheveux: '#a9532a', haut: '#c4412f', coiffe: 'casquette' },
+    sandrine: { fond: '#264449', peau: '#8d5a3b', cheveux: '#140e0b', haut: '#7fc4bd', coiffe: 'chignon', cernes: true },
+    mehdi: { fond: '#2f3b2c', peau: '#bb8560', cheveux: '#17110d', haut: '#2e7d4f', coiffe: 'meches', barbe: true },
+    paul: { fond: '#343048', peau: '#ecc3a3', cheveux: '#77706a', haut: '#8b6b45', coiffe: 'courts', lunettes: true, barbe: true },
+    yvette: { fond: '#46303c', peau: '#eab99a', cheveux: '#d8d5d0', haut: '#5e4b8b', coiffe: 'carre', lunettes: true }
 };
 
 // L'émotion en un coup d'œil, du plus fermé au plus ouvert : chacun·e la sienne
@@ -45,7 +50,12 @@ const EMOTIONS = {
     kevin: ['😒', '😕', '🤔', '🙂'],
     claire: ['😶', '😟', '😯', '🙂'],
     olivier: ['😬', '😰', '🤔', '🙂'],
-    leila: ['😠', '😣', '🙂', '😊']
+    leila: ['😠', '😣', '🙂', '😊'],
+    hugo: ['😒', '😕', '🙂', '😄'],
+    sandrine: ['😞', '😩', '😐', '🙂'],
+    mehdi: ['😠', '🤨', '🤔', '🙂'],
+    paul: ['😑', '😕', '🤔', '🙂'],
+    yvette: ['😤', '🤨', '🧐', '😊']
 };
 
 // Du plus fermé au plus ouvert : sourcils (inclinaison, hauteur), bouche (courbe), yeux plissés
@@ -57,7 +67,7 @@ const EXPRESSIONS = [
 ];
 
 // Certain·es ne se fâchent pas : ils s'inquiètent, ou se replient
-const PEINES = new Set(['ines', 'said', 'jeanmarc', 'thomas', 'claire', 'olivier', 'lucas']);
+const PEINES = new Set(['ines', 'said', 'jeanmarc', 'thomas', 'claire', 'olivier', 'lucas', 'sandrine']);
 const PEINE = [{ pli: -3.5, haut: 0, bouche: -6, plisse: false }, { pli: -2.5, haut: 0, bouche: -3, plisse: false }];
 
 function trait(parent, balise, attributs) {

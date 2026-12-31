@@ -6,7 +6,7 @@ const P = (dis) => ({ id: 'proposer', dis });
 const X = { id: 'partir', dis: 'Je te laisse, on en reparle.' };
 
 // Met une conversation au format : les sorties « proposer » et « partir » partout
-function scene({ debut, repart, recit, agir, propose, ...reste }) {
+export function scene({ debut, repart, recit, agir, propose, ...reste }) {
     const [p1, p2, p3, p4] = propose;
     return {
         ensuite: 'recit',

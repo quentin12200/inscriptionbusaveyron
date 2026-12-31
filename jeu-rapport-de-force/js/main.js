@@ -615,7 +615,7 @@ function demarrer() {
 
     function voisin() {
         let meilleur = null, d = 3.4;
-        for (const p of partie.accessibles()) {
+        for (const p of partie.joignables()) {
             const ag = foule.nommes.get(p.id);
             const dd = distance(ag);
             if (dd < d) { d = dd; meilleur = p; }
@@ -1155,7 +1155,7 @@ function demarrer() {
         $('bulles').hidden = !etat.lance || ui.bloque || etat.pause;
         if ($('bulles').hidden) return;
         majRefrain(dt);
-        const ouverts = new Set(partie.accessibles().map((p) => p.id));
+        const ouverts = new Set(partie.joignables().map((p) => p.id));
         for (const p of partie.personnes) {
             let m = marques.get(p.id);
             const ag = foule.nommes.get(p.id);
@@ -1216,7 +1216,7 @@ function demarrer() {
     // La personne sous le curseur, si l’on a cliqué sur quelqu’un
     function personneSous(x, y) {
         let meilleure = null, d = 46;
-        for (const p of partie.accessibles()) {
+        for (const p of partie.joignables()) {
             const ag = foule.nommes.get(p.id);
             const e = ecranDe(ag.x, 1.1, ag.z);
             if (!e.visible) continue;
@@ -1236,7 +1236,7 @@ function demarrer() {
         const danger = partie.dangersRestants().find(ici);
         if (danger) return danger;
         const ecart = (g) => Math.hypot(g.x - point.x, g.z - point.z);
-        return partie.accessibles().map((p) => ({ id: p.id, x: foule.nommes.get(p.id).x, z: foule.nommes.get(p.id).z }))
+        return partie.joignables().map((p) => ({ id: p.id, x: foule.nommes.get(p.id).x, z: foule.nommes.get(p.id).z }))
             .filter(ici).sort((a, b) => ecart(a) - ecart(b))[0] || null;
     }
     function allerVers(x, y) {

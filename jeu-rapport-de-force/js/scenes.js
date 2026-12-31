@@ -2,7 +2,7 @@
 // On répond à ce qu'elle dit, ou on relève un mot qui compte, le temps d'une pause.
 // Rien n'indique la bonne réponse : la méthode (écouter, renseigner, proposer) se découvre.
 
-import { FREINS, RELANCES } from './donnees.js';
+import { FREINS, RELANCES, AUSSI } from './donnees.js';
 import { COLLEGUES } from './collegues.js';
 import { SCENES } from './scenes-textes.js';
 
@@ -138,6 +138,25 @@ export const SCENE = {
         return lignes;
     },
 
+    // Un tract qui tourne fait tomber une hésitation, et rouvre la porte chez qui attendait
+    apresTract() {
+        const moins = [], revoir = [];
+        for (const p of this.personnes) {
+            if (p.niveau >= 4 || p.niveau > this.niveau || p.adherent) continue;
+            if (p.autres?.length) {
+                p.autres.pop();
+                moins.push(p.nom);
+            }
+            if (p.rejoint && p.revoir === 'attente') {
+                p.revoir = 'pret';
+                revoir.push(p.nom);
+            }
+        }
+        const liste = (noms) => (noms.length > 3 ? `${noms.slice(0, 3).join(', ')} et d’autres` : noms.join(', '));
+        if (moins.length) this.annoncer(`📄 Le tract a tourné : une hésitation de moins chez ${liste(moins)}.`, 'bien');
+        if (revoir.length) this.annoncer(`📄 Tu peux repasser voir ${liste(revoir)} pour la carte.`, 'bien');
+    },
+
     habillerFin(fiche, etat) {
         // La fin se raconte sous le fil : plus de bulle à laquelle répondre
         const dernier = etat.fil[etat.fil.length - 1];
@@ -166,13 +185,19 @@ export const SCENE = {
     sceneCarte(p, avant = null) {
         if (p.adherent) return this.dejaFait(p);
         const s = SCENES[p.id];
+        // On revient après un tract : ce qui a été levé la dernière fois reste acquis
+        const retour = p.revoir === 'pret';
+        p.revoir = 'attente';
+        p.autres ||= [];
         const etat = {
-            p, s, ligne: p.hesite, fil: [], dit: 'Et si tu prenais ta carte à la CGT ? Plus on est de syndiqués, plus on pèse.',
-            pause: 0, carte: true, ouverture: 2, ouvert: avant ? [...avant.ouvert] : [], ferme: avant ? [...avant.ferme] : [], erreurs: 0, faits: new Set(),
+            p, s, ligne: retour ? `« J’ai lu le tract. Mais… » ${p.hesite}` : p.hesite, fil: [],
+            dit: retour ? 'Tu as eu le temps d’y repenser ?' : 'Et si tu prenais ta carte à la CGT ? Plus on est de syndiqués, plus on pèse.',
+            pause: 0, carte: true, ouverture: 2, ouvert: avant ? [...avant.ouvert] : [], ferme: avant ? [...avant.ferme] : [], erreurs: 0, leves: 0, faits: new Set(),
             devine: this.tirer(Object.keys(FREINS))
         };
         etat.fil.push({ moi: true, t: etat.dit });
-        return this.tempsHesitation(etat);
+        if (!p.leve) return this.tempsHesitation(etat);
+        return p.autres.length ? this.tempsAutre(etat) : this.tempsDecision(etat);
     },
 
     // Ce qui retient, et les réponses possibles : écrites pour la personne quand son frein est celui
@@ -180,7 +205,7 @@ export const SCENE = {
     pistes(p) {
         const s = SCENES[p.id];
         if (p.frein === COLLEGUES[p.id].frein) return s.carte;
-        const autres = this.melanger(Object.keys(FREINS).filter((id) => id !== p.frein)).slice(0, 2);
+        const autres = this.melanger(Object.keys(FREINS).filter((id) => id !== p.frein && !p.autres?.includes(id))).slice(0, 2);
         return {
             indice: p.indice,
             justes: [{ id: 'juste', dis: nu(FREINS[p.frein].argument) }],
@@ -254,21 +279,88 @@ export const SCENE = {
             this.noter(etat, c);
             etat.fil.push({ moi: false, t: sansMarques(etat.ligne) }, { moi: true, t: c.dis });
             etat.dit = c.dis;
-            if (c.id !== 'juste') etat.erreurs += 2;
+            if (c.id === 'juste') {
+                etat.p.leve = true;
+                etat.leves++;
+            } else etat.erreurs += 2;
+            if (etat.erreurs >= 2 && etat.p.autres.length) return this.resterLa(etat);
+            return etat.p.autres.length ? this.tempsAutre(etat) : this.conclureCarte(etat);
+        };
+        return fiche;
+    },
+
+    // Un frein peut en cacher un autre : on le lève aussi, ou on repassera
+    tempsAutre(etat, raté = false) {
+        const { p } = etat, id = p.autres[0];
+        if (etat.autre !== id) {
+            etat.autre = id;
+            etat.aveu = AUSSI[id] || `« Et puis il y a autre chose : ${nu(this.tirer(FREINS[id].indice))} »`;
+            etat.faux = this.melanger(Object.keys(FREINS).filter((x) => x !== p.frein && !p.autres.includes(x)))
+                .slice(0, 2).map((x, i) => ({ id: `autre${i + 1}`, dis: nu(FREINS[x].argument), o: -1, note: 'Une réponse toute faite, à côté de son frein.' }));
+        }
+        etat.ligne = raté ? `« Non, ce n’est pas ça. » ${etat.aveu}` : etat.aveu;
+        const choix = [
+            { id: 'juste', dis: nu(FREINS[id].argument), o: 1, note: 'Un frein peut en cacher un autre : chacun se lève à son tour.' },
+            ...etat.faux,
+            { id: 'partir', dis: 'Je repasse quand les tracts auront tourné.' }
+        ];
+        const fiche = this.ficheScene(etat, choix);
+        fiche.suite = ([choisi]) => {
+            const c = choix.find((x) => x.id === choisi);
+            if (!c) return null;
+            etat.fil.push({ moi: false, t: sansMarques(etat.ligne) }, { moi: true, t: c.dis });
+            etat.dit = c.dis;
+            if (c.id === 'partir') return this.onRepassera(etat);
+            this.noter(etat, c);
+            if (c.id === 'juste') {
+                p.autres.shift();
+                etat.leves++;
+                return p.autres.length ? this.tempsAutre(etat) : this.conclureCarte(etat);
+            }
+            etat.faux = etat.faux.filter((x) => x.id !== c.id);
+            if (++etat.erreurs >= 2) return this.resterLa(etat, id);
+            return this.tempsAutre(etat, true);
+        };
+        return fiche;
+    },
+
+    // Plus rien à lever : il ne reste qu’à redemander
+    tempsDecision(etat) {
+        etat.ligne = '« J’ai lu le tract. Redemande-moi. »';
+        const choix = [
+            { id: 'carte', dis: 'Alors, tu prends ta carte à la CGT ?', o: 1, note: 'Revenir, et redemander simplement.' },
+            { id: 'partir', dis: 'Prends ton temps.' }
+        ];
+        const fiche = this.ficheScene(etat, choix);
+        fiche.suite = ([id]) => {
+            const c = choix.find((x) => x.id === id);
+            if (!c) return null;
+            etat.fil.push({ moi: false, t: etat.ligne }, { moi: true, t: c.dis });
+            etat.dit = c.dis;
+            if (id !== 'carte') return this.onRepassera(etat);
+            this.noter(etat, c);
             return this.conclureCarte(etat);
         };
         return fiche;
     },
 
+    onRepassera(etat) {
+        const fiche = this.info('On en reparlera', `${etat.p.nom} : « D’accord. Laisse-moi le temps. »`,
+            'Ce qui est levé reste acquis. Après un tract, tu pourras repasser, avec peut-être une hésitation de moins.');
+        return this.habillerFin(fiche, etat);
+    },
+
     conclureCarte(etat) {
         const { p } = etat;
-        const fiche = this.conclureAdhesion(p, 0.97 - 0.22 * etat.erreurs, FREINS[p.frein].nom);
+        // Tout lever d’un coup convainc moins que revenir après un tract
+        const fiche = this.conclureAdhesion(p, 0.97 - 0.22 * etat.erreurs - 0.12 * Math.max(0, etat.leves - 1), FREINS[p.frein].nom);
+        if (p.adherent) delete p.revoir;
         etat.ouverture = p.adherent ? 3 : 1;
         return this.habillerFin(fiche, etat);
     },
 
-    resterLa(etat) {
-        const fiche = this.pasEncore('Pas encore', '« Non, vraiment. Une autre fois. »', `Son frein, c’était ${FREINS[etat.p.frein].nom}.`);
+    resterLa(etat, frein = etat.p.frein) {
+        const fiche = this.pasEncore('Pas encore', '« Non, vraiment. Une autre fois. »', `Son frein, c’était ${FREINS[frein].nom}. Après un tract, tu pourras repasser.`);
         etat.ouverture = 0;
         return this.habillerFin(fiche, etat);
     }

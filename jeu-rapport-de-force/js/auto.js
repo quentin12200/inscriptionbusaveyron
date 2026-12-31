@@ -78,7 +78,7 @@ export function simuler(graine, profil, { partie = new Partie(graine), observer 
         p.avancer(5);
         if (p.evenementPret()) { const e = p.evenement(); if (e) { evenements++; derouler(e); } }
         if (p.incident?.bloc) derouler(p.faceAuChef());
-        const cible = p.accessibles().filter((x) => x.attente <= 0)[0];
+        const cible = p.accessibles().filter((x) => x.attente <= 0)[0] || p.joignables().find((x) => x.rejoint);
         if (cible && (tours - 1) % temps === 0) derouler(p.dialogue(cible.id));
         const actions = p.listeActions().filter((a) => !a.bloque && !a.fini);
         const trouver = (id) => actions.find((x) => x.id === id);

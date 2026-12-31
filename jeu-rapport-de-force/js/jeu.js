@@ -194,6 +194,15 @@ export class Partie {
             reste.splice(reste.indexOf(id), 1);
             Object.assign(p, { frein: id, hesite: piocher(FREINS[id].hesite), indice: piocher(FREINS[id].indice) });
         }
+        // Passé les premiers, un frein en cache parfois un ou deux autres
+        for (const p of this.personnes) {
+            p.autres = [];
+            if (p.niveau < 2 || p.niveau >= 4) continue;
+            const r = rng(), combien = r < 0.12 ? 2 : r < 0.37 ? 1 : 0;
+            const possibles = Object.keys(FREINS).filter((id) => id !== p.frein
+                && (!FREINS[id].qui || FREINS[id].qui.includes(p.id)) && !FREINS[id].sauf?.includes(p.id));
+            while (p.autres.length < combien && possibles.length) p.autres.push(...possibles.splice(Math.floor(rng() * possibles.length), 1));
+        }
     }
 
     // ---------- Sauvegarde ----------
@@ -207,7 +216,7 @@ export class Partie {
             vus: [...evenementsVus],
             acquis: [...competences],
             // Les textes des collègues ne sont pas gardés : seulement où on en est avec chacun
-            gens: personnes.map(({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu }) => ({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu }))
+            gens: personnes.map(({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu, autres, leve, revoir }) => ({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu, autres, leve, revoir }))
         };
     }
 
@@ -391,6 +400,11 @@ export class Partie {
         return this.personnes.filter((p) => !p.rejoint && p.niveau <= this.niveau);
     }
 
+    // À qui l’on peut parler : ceux-là, et ceux chez qui repasser pour la carte
+    joignables() {
+        return this.personnes.filter((p) => p.niveau <= this.niveau && (!p.rejoint || (p.revoir === 'pret' && !p.adherent)));
+    }
+
     // Chances qu’un collègue accepte d’agir : tout dépend de ce qui s’est dit avant la proposition
     chance(p) {
         const A = AFFINITES[p.probleme];
@@ -407,7 +421,9 @@ export class Partie {
 
     dialogue(id) {
         const p = this.personne(id);
-        if (!p || p.rejoint) return null;
+        if (!p) return null;
+        // Qui nous a rejoint sans prendre sa carte : on repasse quand un tract a tourné
+        if (p.rejoint) return p.revoir === 'pret' && !p.adherent ? this.sceneCarte(p) : null;
         if (p.attente > 0) {
             return {
                 titre: `${p.nom} — ${p.role}`,
@@ -531,6 +547,7 @@ export class Partie {
         };
         // Agir ensemble n’est pas encore être syndiqué : l’adhésion, ça se propose
         if (p.niveau < 4) {
+            p.revoir = 'attente';
             fiche.etape = 3;
             fiche.sousTexte += ' Agir avec vous n’est pas encore être syndiqué.';
             fiche.choix = [

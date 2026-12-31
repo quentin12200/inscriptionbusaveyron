@@ -22,7 +22,7 @@
       }
     },
     { "src": "/music/?", "dest": "/music.html" },
-    { "src": "/jeu-rapport-de-force(/.*)?", "status": 307, "headers": { "Location": "https://project-ewvnw.vercel.app/jeu-rapport-de-force" } },
+    { "src": "/jeu-rapport-de-force(/.*)?", "status": 307, "headers": { "Location": "https://formation-cr-cgt-occ.net/jeu-rapport-de-force" } },
     { "src": "/(.*)", "dest": "/$1" }
   ]
 }

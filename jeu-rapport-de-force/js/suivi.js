@@ -4,6 +4,7 @@
 
 import { PERSONNES, PRENOMS, ZONES, zoneDe } from './donnees.js';
 import { NOYAU } from './campagne.js';
+import { ETAPES } from './demarche.js';
 
 export const DELAI_TRACT = 20;                     // les syndiqué·es d’abord, les salarié·es ensuite
 export const MUR = 55, MUR_ANNONCE = 30;           // le temps d’y repenser
@@ -11,25 +12,43 @@ export const REPERES_MAX = 3, REPERE_PERDU = 240;
 
 const LIEUX_DITS = { atelier: 'à l’atelier', cour: 'du côté de la maintenance', logistique: 'à la logistique', bureaux: 'dans les bureaux' };
 
+// L’approche à adopter, dite quand quelque chose a manqué. Dans l’ordre de la boucle
+export const APPROCHES = {
+    ecouter: { nom: 'Écouter', conseil: 'D’abord écouter, par une question ouverte. Puis renseigner sur son problème et son droit. Puis proposer : agir ensemble, et la carte.' },
+    accueillir: { nom: 'Accueillir', conseil: 'Aller voir les sympathisant·es, remercier, écouter ce qui les a fait venir, proposer clairement la carte, puis accueillir : assemblée et « S’impliquer ».' },
+    former: { nom: 'Former', conseil: 'Proposer « S’impliquer » à chaque nouvel·le adhérent·e : qui est formé agit et reste.' },
+    informer: { nom: 'Informer', conseil: 'Les syndiqué·es d’abord, les salarié·es ensuite : tracter régulièrement, sur ce qui remonte des services.' },
+    decider: { nom: 'Décider ensemble', conseil: 'Consulter, débattre en assemblée, voter, puis se répartir les tâches : des noms et des dates.' },
+    demandes: { nom: 'Répondre', conseil: 'Les demandes des syndiqué·es passent avant le reste : écouter, renseigner sur le droit, agir à plusieurs.' },
+    unir: { nom: 'Occuper le terrain', conseil: 'Face aux autres organisations : être dans tous les services avec nos revendications, et proposer d’agir ensemble.' }
+};
+
+// La démarche avant les élections, en bref, dans l’ordre des étapes
+const DEMARCHE_EN_BREF = 'nos forces → le plan de travail → 1re AG des syndiqué·es → les tournées → 2e AG, cahier et liste → AG des salarié·es → le pointage';
+
 // Ce qu’on laisse tomber : au bout de « grace » secondes, des cartes ne reviennent pas
 export const OUBLIS = {
     formation: {
         grace: 120, si: (p) => p.adherents >= 8 && p.formes.impliquer * 3 < p.adherents && !p.session,
+        approche: 'former',
         alerte: 'Peu de syndiqué·es formé·es : lance une formation', raison: 'personne ne leur a proposé de formation',
         lecon: 'La formation n’a pas suivi : un·e syndiqué·e qu’on ne forme pas reste spectateur, puis s’éloigne.'
     },
     tract: {
         grace: 180, depuis: (p) => p.tractLe, si: (p) => !p.tractEnCours && !p.campagne && !p.campagneCse && !p.demarche.tournee,
+        approche: 'informer',
         alerte: 'Plus de tract depuis un moment : repars au contact', raison: 'on ne voit plus la CGT dans les services',
         lecon: 'Plus de tract : une CGT qu’on ne voit pas, on l’oublie.'
     },
     consultation: {
         grace: 240, depuis: (p) => p.consulteLe, si: (p) => p.adherents >= 6 && !p.demarche.tournee,
+        approche: 'decider',
         alerte: 'Les syndiqué·es n’ont pas été consulté·es : tiens une assemblée', raison: 'tout se décide sans les consulter',
         lecon: 'Les syndiqué·es n’ont pas été consulté·es : ce sont les décideurs, pas un public.'
     },
     information: {
         grace: 45, si: (p) => p.infos < 50,
+        approche: 'informer',
         alerte: 'Les syndiqué·es ne sont plus à jour : informe-les', raison: 'personne ne les tient au courant',
         lecon: 'L’information ne passait plus : sans nouvelles, on se sent dehors.'
     }
@@ -72,8 +91,10 @@ const ELLES = new Set(['Aline', 'Julie', 'Sonia', 'Chloé', 'Amel', 'Léa', 'Nat
 
 export const SUIVI = {
     // ---------- Les mauvaises réponses laissent une trace ----------
-    noterErreur(lecon) {
-        if (lecon) this.erreurs[lecon] = (this.erreurs[lecon] || 0) + 1;
+    noterErreur(lecon, approche = 'ecouter') {
+        if (!lecon) return;
+        this.erreurs[lecon] = (this.erreurs[lecon] || 0) + 1;
+        this.approches[lecon] = approche;
     },
 
     // Une réponse qui ferme : la personne s’en souvient, et ça se raconte autour d’elle
@@ -149,7 +170,7 @@ export const SUIVI = {
         if (!dus.length) return;
         let cartes = 0;
         for (const id of dus) {
-            this.noterErreur(OUBLIS[id].lecon);
+            this.noterErreur(OUBLIS[id].lecon, OUBLIS[id].approche);
             const part = Math.max(1, Math.round(this.adherents * (this.avs ? 0.03 : 0.06)));
             cartes += this.perdreCartes(Math.min(this.adherents - NOYAU, part));
         }
@@ -194,7 +215,7 @@ export const SUIVI = {
                     if (!o || !this.reperes.includes(x)) return null;
                     etat.chaleur += o.o;
                     etat.humeur = Math.max(0, Math.min(3, etat.humeur + o.o));
-                    if (o.o < 0) this.noterErreur(o.note);
+                    if (o.o < 0) this.noterErreur(o.note, 'accueillir');
                     etat.fil.push({ moi: false, t: ligne }, { moi: true, t: o.dis });
                     etat.dit = o.dis;
                     return suite(o);
@@ -249,7 +270,7 @@ export const SUIVI = {
                         return this.info('Bienvenue', `${x.nom} repart avec une date, un nom à appeler et une place parmi les autres.`, 'Une adhésion s’accueille : sinon la carte ne se renouvelle pas.');
                     }
                     this.faute(4);
-                    this.noterErreur('Une adhésion sans accueil : la carte ne se renouvelle pas toute seule.');
+                    this.noterErreur('Une adhésion sans accueil : la carte ne se renouvelle pas toute seule.', 'accueillir');
                     return this.info('La carte est prise', 'Et après ? Personne ne lui a dit où venir.', 'Accueillir, inviter, former : c’est la suite de l’adhésion.');
                 }
             };
@@ -344,7 +365,7 @@ export const SUIVI = {
             this.reperes = this.reperes.filter((x) => x.age <= REPERE_PERDU);
             this.interne -= Math.min(perdus.length, this.sympathisants);
             this.changer({ confiance: -2 });
-            this.noterErreur('Des sympathisant·es repéré·es, et personne n’est allé leur proposer la carte.');
+            this.noterErreur('Des sympathisant·es repéré·es, et personne n’est allé leur proposer la carte.', 'accueillir');
             this.annoncer(`📉 ${perdus.map((x) => x.nom).join(', ')} : personne n’est venu proposer la carte.`, 'patron');
         }
         if (this.niveau >= 2 && (this.prochainRepere -= dt) <= 0) {
@@ -371,5 +392,16 @@ export const SUIVI = {
         const erreurs = Object.entries(this.erreurs).sort((a, b) => b[1] - a[1]).slice(0, 5);
         if (!erreurs.length) return [{ nom: 'Sans faute', texte: 'Écouter, proposer, former, informer, décider ensemble : rien n’a été laissé de côté.' }];
         return erreurs.map(([texte, n]) => ({ nom: n > 1 ? `À revoir (${n} fois)` : 'À revoir', texte }));
+    },
+
+    // L’approche à adopter, pour ce qui a manqué seulement ; et les étapes avant les élections
+    conseils(victoire) {
+        const manques = new Set(Object.keys(this.erreurs).map((l) => this.approches[l]));
+        const lignes = Object.entries(APPROCHES).filter(([id]) => manques.has(id)).map(([, a]) => ({ nom: `👉 ${a.nom}`, texte: a.conseil }));
+        const faites = this.etapesFaites();
+        if (!victoire && faites < ETAPES.length) {
+            lignes.push({ nom: '👉 La démarche', texte: `Avant les élections : ${DEMARCHE_EN_BREF}. Étapes faites : ${faites} sur ${ETAPES.length}.` });
+        }
+        return lignes;
     }
 };

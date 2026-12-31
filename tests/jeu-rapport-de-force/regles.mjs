@@ -829,6 +829,7 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     l.accueillir(l.personne('karim'), false);
     const rate = l.sceneCarte(l.personne('karim')).suite(['plaider']).suite(['deviner']);
     verifier(!l.personne('karim').adherent && rate.titre === 'Pas encore' && rate.lignes.some((x) => x.nom === 'Ce qui a fermé'), 'répondre sans demander n’aboutit pas');
+    verifier(rate.lignes.some((x) => x.nom === 'La démarche' && /écouter/i.test(x.texte)), 'une conversation qui se ferme rappelle l’approche à adopter');
 
     // Le frein tiré au sort pour cette partie est celui dont on parle
     const m = new Partie(7);
@@ -1252,6 +1253,14 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     perdu.finir('essoufflement');
     gagne.finir('victoire');
     verifier([perdu, p].every((x) => /Recommence et essaie d’autres choix/.test(x.fin.texte)) && !/Recommence/.test(gagne.fin.texte), 'sans victoire, on est invité·e à recommencer autrement');
+    // Et l’on dit quelle approche adopter, selon la démarche
+    const x = new Partie(7);
+    x.dialogue('bruno').suite(['calme']);
+    x.noterErreur('Une demande de syndiqué·e est restée sans réponse : elle passe avant le reste.', 'demandes');
+    x.finir('compromis');
+    const noms = x.fin.lecons.map((l) => l.nom);
+    verifier(noms.includes('👉 Écouter') && noms.includes('👉 Répondre') && noms.includes('👉 La démarche') && !noms.includes('👉 Former'),
+        `la fin indique l’approche à adopter, pour ce qui a manqué seulement (${noms.filter((n) => n.startsWith('👉')).join(', ')})`);
     let gagnees = 0;
     for (let g = 1; g <= 100; g++) gagnees += simuler(g, { ...PROFILS.patient, maladroit: true }).p.fin?.type === 'victoire' ? 1 : 0;
     verifier(gagnees < 50, `qui répond à côté gagne bien moins souvent (${gagnees} victoires sur 100)`);

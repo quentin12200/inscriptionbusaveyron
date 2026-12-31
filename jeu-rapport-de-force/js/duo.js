@@ -43,7 +43,7 @@ const ASSEMBLEES = {
     syndicat: 'Créer le syndicat CGT Korvane',
     assemblee: 'Assemblée des syndiqué·es',
     cahier: 'AG : le cahier revendicatif',
-    elections: 'AG : la campagne des élections du CSE',
+    elections: 'La démarche des élections du CSE',
     ag: 'Assemblée générale',
     debrayage: 'AG : débrayage d’une heure',
     piquet: 'AG : piquet de grève',

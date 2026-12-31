@@ -150,6 +150,7 @@ kbd {
 .message.patron { border-color: #ff9f43; color: #ffd4a8; }
 .message.bien, .message.victoire { border-color: #62e39b; color: #c6ffdd; }
 .message.promesse { border-color: var(--jaune); color: #fff0bd; }
+.message.syndicat { border-color: var(--rouge); border-left-width: 5px; text-align: left; }
 @keyframes arrive { from { opacity: 0; transform: translateY(-8px); } }
 
 #fleche {
@@ -182,6 +183,7 @@ kbd {
 }
 #b-actions { font-size: 1rem; padding: 14px 20px; background: var(--rouge); border-color: var(--rouge); }
 #b-agir { background: #fff; color: #17131a; padding: 12px 18px; max-width: 70vw; }
+.commandes button.a-cote { position: fixed; right: auto; bottom: auto; max-width: min(260px, 60vw); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); }
 #manche {
     position: fixed;
     left: max(18px, env(safe-area-inset-left));
@@ -296,6 +298,7 @@ body.tactile .aide kbd { display: inline-block; }
     white-space: nowrap;
 }
 .bulle.slogan { background: var(--rouge); color: #fff; font-size: 0.82rem; }
+.bulle.refrain { border: 2px solid var(--jaune); font-size: 0.9rem; z-index: 1; }
 .bulle.nom { background: var(--verre); color: #fff; border: 1px solid var(--bord); }
 .bulle.marque {
     width: 26px;
@@ -436,6 +439,21 @@ body.tactile .aide kbd { display: inline-block; }
 .bulle.parole { background: #fff; color: #17131a; border: 2px solid #b84d00; max-width: 200px; width: max-content; white-space: normal; text-align: center; font-size: 0.85rem; z-index: 2; }
 .message.parole { border-color: #ffb37a; }
 
+/* À voix haute : le bouton du micro, avec les commandes, ou par-dessus une fenêtre ouverte */
+#voix { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; max-width: min(300px, 70vw); }
+#voix[hidden], #voix [hidden], .v-audio { display: none; }
+#voix p { margin: 0; }
+#voix button { padding: 9px 13px; font-size: 0.85rem; background: rgb(15, 14, 24); }
+#voix .v-micro[aria-pressed="true"] { border-color: var(--rouge); box-shadow: 0 0 0 2px var(--rouge); }
+#voix .v-ecouter { border-color: var(--jaune); color: var(--jaune); }
+.v-qui { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.v-qui span { background: rgb(15, 14, 24); border: 1px solid var(--bord); border-radius: 20px; padding: 3px 9px; font-size: 0.75rem; }
+.v-qui span.parle { border-color: #62e39b; color: #c6ffdd; box-shadow: 0 0 8px rgba(98, 227, 155, 0.6); }
+.v-info:empty { display: none; }
+.v-info { background: rgb(15, 14, 24); border: 1px solid #ffb37a; border-radius: 10px; padding: 6px 10px; font-size: 0.78rem; text-align: right; }
+#voix.devant { position: fixed; z-index: 25; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); max-width: calc(100vw - 16px); flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+body.voix-devant .voile { padding-bottom: calc(var(--voix, 44px) + 16px + env(safe-area-inset-bottom)); }
+
 /* La messagerie */
 #b-courrier { position: relative; }
 #b-courrier em { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--rouge); font: 700 0.68rem/18px system-ui, sans-serif; font-style: normal; }
@@ -485,3 +503,16 @@ body.tactile .aide kbd { display: inline-block; }
 #auto-recit h3, #auto-recit > button { grid-column: 1 / -1; }
 #auto-recit > button { justify-self: start; margin-bottom: 12px; }
 #auto-recit ol { padding-left: 1.6em; font-size: 0.82rem; line-height: 1.5; margin-bottom: 10px; }
+
+/* La vue plan */
+#vue-plan { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; cursor: pointer; }
+#vue-plan[hidden], #plan-info[hidden], #plan-zoom[hidden] { display: none; }
+body.vue-plan #scene { visibility: hidden; }
+#plan-info { position: fixed; z-index: 3; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; max-width: 240px; background: rgba(21, 18, 30, 0.94); color: #fff; border: 1px solid var(--bord); border-radius: 12px; font-size: 0.85rem; pointer-events: none; }
+/* Sur le plan on touche là où l’on va : le rond ne sert pas */
+body.vue-plan #manche { display: none; }
+#plan-zoom { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px)); display: flex; flex-direction: column; gap: 6px; }
+#plan-zoom button { width: 44px; height: 44px; font-size: 1.3rem; background: var(--verre); color: #fff; border: 1px solid var(--bord); border-radius: 12px; }
+/* Les noms cacheraient la carte : ils sont dans la fiche de chaque service. Le « ! » reste */
+body.vue-plan .bulle.nom:not(.chef, .camarade, .marque) { display: none; }
+body.vue-plan .bulle.nom.chef { font-size: 0.68rem; padding: 1px 6px; }

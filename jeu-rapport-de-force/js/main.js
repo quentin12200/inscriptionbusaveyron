@@ -2,7 +2,8 @@
 
 import * as THREE from 'three';
 import { Partie, hasard } from './jeu.js';
-import { NIVEAUX, PROLOGUE, SLOGANS, MOTS, ZONES } from './donnees.js';
+import { NIVEAUX, PROLOGUE, SLOGANS, MOTS, REFRAIN, ZONES } from './donnees.js';
+import { nomOS } from './campagne.js';
 import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART, POSTES } from './monde.js';
 import { Foule, Banderole } from './foule.js';
 import { AMBIANCES, creerCiel, creerHalos, creerSolMouille, creerPluie, Fumee, Papiers, Rendu } from './effets.js';
@@ -14,6 +15,8 @@ import { construireCour } from './cour.js';
 import { Son } from './son.js';
 import { reglages, memoriser, tactile, modeste } from './reglages.js';
 import { creerManche } from './manche.js';
+import { chercherChemin } from './chemin.js';
+import { creerPlan, zoneSous, dansZone } from './plan.js';
 import { creerHote } from './hote.js';
 import { creerInvite } from './invite.js';
 import { creerParole } from './parole.js';
@@ -162,6 +165,9 @@ function demarrer() {
     const banPiquet = new Banderole('EN GRÈVE', temps, { largeur: 5 });
     banPiquet.placer(-10.5, 18, 0.5);
     piquet.add(banPiquet.groupe);
+    const banGagner = new Banderole(REFRAIN.toUpperCase(), temps, { largeur: 7 });
+    banGagner.placer(10.5, 18, -0.5);
+    piquet.add(banGagner.groupe);
     piquet.visible = false;
     scene.add(piquet);
 
@@ -181,10 +187,16 @@ function demarrer() {
     banSection.placer(-30.2, 26, Math.PI / 2);
     banSection.groupe.visible = false;
     scene.add(banSection.groupe);
+    // Le refrain s’affiche aussi à côté du local, dès que la section existe
+    const banRefrain = new Banderole(REFRAIN.toUpperCase(), temps, { largeur: 7 });
+    banRefrain.placer(-30.2, 34, Math.PI / 2);
+    banRefrain.groupe.visible = false;
+    scene.add(banRefrain.groupe);
 
     const defile = [
         new Banderole('SALAIRES · EMPLOIS · RETRAITES', temps, { largeur: 6.4 }),
-        new Banderole('PUBLIC, PRIVÉ : MÊME COMBAT', temps, { largeur: 6.4 })
+        new Banderole('PUBLIC, PRIVÉ : MÊME COMBAT', temps, { largeur: 6.4 }),
+        new Banderole(REFRAIN.toUpperCase(), temps, { largeur: 6.4 })
     ];
     defile.forEach((b) => { b.groupe.visible = false; scene.add(b.groupe); });
 
@@ -327,12 +339,13 @@ function demarrer() {
         if (e.code === 'KeyT') { e.preventDefault(); parole?.ouvrir(); return; }
         // « M » sur un clavier français comme sur un clavier anglais
         if (e.key === 'm' || e.key === 'M') { basculerSon(); return; }
+        if (e.code === 'KeyV') { changerVue(); return; }
         if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); basculerPause(); return; }
         if (etat.pause) return;
         if (directions[e.code]) { e.preventDefault(); touches.add(directions[e.code]); return; }
         if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { touches.add('course'); return; }
-        if (e.code === 'KeyQ') touches.add('tourneG');
-        if (e.code === 'KeyE') touches.add('tourneD');
+        if (e.code === 'KeyQ' && !reglages.plan) touches.add('tourneG');
+        if (e.code === 'KeyE' && !reglages.plan) touches.add('tourneD');
         if ((e.code === 'Space' || e.code === 'Enter') && !(surBouton && e.code === 'Enter')) { e.preventDefault(); agir(); }
         if (e.code === 'KeyR') menuActions();
     });
@@ -378,7 +391,26 @@ function demarrer() {
 
     const manche = creerManche($('manche'));
     let glisse = null;
-    $('scene').addEventListener('pointerdown', (e) => { glisse = { id: e.pointerId, x: e.clientX }; $('scene').setPointerCapture(e.pointerId); });
+    // Un clic à la souris, ou un double toucher au doigt : on s’y rend en marchant.
+    // Glisser fait toujours tourner la vue
+    let appui = null, toucher = null;
+    $('scene').addEventListener('pointerdown', (e) => {
+        glisse = { id: e.pointerId, x: e.clientX };
+        appui = e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+        $('scene').setPointerCapture(e.pointerId);
+    });
+    $('scene').addEventListener('pointerup', (e) => {
+        // Un doigt bouge toujours un peu plus qu’une souris
+        const doigt = e.pointerType !== 'mouse';
+        if (appui?.id === e.pointerId && Math.hypot(e.clientX - appui.x, e.clientY - appui.y) < (doigt ? 16 : 6)) {
+            if (!doigt) allerVers(e.clientX, e.clientY);
+            else if (toucher && e.timeStamp - toucher.t < 450 && Math.hypot(e.clientX - toucher.x, e.clientY - toucher.y) < 60) {
+                toucher = null;
+                allerVers(e.clientX, e.clientY);
+            } else toucher = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+        }
+        appui = null;
+    });
     $('scene').addEventListener('pointermove', (e) => {
         if (!glisse || glisse.id !== e.pointerId) return;
         etat.yaw -= (e.clientX - glisse.x) * 0.006;
@@ -615,14 +647,18 @@ function demarrer() {
     }
 
     function contexte() {
-        if (invite) return invite.contexte(voisin(), distance);
+        if (invite) {
+            const v = voisin(), c = invite.contexte(v, distance);
+            if (c && v && c.texte.startsWith('💬')) c.pres = foule.nommes.get(v.id);
+            return c;
+        }
         const vise = lieuVise();
         if (vise && distance(vise) < 7) return { texte: `🤝 Aller à la rencontre : ${vise.court}`, faire: () => ui.ouvrir(partie.rencontre(vise.id)) };
         if (partie.incident && !partie.incident.bloc && distance(lieuIncident()) < 7) return { texte: '✊ Faire bloc', faire: () => ui.ouvrir(partie.a_bloc()) };
         const danger = partie.dangersRestants().find((d) => distance(d) < 3.6);
         if (danger) return { texte: `🦺 Inspecter : ${danger.nom}`, faire: () => ui.ouvrir(partie.inspecter(danger.id)) };
         const p = voisin();
-        if (p) return { texte: `💬 Parler à ${p.nom}`, faire: () => aborder(p) };
+        if (p) return { texte: `💬 Parler à ${p.nom}`, faire: () => aborder(p), pres: foule.nommes.get(p.id) };
         for (const id of ['ul', 'ud', 'direction']) {
             const lieu = LIEUX[id];
             if (distance(lieu) > 7) continue;
@@ -657,7 +693,8 @@ function demarrer() {
         if (partie.retards()) notes.push({ texte: 'Des demandes sont en retard : y répondre avant toute campagne.', ton: 'mal' });
         if (partie.campagne) notes.push({ texte: `📣 Campagne de syndicalisation : ${partie.campagne.rang} services vus sur 7.` });
         if (partie.campagneCse) notes.push({ texte: `🗳️ Campagne des élections : ${partie.campagneCse.rang} services vus sur 7.` });
-        if (partie.rival) notes.push({ texte: `⚠️ ${partie.rival.type === 'maison' ? 'Le « syndicat maison »' : 'L’autre organisation'} : ${partie.rival.audience} % d’audience.`, ton: 'mal' });
+        if (partie.demarche.tournee) notes.push({ texte: `🗒️ Tournées des besoins : ${partie.demarche.tournee.rang} services vus sur 7.` });
+        if (partie.rival) notes.push({ texte: `⚠️ ${nomOS(partie.rival.org)} : ${partie.rival.audience} % d’audience.`, ton: 'mal' });
         ui.ouvrir({
             genre: 'action',
             menu: true,
@@ -772,7 +809,7 @@ function demarrer() {
                     break;
                 case 'section':
                     foule.drapeauxFixes.push(drapeauLocal);
-                    banSection.groupe.visible = true;
+                    banSection.groupe.visible = banRefrain.groupe.visible = true;
                     foule.slogan(3.5);
                     break;
                 case 'debrayage': foule.slogan(7); etat.lutteJusqua = temps.value + 45; break;
@@ -798,6 +835,7 @@ function demarrer() {
                     etat.confettiJusqua = temps.value + 14;
                     foule.slogan(14);
                     break;
+                case 'refrain': direRefrain(); break;
                 default: break;
             }
         }
@@ -1006,6 +1044,30 @@ function demarrer() {
         ui.fleche({ angle: Math.atan2(-avant, droite), distance: Math.hypot(dx, dz), nom: c.nom });
     }
 
+    // Le bouton se tient à côté de la personne concernée, sans sortir de l’écran ni couvrir les jauges
+    function aCote(bouton, ag) {
+        const p = ag && ecranDe(ag.x, 1.25, ag.z);
+        const visible = !!p && !bouton.hidden && p.visible;
+        bouton.classList.toggle('a-cote', visible);
+        if (!visible) { bouton.style.left = bouton.style.top = ''; return; }
+        const l = bouton.offsetWidth, h = bouton.offsetHeight;
+        // Du côté où n’est pas Rémi, pour ne pas le cacher ; de l’autre si la place manque
+        const aDroite = p.x + 34, aGauche = p.x - 34 - l;
+        let gauche = ecranDe(foule.joueur.x, 1.25, foule.joueur.z).x > p.x ? aGauche : aDroite;
+        if (gauche < 8 || gauche + l > largeur - 8) gauche = gauche === aGauche ? aDroite : aGauche;
+        gauche = Math.max(8, Math.min(largeur - l - 8, gauche));
+        let haut = Math.max(96, Math.min(hauteur - h - 96, p.y - h / 2));
+        // À plusieurs, deux boutons se tiennent parfois au même endroit : l’un passe sous l’autre
+        for (const autre of document.querySelectorAll('.commandes button.a-cote')) {
+            if (autre === bouton || autre.hidden) continue;
+            const r = autre.getBoundingClientRect();
+            if (gauche + l < r.left - 4 || gauche > r.right + 4 || haut + h < r.top - 4 || haut > r.bottom + 4) continue;
+            haut = r.bottom + 8 + h <= hauteur - 96 ? r.bottom + 8 : r.top - 8 - h;
+        }
+        bouton.style.left = `${gauche}px`;
+        bouton.style.top = `${haut}px`;
+    }
+
     // ---------- Bulles de parole ----------
     const bulles = [];
     const projection = new THREE.Vector3();
@@ -1018,18 +1080,57 @@ function demarrer() {
     }
     const marques = new Map();
     const marquesJoueurs = new Map();
-    function placer(element, x, y, z) {
+    // Où tombe à l’écran un point de la ville, en 3D comme sur le plan
+    function ecranDe(x, y, z) {
+        if (reglages.plan) {
+            const p = plan.projeter(x, y, z);
+            return { ...p, visible: p.x > -20 && p.x < largeur + 20 && p.y > -20 && p.y < hauteur + 20 };
+        }
         projection.set(x, y, z).project(camera);
-        const visible = projection.z < 1 && Math.abs(projection.x) < 1.05 && Math.abs(projection.y) < 1.05;
-        element.style.display = visible ? '' : 'none';
-        if (visible) {
-            element.style.left = `${(projection.x * 0.5 + 0.5) * largeur}px`;
-            element.style.top = `${(-projection.y * 0.5 + 0.5) * hauteur}px`;
+        return {
+            x: (projection.x * 0.5 + 0.5) * largeur,
+            y: (-projection.y * 0.5 + 0.5) * hauteur,
+            visible: projection.z < 1 && Math.abs(projection.x) < 1.05 && Math.abs(projection.y) < 1.05
+        };
+    }
+    function placer(element, x, y, z) {
+        const p = ecranDe(x, y, z);
+        element.style.display = p.visible ? '' : 'none';
+        if (p.visible) {
+            element.style.left = `${p.x}px`;
+            element.style.top = `${p.y}px`;
         }
     }
+    // « On fait tout ça pour gagner », au-dessus de la tête de Rémi : aux moments qui comptent
+    // (les règles le demandent) et de temps en temps. Sous une fenêtre, la bulle attend qu’on la ferme
+    let refrainRemi = null, prochainRefrain = 8, chant = 0;
+    function direRefrain() {
+        prochainRefrain = 35;
+        if (!refrainRemi) {
+            const e = bulle('slogan refrain');
+            e.textContent = `${REFRAIN} !`;
+            refrainRemi = { e };
+        }
+        refrainRemi.vie = 4.5;
+    }
+    function majRefrain(dt) {
+        if ((prochainRefrain -= dt) <= 0) direRefrain();
+        if (!refrainRemi) return;
+        if ((refrainRemi.vie -= dt) <= 0) { refrainRemi.e.remove(); refrainRemi = null; return; }
+        // Chez l’invité·e, Rémi est un autre personnage que soi
+        const remi = invite ? invite.etiquettes.find((a) => a.nom === 'Rémi')?.ag : foule.joueur;
+        if (!remi) { refrainRemi.e.style.display = 'none'; return; }
+        const e = refrainRemi.e;
+        placer(e, remi.x, invite ? 3.1 : 2.6, remi.z);
+        // Sur téléphone, les messages passent devant : le refrain se tient juste au-dessus d’eux
+        const messages = $('messages').getBoundingClientRect();
+        const bas = parseFloat(e.style.top);
+        if (messages.height && bas > messages.top && bas - e.offsetHeight < messages.bottom) e.style.top = `${messages.top - 4}px`;
+    }
+
     // Se parler entre joueurs, quand on est côte à côte
     const parole = creerParole({
-        ui, foule, etat, bulle, placer,
+        ui, foule, etat, bulle, placer, placerBouton: aCote,
         autres: () => (hote || invite)?.etiquettes || [],
         envoyer: (texte) => (hote || invite)?.parler(texte)
     });
@@ -1037,6 +1138,7 @@ function demarrer() {
     function majBulles(dt) {
         $('bulles').hidden = !etat.lance || ui.bloque || etat.pause;
         if ($('bulles').hidden) return;
+        majRefrain(dt);
         const ouverts = new Set(partie.accessibles().map((p) => p.id));
         for (const p of partie.personnes) {
             let m = marques.get(p.id);
@@ -1071,7 +1173,8 @@ function demarrer() {
                 const slogan = foule.suiveurs.length >= 12 && Math.random() < 0.55;
                 const l = slogan ? SLOGANS : MOTS;
                 const e = bulle(slogan ? 'slogan' : '');
-                e.textContent = l[Math.floor(Math.random() * l.length)];
+                // Le refrain revient plus souvent que le reste : une bulle sur trois, une sur deux en manif
+                e.textContent = ++chant % (etat.manif ? 2 : 3) === 0 ? `${REFRAIN} !` : l[Math.floor(Math.random() * l.length)];
                 bulles.push({ e, a, vie: 3 });
                 if (slogan) foule.slogan(3);
             }
@@ -1084,6 +1187,112 @@ function demarrer() {
         }
     }
 
+    // ---------- Cliquer pour se déplacer ----------
+    let trajet = null; // { points, meilleur, bloque }
+    let aVoir = null; // la personne vers qui l’on va
+    const viseur = new THREE.Raycaster(), sol = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), touche = new THREE.Vector3(), ecran = new THREE.Vector2();
+    const repereClic = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.55, 28).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.85, depthWrite: false }));
+    repereClic.visible = false;
+    repereClic.renderOrder = 3;
+    scene.add(repereClic);
+    const libre = (x, z) => !repousser({ x, z }, 0.45);
+    // La personne sous le curseur, si l’on a cliqué sur quelqu’un
+    function personneSous(x, y) {
+        let meilleure = null, d = 46;
+        for (const p of partie.accessibles()) {
+            const ag = foule.nommes.get(p.id);
+            const e = ecranDe(ag.x, 1.1, ag.z);
+            if (!e.visible) continue;
+            const ecart = Math.hypot(e.x - x, e.y - y);
+            if (ecart < d) { d = ecart; meilleure = { id: p.id, x: ag.x, z: ag.z }; }
+        }
+        return meilleure;
+    }
+    // Sur le plan, on touche un service : s’il s’y passe quelque chose, on y va tout droit.
+    // Une fois dans le service, on va à l’endroit touché
+    function attenduSous(x, y) {
+        const point = plan.inverse(x, y), zone = zoneSous(point);
+        if (!zone || dansZone(zone.id, foule.joueur)) return null;
+        const ici = (l) => !!l && dansZone(zone.id, l);
+        if (partie.incident && ici(lieuIncident())) return lieuIncident();
+        if (ici(lieuVise())) return lieuVise();
+        const danger = partie.dangersRestants().find(ici);
+        if (danger) return danger;
+        const ecart = (g) => Math.hypot(g.x - point.x, g.z - point.z);
+        return partie.accessibles().map((p) => ({ id: p.id, x: foule.nommes.get(p.id).x, z: foule.nommes.get(p.id).z }))
+            .filter(ici).sort((a, b) => ecart(a) - ecart(b))[0] || null;
+    }
+    function allerVers(x, y) {
+        if (!etat.lance || etat.pause || ui.bloque) return;
+        const j = foule.joueur;
+        let but = personneSous(x, y) || (reglages.plan ? attenduSous(x, y) : null);
+        // Sur le plan, aller voir quelqu’un ouvre la conversation à l’arrivée
+        aVoir = reglages.plan && but ? but.id : null;
+        if (but) {
+            // On s’arrête à côté de la personne, pas dessus
+            const l = Math.hypot(j.x - but.x, j.z - but.z) || 1;
+            but = { x: but.x + (j.x - but.x) / l * 1.5, z: but.z + (j.z - but.z) / l * 1.5 };
+        } else if (reglages.plan) {
+            but = plan.inverse(x, y);
+        } else {
+            viseur.setFromCamera(ecran.set(x / largeur * 2 - 1, 1 - y / hauteur * 2), camera);
+            if (!viseur.ray.intersectPlane(sol, touche)) return;
+            but = { x: touche.x, z: touche.z };
+        }
+        const points = chercherChemin({ x: j.x, z: j.z }, but, libre);
+        if (!points.length) aVoir = null;
+        trajet = points.length ? { points, meilleur: Infinity, bloque: 0 } : null;
+        const fin = points[points.length - 1];
+        if (fin) repereClic.position.set(fin.x, 0.09, fin.z);
+    }
+    // La direction à prendre pour le point suivant, ou rien une fois arrivé
+    function suivreTrajet(dt) {
+        const j = foule.joueur;
+        while (trajet) {
+            const c = trajet.points[0], d = Math.hypot(c.x - j.x, c.z - j.z);
+            if (d < 0.45) {
+                trajet.points.shift();
+                trajet.meilleur = Infinity;
+                if (!trajet.points.length) trajet = null;
+                continue;
+            }
+            // Coincé contre quelque chose : on s’arrête là
+            if (d < trajet.meilleur - 0.15) { trajet.meilleur = d; trajet.bloque = 0; }
+            else if ((trajet.bloque += dt) > 1) { trajet = null; break; }
+            const fin = trajet.points.length === 1;
+            return { x: (c.x - j.x) / d, z: (c.z - j.z) / d, allure: fin ? Math.max(0.35, Math.min(1, d / 1.5)) : 1 };
+        }
+        return null;
+    }
+
+    // ---------- La vue plan : la même partie, vue de dessus ----------
+    const plan = creerPlan({
+        canvas: $('vue-plan'), fiche: $('plan-info'), monde, foule, rondes, portee: PORTEE, lieux: LIEUX, etat,
+        partie: () => partie, clic: (x, y) => allerVers(x, y)
+    });
+    let yaw3d = 0;
+    function majVue() {
+        const plat = reglages.plan;
+        document.body.classList.toggle('vue-plan', plat);
+        $('vue-plan').hidden = $('plan-zoom').hidden = !plat;
+        for (const b of document.querySelectorAll('.b-vue')) {
+            b.textContent = b.id === 'b-vue' ? (plat ? '3D' : '2D') : (plat ? '🏙️ Jouer en vue 3D' : '🗺 Jouer en vue plan');
+        }
+        trajet = null;
+        ui.majRepli();
+        // Sur le plan, « haut » est toujours le haut de l’écran
+        if (plat) { yaw3d = etat.yaw; etat.yaw = 0; plan.cadrer(); } else { etat.yaw = yaw3d; plan.cacher(); premiereImage = true; }
+    }
+    function changerVue() {
+        reglages.plan = !reglages.plan;
+        memoriser();
+        majVue();
+    }
+    for (const b of document.querySelectorAll('.b-vue')) b.addEventListener('click', () => { b.blur(); changerVue(); });
+    $('b-zoom-plus').addEventListener('click', () => plan.zoomer(1.4));
+    $('b-zoom-moins').addEventListener('click', () => plan.zoomer(1 / 1.4));
+
     // ---------- Déplacement et caméra ----------
     function deplacer(dt) {
         const j = foule.joueur;
@@ -1095,13 +1304,21 @@ function demarrer() {
         let allure = 1;
         const pousse = Math.hypot(manche.x, manche.y);
         if (!dx && !dz && pousse > 0.15) { dx = manche.x; dz = manche.y; allure = Math.min(1, pousse / 0.85); }
+        // Les touches et le manche reprennent la main sur le clic
+        if (ui.bloque || dx || dz) { trajet = null; aVoir = null; }
         if (ui.bloque) dx = dz = 0;
-        const bouge = dx || dz;
+        const guide = dx || dz ? null : suivreTrajet(dt);
+        repereClic.visible = !!trajet;
+        const bouge = dx || dz || guide;
         // Le pas s'accélère quand on avance sans s'arrêter : le cortège prend de l'élan
         etat.elan = bouge ? Math.min(1, etat.elan + dt * 0.4) : Math.max(0, etat.elan - dt * 3);
-        const vmax = touches.has('course') ? 10.5 : 5.6 + etat.elan * 3.4;
+        // Sur le plan, le petit personnage file
+        const vmax = (touches.has('course') ? 10.5 : 5.6 + etat.elan * 3.4) * (reglages.plan ? 1.9 : 1);
         let vx = 0, vz = 0;
-        if (bouge) {
+        if (guide) {
+            vx = guide.x * vmax * guide.allure;
+            vz = guide.z * vmax * guide.allure;
+        } else if (bouge) {
             const l = Math.hypot(dx, dz);
             const s = Math.sin(etat.yaw), c = Math.cos(etat.yaw);
             vx = (dx * c + dz * s) / l * vmax * allure;
@@ -1228,7 +1445,7 @@ function demarrer() {
 
         // Banderoles portées dans le cortège
         accBanc += dt;
-        const paliers = [[40, 8], [150, 26]];
+        const paliers = [[40, 8], [150, 26], [20, 17]];
         defile.forEach((b, i) => {
             const [seuil, dist] = paliers[i];
             b.groupe.visible = nb >= seuil && foule.mode === 'cortege';
@@ -1296,6 +1513,8 @@ function demarrer() {
         $('b-inviter-pause').addEventListener('click', () => { basculerPause(false); hote.inviter(); });
     }
 
+    majVue();
+
     // ---------- Boucle principale ----------
     const invVP = new THREE.Matrix4(), vp = new THREE.Matrix4(), precVP = new THREE.Matrix4();
     let dernier = performance.now();
@@ -1353,13 +1572,17 @@ function demarrer() {
         // Flou seulement quand ça accélère vraiment, d'autant plus que le cortège est grand
         const allure = THREE.MathUtils.clamp((etat.vitesse - 6) / 3, 0, 1);
         const flou = allure * (0.45 + 0.55 * Math.min(1, foule.suiveurs.length / 80)) * Math.min(1.6, (1 / 60) / dt);
-        rendu.dessiner(scene, camera, { net: new THREE.Vector3(foule.joueur.x, 0, foule.joueur.z), flou, expo: ambiance.nombres.exposition, inv: invVP, prec: precVP });
+        if (reglages.plan) plan.dessiner({ t, dt, destination: trajet?.points[trajet.points.length - 1], cible: balise.visible ? etat.cible : null, lieuIncident: partie.incident ? lieuIncident() : null });
+        else rendu.dessiner(scene, camera, { net: new THREE.Vector3(foule.joueur.x, 0, foule.joueur.z), flou, expo: ambiance.nombres.exposition, inv: invVP, prec: precVP });
         precVP.copy(vp);
 
         if (etat.lance) {
             ui.jauges(partie);
             ui.objectifs(partie, NIVEAUX[partie.niveau], AMBIANCES[partie.niveau].heure);
-            ui.agir(ui.bloque ? null : contexte()?.texte);
+            const action = ui.bloque ? null : contexte();
+            if (action && aVoir && !trajet && voisin()?.id === aVoir) { aVoir = null; agir(); }
+            ui.agir(action?.texte);
+            aCote($('b-agir'), action?.pres);
             majGuidage();
             majBulles(dt);
             parole.maj(dt);
@@ -1400,7 +1623,7 @@ function demarrer() {
     renderer.setAnimationLoop(image);
 
     // Accès pour les essais automatiques
-    window.__jeu = { get partie() { return partie; }, foule, etat, ui, renderer, scene, camera, lancer, menuActions, LIEUX, monde, son };
+    window.__jeu = { get partie() { return partie; }, plan, foule, etat, ui, renderer, scene, camera, lancer, menuActions, LIEUX, monde, son };
 }
 
 // Le point de vue est choisi sur l’accueil et gardé dans l’adresse
@@ -1413,7 +1636,8 @@ if (vue) {
     $(`vue-${vue}`).setAttribute('aria-current', 'page');
     $('barre-ul').hidden = false;
     $('barre-korvane').hidden = true;
-    for (const id of ['b-syndicat', 'b-plan']) $(id).hidden = true;
+    // La vue plan ne montre que l’entreprise, pour le moment
+    for (const id of ['b-syndicat', 'b-plan', 'b-vue', 'b-vue-accueil']) $(id).hidden = true;
     $('b-actions').innerHTML = `📋 ${vue === 'ud' ? 'Le mois' : 'La semaine'} <kbd>R</kbd>`;
     $('chargement').textContent = 'Ouverture du local…';
 }

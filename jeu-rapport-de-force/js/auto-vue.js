@@ -9,6 +9,7 @@ const REGLAGES = [
     ['approche', 'Face à un·e collègue', [['ecoute', 'Il écoute d’abord'], ['direct', 'Il propose tout de suite']]],
     ['suivi', 'Demandes et promesses', [[true, 'Il répond et tient parole'], [false, 'Il laisse traîner']]],
     ['collectif', 'Les décisions', [[true, 'Avec les syndiqué·es'], [false, 'Il décide seul']]],
+    ['demarche', 'Les élections', [[true, 'Il suit la démarche étape par étape'], [false, 'Il va droit au vote']]],
     ['formeCamarades', 'La formation des camarades', [[true, 'Dès que possible'], [false, 'Le strict minimum']]]
 ];
 const DEPART = [

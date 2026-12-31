@@ -26,11 +26,16 @@ const options = () => ({ ...(window.__relais || {}) });
 export const codeNeuf = () => 'rdf-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), (o) => (o % 36).toString(36)).join('');
 export const codeValide = (code) => /^rdf-[a-z0-9]{12}$/.test(code || '');
 
+// La voix utilise les mêmes relais que la partie : ceux que PeerJS a réglés
+let relais;
+export const glace = () => relais;
+
+const DESCRIPTION = 20000; // décrire une liaison audio prend plus de place qu'un ordre du jeu
 function lire(donnees, max) {
-    if (typeof donnees !== 'string' || donnees.length > max) return null;
+    if (typeof donnees !== 'string' || donnees.length > Math.max(max, DESCRIPTION)) return null;
     try {
         const m = JSON.parse(donnees);
-        return m && typeof m === 'object' && typeof m.t === 'string' ? m : null;
+        return m && typeof m === 'object' && typeof m.t === 'string' && (donnees.length <= max || m.t === 'voix') ? m : null;
     } catch { return null; }
 }
 
@@ -72,6 +77,7 @@ export async function heberger(code, { surEtat, surConnexion }) {
     function ouvrir() {
         if (arrete) return;
         pair = new Peer(code, options());
+        relais = pair.options?.config;
         pair.on('open', () => surEtat('pret'));
         pair.on('connection', (conn) => conn.on('open', () => surConnexion((recoit) => suivre(conn, { max: 2000, ...recoit }))));
         // Sur téléphone, passer par une autre application coupe le fil : on se rattache
@@ -104,6 +110,7 @@ export async function joindre(code, { surOuvert, surMessage, surCoupure }) {
     function ouvrir() {
         if (arrete) return;
         const moi = pair = new Peer(options());
+        relais = moi.options?.config;
         moi.on('open', () => {
             const conn = moi.connect(code, { reliable: true });
             // Certains réseaux ne laissent rien passer : sans réponse, on réessaie

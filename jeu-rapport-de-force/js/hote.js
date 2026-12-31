@@ -1,7 +1,8 @@
 // Jouer à plusieurs, côté hôte : inviter, recevoir jusqu’à trois camarades, et leur envoyer ce qui se passe.
 // La partie reste ici : les autres appareils demandent, celui-ci applique les règles et compte les voix.
 
-import { heberger, codeNeuf, codeValide } from './reseau.js';
+import { heberger, codeNeuf, codeValide, glace } from './reseau.js';
+import { creerVoix } from './voix.js';
 import { Camarade, Scrutin, PLACES, regleDuVote, titreAssemblee, tenirAssemblee, suivreAssemblee } from './duo.js';
 import { ZONES } from './donnees.js';
 
@@ -24,6 +25,31 @@ export function creerHote({ ui, foule, etat, partie, pret, chefPres, rondes, ent
     const joueurs = new Map(); // un appareil → { liaison, camarade, avatar, accueilli, finEnvoyee }
     let scrutin = null; // le vote en cours
     let seance = null;  // l’assemblée en cours, et qui l’anime (null : Rémi)
+    // La voix : la liste des présent·es part d’ici, et les messages entre camarades passent par ici
+    const jeton = () => crypto.getRandomValues(new Uint32Array(1))[0];
+    const monJeton = jeton();
+    let listeVoix = '';
+    // Entré·es dans la partie, même pendant que la ville se remet à neuf
+    const entres = () => tous().filter((g) => g.liaison && g.accueilli);
+    const numero = (g) => g.camarade.place + 1;
+    const voix = creerVoix({
+        glace,
+        signaler: (n, s) => entres().find((g) => numero(g) === n)?.liaison.envoyer({ t: 'voix', de: 0, s })
+    });
+    function direVoix() {
+        const la = entres();
+        const qui = [[0, 'Rémi', voix.micro, monJeton], ...la.map((g) => [numero(g), g.camarade.nom, !!g.micro, g.jeton])];
+        const signature = JSON.stringify(qui);
+        if (signature === listeVoix) return;
+        listeVoix = signature;
+        for (const g of la) g.liaison.envoyer({ t: 'voix', moi: numero(g), qui });
+        voix.participants(0, qui);
+    }
+    function recevoirVoix(g, m) {
+        if (typeof m.micro === 'boolean') { g.micro = m.micro; return; }
+        if (m.a === 0) voix.signal(numero(g), m.s);
+        else entres().find((x) => x !== g && numero(x) === m.a)?.liaison.envoyer({ t: 'voix', de: numero(g), s: m.s });
+    }
 
     const tous = () => [...joueurs.values()];
     const connectes = () => tous().filter((g) => g.liaison);
@@ -353,6 +379,8 @@ export function creerHote({ ui, foule, etat, partie, pret, chefPres, rondes, ent
             if (ancienne && ancienne !== l) { g.accueilli = null; quitter(g); }
             g.liaison = l;
             g.accueilli = null;
+            g.jeton = jeton(); // une liaison neuve : la voix se rebranche
+            g.micro = false;
             if (ancienne && ancienne !== l) ancienne.fermer();
             if (pret()) accueillir(g);
             else l.envoyer({ t: 'attente' });
@@ -361,6 +389,7 @@ export function creerHote({ ui, foule, etat, partie, pret, chefPres, rondes, ent
         const g = joueurDe(l);
         if (!g?.accueilli) return;
         const nom = g.camarade.nom;
+        if (m.t === 'voix') { recevoirVoix(g, m); return; }
         if (m.t === 'parole') {
             const texte = String(m.texte ?? '').slice(0, 200);
             if (proche(g.avatar, foule.joueur)) entendre(texte, nom);
@@ -403,6 +432,7 @@ export function creerHote({ ui, foule, etat, partie, pret, chefPres, rondes, ent
                 else if (tic % 20 === 0) g.liaison.envoyer({ t: 'attente' });
             }
         }
+        direVoix();
         const la = presents();
         if (!la.length) return;
         const { x, z, yaw } = foule.joueur;

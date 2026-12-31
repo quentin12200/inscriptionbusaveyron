@@ -32,14 +32,31 @@ const adresse = `http://localhost:${serveur.address().port}/jeu-rapport-de-force
 const navigateur = await chromium.launch({
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
         // Sans cela, deux fenêtres d'une même machine sans réseau ne se trouvent pas
-        '--disable-features=WebRtcHideLocalIpsWithMdns']
+        '--disable-features=WebRtcHideLocalIpsWithMdns',
+        // Un faux micro (il bipe), autorisé sans demander
+        '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
 });
 const erreurs = [];
 const appels = [];
 
+// Pour la voix : garder la main sur les liaisons et sur les pistes du micro
+function suivreLeSon() {
+    const R = window.RTCPeerConnection, demander = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__liaisons = [];
+    window.__micros = [];
+    window.RTCPeerConnection = class extends R { constructor(c) { super(c); window.__liaisons.push(this); } };
+    navigator.mediaDevices.getUserMedia = async (c) => {
+        if (window.__refus) throw new DOMException('essai', window.__refus);
+        const flux = await demander(c);
+        window.__micros.push(...flux.getTracks());
+        return flux;
+    };
+}
+
 async function ouvrir(nom) {
     const contexte = await navigateur.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 });
     await contexte.addInitScript((port) => { window.__relais = { host: '127.0.0.1', port, path: '/', secure: false, config: { iceServers: [] } }; }, PORT);
+    await contexte.addInitScript(suivreLeSon);
     const page = await contexte.newPage();
     page.on('console', (m) => { if (m.type() === 'error') erreurs.push(`${nom} : ${m.text()}`); });
     page.on('pageerror', (e) => erreurs.push(`${nom} : ${e.stack || e.message}`));
@@ -116,6 +133,61 @@ async function leger(nom) {
         }
     };
     return camarade;
+}
+
+// Octets de voix reçus en une seconde et demie, pour chaque liaison audio ouverte
+const voixRecue = (page) => page.evaluate(async () => {
+    const liaisons = window.__liaisons.filter((l) => l.connectionState !== 'closed' && l.getTransceivers().length);
+    const lire = () => Promise.all(liaisons.map(async (l) => {
+        let octets = 0;
+        (await l.getStats()).forEach((s) => { if (s.type === 'inbound-rtp' && s.kind === 'audio') octets += s.bytesReceived; });
+        return octets;
+    }));
+    const avant = await lire();
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return (await lire()).map((n, i) => n - avant[i]);
+});
+// Attendre d'entendre exactement « combien » voix, chacune sur une piste vivante
+async function entendre(page, combien, quoi) {
+    let recu = [];
+    for (let i = 0; i < 60; i++) {
+        recu = await voixRecue(page);
+        const pistes = await page.evaluate(() => [...document.querySelectorAll('audio.v-audio')].filter((a) => a.srcObject?.getAudioTracks()[0]?.readyState === 'live' && !a.paused).length);
+        if (recu.filter((n) => n > 0).length === combien && pistes >= combien) return;
+        await page.waitForTimeout(500);
+    }
+    throw new Error(`${quoi} : ${combien} voix attendues, octets reçus ${JSON.stringify(recu)}`);
+}
+
+// Un·e camarade sans écran de jeu, avec la vraie voix (js/voix.js) : de quoi essayer à trois
+async function legerParlant(nom) {
+    const page = await (await navigateur.newContext()).newPage();
+    await page.context().addInitScript(suivreLeSon);
+    page.on('console', (m) => { if (m.type() === 'error') erreurs.push(`${nom} : ${m.text()}`); });
+    page.on('pageerror', (e) => erreurs.push(`${nom} : ${e.stack || e.message}`));
+    await page.goto(`${adresse}style.css`);
+    await page.addScriptTag(process.env.PEERJS ? { path: process.env.PEERJS } : { url: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js' });
+    await page.evaluate(async ({ nom, port, code }) => {
+        const { creerVoix } = await import('./js/voix.js');
+        const reseau = { host: '127.0.0.1', port, path: '/', secure: false, config: { iceServers: [] } };
+        const pair = new window.Peer(reseau);
+        pair.on('open', () => {
+            const conn = window.conn = pair.connect(code, { reliable: true });
+            const envoyer = (m) => conn.send(JSON.stringify(m));
+            const voix = creerVoix({ glace: () => reseau.config, signaler: (a, s) => envoyer({ t: 'voix', a, s }), annoncer: (micro) => envoyer({ t: 'voix', micro }) });
+            conn.on('data', (d) => {
+                const m = JSON.parse(d);
+                if (m.t !== 'voix') return;
+                if (m.qui) voix.participants(m.moi, m.qui);
+                else voix.signal(m.de, m.s);
+            });
+            conn.on('open', () => {
+                envoyer({ t: 'bonjour', nom, zone: 'bureaux', cle: `essai-${nom}` });
+                setInterval(() => envoyer({ t: 'veille' }), 1000);
+            });
+        });
+    }, { nom, port: PORT, code: new URL(await hote.inputValue('#i-lien')).searchParams.get('rejoindre') });
+    return page;
 }
 
 // Pour regarder à l'œil : CAPTURES=dossier
@@ -468,6 +540,52 @@ try {
         if (await page.evaluate((n) => n === 'invité' && localStorage.getItem('rapport-de-force-partie') !== null, nom)) throw new Error('l’invité a écrit dans sa sauvegarde');
     }
     console.log('✔ la sauvegarde de l’invité n’est pas touchée');
+
+    // ---------- À voix haute ----------
+    await fermerTout(hote);
+    await fermerTout(invite);
+    // Le lien n'est plus affiché depuis le rechargement : on rouvre la fenêtre d'invitation pour le relire
+    await hote.tap('#b-pause');
+    await hote.tap('#b-inviter-pause');
+    await hote.tap('#invitation button[data-fermer]');
+    for (const page of [hote, invite]) {
+        await attendre(page, () => document.querySelector('#voix .v-micro')?.checkVisibility());
+        if (await page.evaluate(() => window.__micros.length || window.__liaisons.some((l) => l.getTransceivers().length))) throw new Error('le micro est demandé sans qu’on ait touché le bouton');
+    }
+    for (const [refus, debut] of [['NotAllowedError', 'Micro refusé'], ['NotFoundError', 'Aucun micro']]) {
+        await invite.evaluate((r) => { window.__refus = r; }, refus);
+        await invite.tap('#voix .v-micro');
+        await attendre(invite, (d) => document.querySelector('#voix .v-info').textContent.startsWith(d), debut);
+    }
+    await invite.evaluate(() => { window.__refus = null; });
+    console.log('✔ rien avant de toucher le bouton ; micro refusé ou absent : une explication');
+
+    await invite.tap('#voix .v-micro');
+    await entendre(hote, 1, 'l’hôte, micro fermé');
+    await entendre(invite, 0, 'pas d’écho chez qui parle');
+    if (await hote.evaluate(() => window.__micros.length)) throw new Error('écouter a ouvert le micro de l’hôte');
+    await hote.tap('#voix .v-micro');
+    await entendre(invite, 1, 'l’invité');
+    await photo(invite, '14-invite-voix');
+    console.log('✔ à voix haute : la piste arrive chez l’hôte et chez l’invité');
+
+    const farid = await legerParlant('Farid');
+    await entendre(farid, 2, 'le troisième, sans micro');
+    await farid.click('#voix .v-micro');
+    await entendre(hote, 2, 'l’hôte à trois');
+    await entendre(invite, 2, 'l’invité à trois');
+    console.log('✔ à trois, chacun·e entend les deux autres');
+
+    await invite.tap('#voix .v-micro');
+    if (!await invite.evaluate(() => window.__micros.every((p) => p.readyState === 'ended'))) throw new Error('le micro reste ouvert');
+    await entendre(hote, 1, 'l’hôte, micro de l’invité coupé');
+    await entendre(farid, 1, 'le troisième, micro de l’invité coupé');
+    console.log('✔ micro coupé : sa voix n’arrive plus');
+
+    await farid.context().close();
+    await invite.context().close();
+    await attendre(hote, () => window.__micros.every((p) => p.readyState === 'ended') && !document.querySelector('#voix .v-micro').checkVisibility());
+    console.log('✔ plus personne : le micro se coupe et le bouton disparaît');
 } catch (e) {
     echec = e.stack || e.message; // la pile dit quelle étape attendait
     for (const [nom, page] of [['hote', hote], ['invite', invite]]) {

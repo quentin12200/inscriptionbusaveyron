@@ -123,6 +123,9 @@ kbd {
 #liste-objectifs li::before { content: "○"; position: absolute; left: 2px; color: var(--doux); }
 #liste-objectifs li.fait { color: var(--doux); text-decoration: line-through; }
 #liste-objectifs li.fait::before { content: "●"; color: #62e39b; }
+#alertes { list-style: none; padding: 0 10px 9px; font-size: 0.78rem; line-height: 1.35; color: var(--jaune); }
+#alertes:empty { display: none; }
+#alertes li { padding: 3px 0; border-top: 1px solid var(--bord); }
 
 .outils { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 86px; display: flex; flex-direction: column; gap: 6px; }
 .outils button { width: 42px; height: 42px; padding: 0; }
@@ -526,7 +529,7 @@ body.vue-plan #manche { display: none; }
 #plan-zoom { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px)); display: flex; flex-direction: column; gap: 6px; }
 #plan-zoom button { width: 44px; height: 44px; font-size: 1.3rem; background: var(--verre); color: #fff; border: 1px solid var(--bord); border-radius: 12px; }
 /* Les noms cacheraient la carte : ils sont dans la fiche de chaque service. Le « ! » reste */
-body.vue-plan .bulle.nom:not(.chef, .camarade, .marque) { display: none; }
+body.vue-plan .bulle.nom:not(.chef, .camarade, .marque, .mur) { display: none; }
 body.vue-plan .bulle.nom.chef { font-size: 0.68rem; padding: 1px 6px; }
 
 /* ---------- La conversation en scène ---------- */
@@ -588,3 +591,20 @@ body.vue-plan .bulle.nom.chef { font-size: 0.68rem; padding: 1px 6px; }
     #f-scene .replique.passee { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { #f-scene .visage, #f-scene .emotion, #f-scene .replique, #f-choix button.revele { animation: none !important; } }
+
+/* Prêt·e à reparler d’adhésion : un point doré qui bat, différent du « ! » */
+.bulle.marque.mur {
+    width: 32px;
+    height: 32px;
+    line-height: 30px;
+    font-size: 1.15rem;
+    background: #fff;
+    color: #c4121b;
+    border: 3px solid #ffd23f;
+    animation: murit 0.7s ease-in-out infinite alternate;
+    z-index: 2;
+}
+.bulle.nom.mur { border: 2px solid #ffd23f; animation: murit-nom 0.7s ease-in-out infinite alternate; }
+.bulle.marque.sympa { background: #ffd9dc; box-shadow: 0 0 12px rgba(227, 18, 31, 0.75); }
+@keyframes murit { to { scale: 1.3; box-shadow: 0 0 18px 8px rgba(255, 210, 63, 0.75); } }
+@keyframes murit-nom { to { box-shadow: 0 0 14px 4px rgba(255, 210, 63, 0.75); } }

@@ -190,6 +190,7 @@ export class Camarade {
             return this.montrer(partie.dialogue(id));
         }
         if (message.t === 'demande') return this.montrer(partie.repondreDemande(id));
+        if (message.t === 'sympa') return this.montrer(partie.ficheSympathisant(id));
         if (message.t === 'service') {
             const z = ZONES.find((x) => x.id === id);
             if (!z) return this.montrer(null);

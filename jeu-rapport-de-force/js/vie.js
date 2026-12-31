@@ -5,6 +5,7 @@ import { demarcheVide } from './demarche.js';
 import { ZONES, zoneDe, EFFECTIF, PRINCIPES, DANGERS, AUTRES_SYNDICATS, REVENDICATIONS, DEMANDES, PRENOMS, PROPOSITIONS } from './donnees.js';
 import { SITUATIONS, ENTRE_SITUATIONS, situation, dialogueSituation, bilanSituation } from './situations.js';
 import { DELAI_RETARD, DELAI_PERDU } from './campagne.js';
+import { DELAI_TRACT } from './suivi.js';
 
 export const SEUIL_SYNDICAT = 20;
 const ADHERENTS_RELAIS = 10;
@@ -28,18 +29,39 @@ export const VIE = {
         };
     },
 
+    // Le tract va d’abord aux syndiqué·es ; les salarié·es le reçoivent un peu après
     distribuer(sujet) {
         this.delais.tract = 28;
+        this.tractLe = this.horloge;
         const riposte = this.riposte;
-        if (riposte) {
-            this.riposte = false;
-            this.changer({ confiance: sujet === 'general' ? 3 : 7, pression: -4 });
-        }
+        this.riposte = false;
+        if (this.adherents < 2) return this.donnerTract(sujet, riposte);
+        this.tractEnCours = { sujet, riposte, reste: DELAI_TRACT };
+        this.infos = Math.max(this.infos, 90);
+        this.changer({ confiance: 1 });
+        const r = REVENDICATIONS.find((x) => x.id === sujet);
+        return this.info(r ? `Tract : ${r.nom.toLowerCase()}` : 'Tract : la CGT',
+            'Il est d’abord remis aux syndiqué·es : ils le lisent, le discutent et peuvent le défendre.',
+            'Les salarié·es le recevront un peu plus tard, de leurs mains.');
+    },
+
+    distribuerAuxSalaries() {
+        const { sujet, riposte } = this.tractEnCours;
+        this.tractEnCours = null;
+        this.tractLe = this.horloge;
+        const fiche = this.donnerTract(sujet, riposte);
+        this.annoncer(`📄 Les syndiqué·es distribuent le tract aux salarié·es. ${fiche.sousTexte}`, 'bien');
+    },
+
+    donnerTract(sujet, riposte) {
+        if (riposte) this.changer({ confiance: sujet === 'general' ? 3 : 7, pression: -4 });
         const max = Math.max(0, ...Object.values(this.entendus));
         const poids = sujet === 'general' ? 0.6 : (this.entendus[sujet] === max ? 1.25 : 1) * (sujet === this.dernierTract ? 0.8 : 1);
         let venus = this.entier(1, 3) + Math.floor(this.confiance / 22) + (this.faits.cahier ? 2 : 0) + Math.floor(this.adherents / 5);
         if (this.competences.has('journal')) venus = Math.round(venus * 1.5) + 1;
-        venus = Math.max(1, Math.round(venus * poids)) + 2 * this.relais.length;
+        venus = Math.max(1, Math.round(venus * poids * this.rumeur())) + 2 * this.relais.length;
+        this.dementir();
+        this.reperer('tract');
         const avant = this.interne;
         this.changer({ interne: venus, opinion: this.niveau >= 3 ? 3 : 1, confiance: sujet === 'general' ? 0 : 2 });
         this.dernierTract = sujet;
@@ -78,6 +100,7 @@ export const VIE = {
                 this.demandesSyndiques = this.demandesSyndiques.filter((y) => y !== x);
                 this.changer({ confiance: -5 });
                 this.faute(12);
+                this.noterErreur('Une demande de syndiqué·e est restée sans réponse : elle passe avant le reste.');
                 if (this.perdreCarteDe(x.qui)) this.annoncer(`${x.qui} rend sa carte : personne n’a répondu à sa demande.`, 'patron');
             }
         }
@@ -130,6 +153,7 @@ export const VIE = {
                 }
                 this.changer({ confiance: -5 });
                 this.faute(10);
+                this.noterErreur(`« ${s.titre} » : écouter, renseigner sur le droit, puis agir à plusieurs.`);
                 return bilanSituation(s, 'Une occasion manquée', `${s.qui} repart avec son problème. Ça se raconte aussi.`, manques);
             }
         });
@@ -171,7 +195,8 @@ export const VIE = {
         if (c === 'esquive') {
             this.changer({ confiance: -6 });
             this.faute(12);
-            const parti = this.rng() < 0.35 && this.adherents > 2 && this.perdreCarteDe(x.qui);
+            this.noterErreur('À une demande de syndiqué·e, une réponse à côté : on traite le fond.');
+            const parti = this.rng() < 0.5 && this.adherents > 2 && this.perdreCarteDe(x.qui);
             return this.info('Déception', `${x.qui} repart sans réponse. Un syndicat, c’est d’abord répondre à ses syndiqué·es.${parti ? `\n\n${x.qui} ne reprendra pas sa carte.` : ''}`);
         }
         this.reparer(6);
@@ -246,6 +271,7 @@ export const VIE = {
                 if (c !== 'seul') return null;
                 this.changer({ confiance: -3 });
                 this.faute(6);
+                this.noterErreur('Des statuts écrits sans les syndiqué·es : le syndicat se construit ensemble.');
                 return {
                     genre: 'action', titre: 'Les syndiqué·es ne s’y retrouvent pas',
                     texte: '« Des statuts écrits sans nous ? Ce serait le syndicat d’une seule personne, pas le nôtre. »',
@@ -291,7 +317,7 @@ export const VIE = {
                 { id: 'designer', label: 'Désigner toi-même deux personnes de confiance' }
             ],
             suite: ([c]) => {
-                if (c === 'designer') { this.changer({ confiance: -5 }); this.faute(10); }
+                if (c === 'designer') { this.changer({ confiance: -5 }); this.faute(10); this.noterErreur('Un bureau se vote : on ne désigne pas seul.'); }
                 const designes = c === 'designer';
                 if (this.aDeux) return this.bureauADeux(designes);
                 const [sg, tresorier] = this.melanger(['Rémi', ...this.camarades(5)]);
@@ -384,6 +410,7 @@ export const VIE = {
                 if (c !== 'nommer') return null;
                 this.changer({ confiance: -3 });
                 this.faute(8);
+                this.noterErreur('Nommer au lieu de laisser le service décider.');
                 return {
                     genre: 'action', titre: 'La proposition tombe à plat',
                     texte: '« Personne ne nous a demandé notre avis. »',
@@ -414,9 +441,11 @@ export const VIE = {
                 if (c !== 'debat') {
                     this.changer({ confiance: -6 });
                     this.faute(12);
+                    this.noterErreur('Annoncer une décision au lieu de la faire débattre : les syndiqué·es sont les décideurs.');
                     return this.info('La salle se vide', '« Pourquoi venir, si tout est déjà décidé ? »', 'Les syndiqué·es sont les décideurs. Le bureau prépare et met en œuvre.');
                 }
                 // Ce n'est pas Rémi qui choisit : l'assemblée tranche
+                this.aConsulte();
                 const choisie = idees[Math.floor(this.rng() * idees.length)];
                 return this.miseEnOeuvre(choisie, this.voterSyndiques(0.9));
             }
@@ -447,6 +476,7 @@ export const VIE = {
                 if (c === 'volontaires') { this.reparer(8); return faire(); }
                 this.changer({ confiance: -3 });
                 this.faute(8);
+                this.noterErreur('Tout porter à la place des camarades : leur passer la main.');
                 return {
                     genre: 'action', titre: 'Tu ne peux pas tout porter',
                     texte: `Une semaine passe, rien n’a avancé. ${p.auteur} : « C’était notre idée. Laisse-nous faire. »`,
@@ -562,7 +592,7 @@ export const VIE = {
         const terminer = (garder, orienter) => {
             this.departsEnAttente = null;
             this.refrain();
-            if (garder) this.retraites += retraites; else this.faute(4);
+            if (garder) this.retraites += retraites; else { this.faute(4); this.noterErreur('La continuité syndicale : garder les retraité·es à la section.'); }
             if (orienter) { this.orientes += partants; this.liens += 1; }
             this.changer({ confiance: (garder ? 2 : -2) + (orienter ? 2 : -2) });
             return this.info('La continuité syndicale', [
@@ -1161,6 +1191,7 @@ export const VIE = {
             opinion: 45,
             caisse: Math.round(this.caisse * 0.5),
             pression: Math.min(12, 2 + 2 * this.annee),
+            echos: {}, erreurs: {}, depuis: {}, tractLe: 0, consulteLe: 0, tractEnCours: null, reperes: [], prochainRepere: 50, cartesPerdues: 0, nMaladresses: 0,
             infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80, incident: null, prochainIncident: 50, justifie: false,
             demandesSyndiques: [], demandesVues: [], dernierTract: null,
             prochainEvenement: 80, prochainSpontane: 14, prioriteNego: null,
@@ -1175,6 +1206,6 @@ export const VIE = {
         this.evenementsVus.clear();
         this.effets = [];
         this.annonces = [];
-        for (const p of this.personnes) p.attente = 0;
+        for (const p of this.personnes) Object.assign(p, { attente: 0, murit: 0, mur: false, gaffes: 0, chaud: false, aRevoir: false });
     }
 };

@@ -98,7 +98,7 @@ export const DEMARCHE = {
                 if (!this.demarche.liste) {
                     this.demarche.liste = c;
                     if (c === 'ensemble') { this.jour += 3; this.reparer(3); this.changer({ confiance: 4 }); }
-                    else { this.jour += 1; this.faute(c === 'bureau' ? 8 : 4); this.changer({ confiance: c === 'bureau' ? -5 : -2 }); }
+                    else { this.jour += 1; this.faute(c === 'bureau' ? 8 : 4); this.changer({ confiance: c === 'bureau' ? -5 : -2 }); this.noterErreur('La liste des candidat·es se construit avec tous les syndiqué·es, service par service.'); }
                     this.refrain();
                 }
                 const fiche = this.info(titre, texte, lecon);
@@ -139,7 +139,7 @@ export const DEMARCHE = {
                 const ensemble = c === 'reunion';
                 this.noterEtape('plan', ensemble ? 1 : 0, ensemble ? 3 : 1);
                 if (ensemble) { this.reparer(3); this.changer({ confiance: 2 }); }
-                else this.faute(6);
+                else { this.faute(6); this.noterErreur('Un plan décidé sans les camarades reste dans un tiroir : des noms, des dates, ensemble.'); }
                 return this.info(ensemble ? 'Le plan est validé' : 'Un plan dans un tiroir',
                     ensemble ? 'Des dates, des noms, des services : chacun·e sait ce qu’il ou elle a à faire.' : '« Un plan ? Quel plan ? » demande un camarade une semaine plus tard.',
                     'La direction syndicale organise ; ce sont les syndiqué·es qui déploient.');
@@ -193,6 +193,9 @@ export const DEMARCHE = {
         if (t.rang < ZONES.length) return;
         this.demarche.tournee = null;
         const part = t.couverts / ZONES.length;
+        this.aConsulte();
+        this.reperer('tournee');
+        this.reperer('tournee');
         this.noterEtape('besoins', part * (this.etapeFaite('ag1') ? 1 : 0.6), 5);
         this.changer({ confiance: 2, interne: Math.round(part * 5) });
         this.annoncer(`🗒️ Tournées terminées : ${Math.floor(t.couverts)} services sur ${ZONES.length} entendus. Le cahier peut partir de là.`, 'victoire');
@@ -254,6 +257,7 @@ export const DEMARCHE = {
             suite: ([c]) => {
                 if (c === 'rien') {
                     this.faute(8);
+                    this.noterErreur('Après les élections, sans perspective décidée ensemble, tout s’endort.');
                     return this.info('On verra plus tard', 'Les élu·es siègent, et le reste s’endort.', 'Sans perspective décidée ensemble, la force de la campagne se perd.');
                 }
                 const vote = this.voterSyndiques(0.76 + (this.confiance - 50) * 0.004);

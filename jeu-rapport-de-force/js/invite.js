@@ -289,6 +289,7 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
         const p = partie();
         const demandes = p.listeActions().filter((a) => a.id.startsWith('d:'));
         const services = p.faits.section ? ZONES : [];
+        const sympas = p.listeActions().filter((a) => a.id.startsWith('y:'));
         ui.ouvrir({
             genre: 'action',
             menu: true,
@@ -296,6 +297,7 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
             sousTexte: p.faits.section ? '' : 'Les services s’ouvriront avec la section syndicale.',
             tableau: p.faits.section ? { vie: p.vieSyndicale(), services: ZONES.map((z) => ({ court: z.court, n: p.nombreZone(z.id) })), notes: [] } : null,
             choix: demandes.map((a) => ({ id: a.id, label: a.nom, detail: a.detail, urgent: a.urgent, groupe: '📩 Demandes' }))
+                .concat(sympas.map((a) => ({ id: a.id, label: a.nom, detail: a.detail, bloque: a.bloque, groupe: '🤝 Sympathisant·es' })))
                 .concat(assembleesPossibles(p).map((id) => ({ id: `ag:${id}`, label: titreAssemblee(id), detail: 'La majorité doit être d’accord. Tu l’animes.', groupe: '✋ Assemblée' })))
                 .concat(services.map((z) => {
                     const attendre = Math.ceil(p.delais['zone_' + z.id] || 0);
@@ -305,6 +307,7 @@ export function creerInvite({ code, ui, foule, etat, partie, remplacer, entrer, 
             suite: ([id]) => {
                 if (id.startsWith('d:')) setTimeout(() => demander('demande', id.slice(2), 'La demande d’un·e syndiqué·e'), 0);
                 else if (id.startsWith('ag:')) setTimeout(() => proposer(id.slice(3)), 0);
+                else if (id.startsWith('y:')) setTimeout(() => demander('sympa', id.slice(2), 'Un·e sympathisant·e'), 0);
                 else viser(id);
                 return null;
             }

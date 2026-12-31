@@ -9,9 +9,10 @@ import {
 import { situation, ENTRE_SITUATIONS } from './situations.js';
 import { COLLEGUES } from './collegues.js';
 import { VIE, SEUIL_SYNDICAT } from './vie.js';
-import { CAMPAGNE, DELAI_RETARD, ATTENDU, laOS } from './campagne.js';
+import { CAMPAGNE, DELAI_RETARD, ATTENDU, laOS, Majuscule } from './campagne.js';
 import { PARCOURS, PARCOURS_REGLES } from './parcours.js';
 import { DEMARCHE, ETAPES, demarcheVide } from './demarche.js';
+import { SUIVI, SYMPATHIES } from './suivi.js';
 import { RENFORT, COURRIERS_RENFORT, renfortVide } from './renforcer.js';
 import { ANIMER, COURRIERS_ANIMER, animationVide, SEUIL_AVS } from './animer.js';
 
@@ -168,6 +169,19 @@ export class Partie {
         this.rivalPret = false;
         this.rival = null;
         this.autres = { lc: 1, lpc: 1, fola: 1 }; // les cartes des autres organisations
+        this.echos = {};             // ce qui se raconte, service par service, après une mauvaise réponse
+        this.erreurs = {};           // les leçons à reprendre, pour le bilan
+        this.depuis = {};            // depuis quand durent les oublis
+        this.tractLe = 0;
+        this.consulteLe = 0;
+        this.tractEnCours = null;    // remis aux syndiqué·es, pas encore aux salarié·es
+        this.reperes = [];           // les sympathisant·es qu’on sait aller voir
+        this.reperesVus = [];
+        this.nReperes = 0;
+        this.prochainRepere = 50;
+        this.prochainOubliDesLangues = 60;
+        this.cartesPerdues = 0;
+        this.nMaladresses = 0;
 
         // Chaque collègue a son histoire ; celles des autres entreprises sont dans VOISINS
         this.personnes = PERSONNES.map((p) => ({
@@ -179,7 +193,10 @@ export class Partie {
             aide: false,
             rejoint: false,
             adherent: false,
-            attente: 0
+            attente: 0,
+            murit: 0,
+            mur: false,
+            gaffes: 0
         }));
         this.varierFreins(hasard(graine * 31 + 7));
     }
@@ -225,7 +242,7 @@ export class Partie {
             vus: [...evenementsVus],
             acquis: [...competences],
             // Les textes des collègues ne sont pas gardés : seulement où on en est avec chacun
-            gens: personnes.map(({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu, autres, leve, revoir }) => ({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu, autres, leve, revoir }))
+            gens: personnes.map(({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu, autres, leve, revoir, murit, mur, annonce, gaffes, chaud, aRevoir }) => ({ id, lien, ecoute, explique, aide, rejoint, adherent, attente, brusque, vu, autres, leve, revoir, murit, mur, annonce, gaffes, chaud, aRevoir }))
         };
     }
 
@@ -321,6 +338,7 @@ export class Partie {
         if (f.section) { const vie = this.vieSyndicale(); r += vie >= 75 ? 2 : (vie < 40 ? -5 : 0); }
         r -= this.rival ? this.rival.audience / 6 : 0;
         r -= this.pression;
+        r -= 0.6 * this.passif(); // les erreurs se paient
         return Math.round(borne(r));
     }
 
@@ -349,7 +367,8 @@ export class Partie {
                 this.annoncer('Des collègues hésitent encore : pour mobiliser plus, il faut plus de syndiqué·es.', 'patron');
             }
         }
-        else this.interne = Math.max(0, this.interne + Math.round(interne));
+        // Des sympathisant·es s’éloignent ; les syndiqué·es, elles et eux, restent comptés dedans
+        else this.interne = Math.max(0, Math.min(this.interne, this.adherents - 1), this.interne + Math.round(interne));
         const avant = this.externe;
         this.externe = borne(avant + Math.round(externe) + Math.round(habitants), 0, PLAFOND_EXTERNE);
         this.habitants = borne(this.habitants + Math.max(0, Math.min(Math.round(habitants), this.externe - avant)), 0, this.externe);
@@ -415,7 +434,7 @@ export class Partie {
 
     // À qui l’on peut parler : ceux-là, et ceux chez qui repasser pour la carte
     joignables() {
-        return this.personnes.filter((p) => p.niveau <= this.niveau && (!p.rejoint || (p.revoir === 'pret' && !p.adherent)));
+        return this.personnes.filter((p) => p.niveau <= this.niveau && (!p.rejoint || ((p.revoir === 'pret' || p.mur) && !p.adherent)));
     }
 
     // Chances qu’un collègue accepte d’agir : tout dépend de ce qui s’est dit avant la proposition
@@ -427,7 +446,7 @@ export class Partie {
             + p.lien * 0.12
             + 0.1 * this.maitriseEnDirect('impliquer');
         if (p.probleme === 'represailles') c += Math.min(0.2, this.interne / (90 * ECHELLE)) + (this.faits.section ? 0.08 : 0);
-        return borne(c, 0.04, 0.95);
+        return borne(this.avecMefiance(c, p), 0.04, 0.95);
     }
 
     // ---------- La conversation, en plusieurs temps : comprendre, puis proposer ----------
@@ -435,8 +454,15 @@ export class Partie {
     dialogue(id) {
         const p = this.personne(id);
         if (!p) return null;
+        // La personne a eu le temps d’y repenser : elle en parle d’elle-même
+        if (p.mur && !p.adherent && !(p.attente > 0)) return this.ficheMur(p);
         // Qui nous a rejoint sans prendre sa carte : on repasse quand un tract a tourné
-        if (p.rejoint) return p.revoir === 'pret' && !p.adherent ? this.sceneCarte(p) : null;
+        if (p.rejoint) {
+            if (p.revoir !== 'pret' || p.adherent) return null;
+            p.gaffes = 0;
+            this.murir(p);
+            return this.sceneCarte(p);
+        }
         if (p.attente > 0) {
             return {
                 titre: `${p.nom} — ${p.role}`,
@@ -444,6 +470,9 @@ export class Partie {
                 choix: [{ id: 'ok', label: 'D’accord' }]
             };
         }
+        // On y repensera après la discussion, qu’elle se termine bien ou qu’on soit coupé
+        p.gaffes = 0;
+        this.murir(p);
         // Certaines conversations se jouent en scène, écrite pour la personne
         if (SCENES[p.id]) return this.scene(p);
         return this.fichePersonne(p, p.accroche, `Ce qui pèse : ${PROBLEMES[p.probleme].nom.toLowerCase()}.`);
@@ -516,6 +545,7 @@ export class Partie {
         const prepare = p.ecoute || p.explique || p.aide;
         if (!prepare) {
             this.stats.directes++;
+            this.noterErreur('Proposer avant d’avoir écouté : c’est trop tôt.');
             // Le bouche-à-oreille ne retient qu’une fois la maladresse envers une même personne
             if (!['salaire', 'horaires'].includes(p.probleme) && !p.brusque) {
                 p.brusque = true;
@@ -580,15 +610,19 @@ export class Partie {
         if (p.adherent) return this.dejaFait(p);
         // Sans écoute préalable, la même réponse convainc moins
         // Les camarades formé·es aident, à mesure de leur part parmi les syndiqué·es
-        const chances = base - (p.ecoute ? 0 : 0.3) + (this.confiance - 50) * 0.003
+        const atouts = base - (p.ecoute ? 0 : 0.3) + (this.confiance - 50) * 0.003
             + 0.1 * Math.min(1, this.formes.impliquer / this.adherents)
-            + 0.2 * this.maitriseEnDirect('renforcer');
+            + 0.2 * this.maitriseEnDirect('renforcer') + (p.chaud ? 0.3 : 0);
+        const chances = this.avecMefiance(atouts, p);
+        p.chaud = false;
         if (!this.invitee) this.pratiquer('renforcer');
         // La première adhésion, avec une réponse juste, est acquise : la section peut naître
         const oui = (base > 0.9 && this.adherents < 2) || this.rng() < chances;
         if (oui && this.syndiquer(1)) {
             p.adherent = true;
-            this.cartesNommees.push(p.id);
+            p.mur = false;
+            p.murit = 0;
+            if (!this.cartesNommees.includes(p.id)) this.cartesNommees.push(p.id);
             this.effets.push({ type: 'adhesion' });
             return this.info(`${p.nom} adhère à la CGT`,
                 `Ensemble, ils remplissent le bulletin et le RIB, puis Rémi remet la carte.\n\nRémi : « Bienvenue, et merci : c’est toi qui viens nous renforcer. »`,
@@ -619,10 +653,14 @@ export class Partie {
         }
         const liste = [
             ...demandes,
+            ...this.reperes.map((x) => a(`y:${x.id}`, `🤝 ${x.nom}, sympathisant·e : proposer la carte`, 2,
+                `${Majuscule(SYMPATHIES[x.quoi].comment)}. Accueillir chaleureusement, écouter, puis proposer.`,
+                x.repos > 0 ? `À revoir dans ${Math.ceil(x.repos)} s` : null)),
             a('parcours', 'Me former', 1, 'Les formations de Rémi, et ce qu’il en maîtrise.', this.stage ? `En formation : « ${PARCOURS[this.stage.id].nom} »` : null),
             a('rival', `Face à ${laOS(this.rival?.org)}`, 2, `Son audience : ${this.rival?.audience} %.`, null, null, !this.rival),
             a('promesses', `Promesses à tenir (${en})`, 1, 'Ce qu’on a promis. La confiance se gagne là.', en ? null : 'Rien en attente'),
-            a('tract', 'Tractage', 2, this.riposte ? '⚠️ Le chef a marqué des points : il faut repartir tracter.' : 'Choisir le sujet que les collègues font remonter, puis distribuer.'),
+            a('tract', 'Tractage', 2, this.riposte ? '⚠️ Le chef a marqué des points : il faut repartir tracter.' : 'D’abord aux syndiqué·es, puis aux salarié·es. Partir de ce qui remonte.',
+                this.tractEnCours ? 'Les syndiqué·es le lisent avant de le distribuer' : null),
             a('section', 'Créer la section syndicale', 2, 'Il faut au moins deux syndiqué·es.', f.section ? 'Déjà créée' : (this.adherents < 2 ? 'Il faut au moins 2 syndiqué·es' : null)),
             a('syndiquer', f.section ? 'Campagne de syndicalisation' : 'Proposer la carte autour de toi', 2,
                 f.section ? `Votée par les syndiqué·es (${this.adherents}), menée dans chaque service.` : 'Seul, un par un : la vraie campagne viendra avec la section.',
@@ -680,6 +718,7 @@ export class Partie {
     action(id) {
         const a = this.listeActions().find((x) => x.id === id);
         if (!a || a.bloque) return null;
+        if (id.startsWith('y:')) return this.ficheSympathisant(id.slice(2));
         return id.startsWith('d:') ? this.repondreDemande(id.slice(2)) : this['a_' + id]();
     }
 
@@ -970,6 +1009,7 @@ export class Partie {
             return { ...this.info('Le texte est renvoyé', 'Des votant·es n’y retrouvent pas leur service. On retravaille.', 'Conseil : écoute davantage, puis reprends ce qui te remonte.'), vote };
         }
         this.faits.cahier = ids.slice();
+        this.aConsulte();
         this.nouvelle(45);
         // Parti des salarié·es, il leur revient : on le leur montre
         this.annoncer('📋 Le cahier est présenté aux salarié·es, service par service : « Il part de ce que vous avez dit. »', 'bien');
@@ -1006,6 +1046,7 @@ export class Partie {
                 this.jour += 1;
                 this.refrain();
                 if (c === 'bilan') {
+                    this.aConsulte();
                     this.reparer(8);
                     this.changer({ confiance: 7 });
                     return this.info('La parole circule', 'Des désaccords s’expriment, des idées aussi. On repart avec un plan partagé.');
@@ -1055,6 +1096,8 @@ export class Partie {
             () => {
                 this.faits.debrayage = true;
                 this.nouvelle();
+                this.reperer('debrayage');
+                this.reperer('debrayage');
                 this.changer({ interne: 10 + this.entier(0, 8) + Math.round(this.confiance / 9 + this.adherents * 0.8), opinion: 4, confiance: 4, pression: 4 });
                 this.effets.push({ type: 'debrayage' });
                 this.annoncer('La direction convoque les chefs de service.', 'patron');
@@ -1174,6 +1217,8 @@ export class Partie {
         if (finale) {
             this.faits.manif = true;
             this.nouvelle();
+            this.reperer('manif');
+            this.reperer('manif');
             this.changer({ confiance: 8, opinion: 4, pression: -5 });
             const n = this.syndiquer(enNombre(4));
             if (n) this.annoncer(`Après la manif, ${n} collègues prennent leur carte.`, 'bien');
@@ -1419,6 +1464,7 @@ export class Partie {
         const style = s.ecoutes + s.aides >= s.directes + 2 ? 'patiente' : s.directes > s.ecoutes + s.aides ? 'frontale' : 'équilibrée';
         this.fin = {
             type, lignes, score,
+            lecons: this.lecons(),
             titre: titres[type],
             texte: `${textes[type]}\n\nRémi : « ${REFRAIN}. »`,
             bilan: [
@@ -1527,6 +1573,7 @@ export class Partie {
             this.prochaineSection -= dt;
         }
         for (const p of this.personnes) if (p.attente > 0) p.attente -= dt;
+        this.suivre(dt);
         if (this.session && (this.session.reste -= dt) <= 0) this.retourDeFormation();
         if (this.stage && (this.stage.reste -= dt) <= 0) this.retourDeStage();
         this.prochainEvenement -= dt;
@@ -1720,6 +1767,6 @@ export class Partie {
     }
 }
 
-Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES, DEMARCHE, RENFORT, ANIMER, SCENE);
+Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES, DEMARCHE, RENFORT, ANIMER, SCENE, SUIVI);
 
 export { ENTREPRISE, EFFECTIF };

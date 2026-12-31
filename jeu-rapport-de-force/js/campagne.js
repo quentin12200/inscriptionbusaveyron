@@ -41,7 +41,7 @@ const borne = (v, min, max) => Math.max(min, Math.min(max, v));
 export const AUTRES_OS = { lc: 'LC', lpc: 'LPC', fola: 'FOLA' };
 export const nomOS = (id) => AUTRES_OS[id] || AUTRES_OS.lc;
 export const laOS = (id) => (id === 'fola' ? nomOS(id) : `la ${nomOS(id)}`);
-const Majuscule = (s) => s[0].toUpperCase() + s.slice(1);
+export const Majuscule = (s) => s[0].toUpperCase() + s.slice(1);
 
 export const CAMPAGNE = {
     // ---------- La vie du syndicat ----------
@@ -74,6 +74,7 @@ export const CAMPAGNE = {
         if (n <= 0) return 0;
         this.refrain(); // dans les coups durs aussi
         this.adherents -= n;
+        this.cartesPerdues += n;
         this.formes.impliquer = Math.min(this.formes.impliquer, this.adherents);
         this.formes.participer = Math.min(this.formes.participer, this.formes.impliquer);
         this.repartir();
@@ -134,6 +135,7 @@ export const CAMPAGNE = {
 
     vivre() {
         if (!this.faits.section) return;
+        this.peserOublis();
         const vie = this.vieSyndicale();
         if (vie < 40 && this.adherents > NOYAU) {
             // Des syndiqué·es suivi·es (AVS) partent deux fois moins
@@ -218,7 +220,7 @@ export const CAMPAGNE = {
                 if (c === 'terrain') { recul = 3 + Math.round(8 * couverts / ZONES.length); this.changer({ confiance: 2, interne: 2 }); }
                 else if (c === 'preuves') { recul = this.faits.elus ? 10 : 6; this.changer({ pression: -2 }); }
                 else if (c === 'unite') { recul = 7; this.changer({ opinion: 2, confiance: 1 }); }
-                else { recul = -5; this.changer({ confiance: -4 }); this.faute(8); }
+                else { recul = -5; this.changer({ confiance: -4 }); this.faute(8); this.noterErreur('Attaquer les autres organisations au lieu de proposer leur fait de la publicité.'); }
                 r.audience = Math.min(40, r.audience - recul);
                 if (r.audience <= 0) {
                     this.rival = null;
@@ -298,6 +300,7 @@ export const CAMPAGNE = {
                     this.delais.syndiquer = 25;
                     this.jour += 2;
                     this.faute(8);
+                    this.noterErreur('Une campagne se décide et se mène avec les syndiqué·es, pas seul.');
                     this.changer({ confiance: -3 });
                     const n = this.syndiquer(1);
                     return this.info('Seul, on ne va pas loin', `Après des jours de tour, ${n} carte. « On ne nous a rien demandé. »`, 'La force vient du collectif : la campagne doit être celle des syndiqué·es.');
@@ -307,6 +310,7 @@ export const CAMPAGNE = {
                     this.delais.syndiquer = 20;
                     return { ...this.info('L’assemblée n’est pas prête', '« Commençons par répondre à ce qui nous remonte. »', 'La confiance et la vie du syndicat comptent : réponds, informe, puis repropose.'), vote };
                 }
+                this.aConsulte();
                 this.lancerCampagne(c);
                 return { ...this.info('La campagne est lancée', 'Elle prend du temps : un service après l’autre, les syndiqué·es vont voir leurs collègues.', 'Pendant ce temps, continue : réponds aux demandes, informe, mobilise.'), vote };
             }
@@ -318,7 +322,7 @@ export const CAMPAGNE = {
         const appuis = (this.faits.elus ? 1 : 0) + (this.faits.ul ? 1 : 0) + this.relais.length + (this.faits.heuresCamarade ? 3 : 0) + (this.faits.rp ? 2 : 0);
         const formes = 1 + 0.5 * Math.min(1, this.formes.impliquer / this.adherents) + 0.3 * this.savoir.renforcer;
         // Ce que toute la campagne peut espérer ramener, selon l'état du syndicat
-        const force = Math.max(7, reserve * (0.06 + this.confiance * 0.0022) * formes * 1.8 + appuis * 2) * (0.5 + this.vieSyndicale() / 140);
+        const force = Math.max(7, reserve * (0.06 + this.confiance * 0.0022) * formes * 1.8 + appuis * 2) * (0.5 + this.vieSyndicale() / 140) * this.rumeur();
         this.campagne = { mode, force, rang: 0, prochain: 3, total: 0, lignes: [] };
         this.changer({ confiance: 3 });
         this.reparer(5);
@@ -336,12 +340,15 @@ export const CAMPAGNE = {
         } else {
             delete this.gardes[z.id];
             const voulu = Math.max(1, Math.round(c.force * z.effectif / EFFECTIF * (militants ? 1 : 0.4)));
+            // D’abord les sympathisant·es : sans eux, une tournée rapporte bien moins
+            const cible = this.cartesDeCampagne(z.id, voulu);
             this.changer({ interne: voulu });
-            const n = this.syndiquer(voulu);
+            const n = this.syndiquer(cible);
+            this.visiterReperes(z.id, n);
             this.repartir(z.id);
             c.total += n;
             const qui = militants ? `${this.camarades(2, z.id).join(' et ')} font le tour` : 'un binôme d’un autre service y va';
-            texte = `${qui} : ${n} carte${n > 1 ? 's' : ''}`;
+            texte = `${qui}, les sympathisant·es d’abord : ${n} carte${n > 1 ? 's' : ''}`;
             if (n) this.effets.push({ type: 'adhesion' });
         }
         c.lignes.push({ nom: z.court, texte });
@@ -375,7 +382,7 @@ export const CAMPAGNE = {
             ],
             suite: ([c]) => {
                 if (c === 'non') return null;
-                if (c === 'affiches') this.faute(8);
+                if (c === 'affiches') { this.faute(8); this.noterErreur('Des affiches ne remplacent pas des syndiqué·es qui vont voir leurs collègues.'); }
                 this.campagneCse = { mode: c, rang: 0, prochain: 3, appui: {}, lignes: [] };
                 this.prevoir(TRAVAUX_CAMPAGNE);
                 this.refrain();
@@ -411,7 +418,7 @@ export const CAMPAGNE = {
         const elan = borne(8 + this.adherents * 3 + this.relais.length * 2 + this.formes.impliquer * 0.5 + this.savoir.campagne * 10 + this.confiance * 0.15 + this.interne / (EFFECTIF / 180) * 0.15 + (this.rng() - 0.5) * 6, 8, 90);
         const sautees = ETAPES.filter(([id]) => !this.etapeFaite(id)).map(([, , nom]) => nom);
         const cartesAdverses = Object.values(this.autres).reduce((s, n) => s + n - 1, 0);
-        const score = borne(elan * (0.3 + 0.7 * couverture) * this.poidsDemarche() - (this.rival ? this.rival.audience * 0.5 : 0) - 0.3 * cartesAdverses, 11, 82);
+        const score = borne(elan * (0.3 + 0.7 * couverture) * this.poidsDemarche() - (this.rival ? this.rival.audience * 0.5 : 0) - 0.3 * cartesAdverses - this.passif(), 11, 82);
         const sieges = 13; // de 500 à 599 salarié·es (article R2314-1)
         const elus = Math.max(1, Math.round(sieges * score / 100));
         this.faits.elus = elus;
@@ -473,7 +480,7 @@ export const CAMPAGNE = {
             suite: ([c]) => {
                 this.faits.ds = true;
                 this.changer({ confiance: c === 'collectif' ? 6 : -5 });
-                if (c === 'collectif') this.reparer(5); else this.faute(10);
+                if (c === 'collectif') { this.aConsulte(); this.reparer(5); } else { this.faute(10); this.noterErreur('Le mandat de délégué·e syndical·e se décide avec les syndiqué·es.'); }
                 return { ...this.info('Délégué·e syndical·e désigné·e',
                     c === 'collectif' ? 'La réunion des syndiqué·es a choisi. Le mandat est clair et collectif.'
                         : 'Le mandat existe, mais des collègues disent qu’on a décidé sans eux.'), suite: () => this.ficheApres() };

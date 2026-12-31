@@ -6,6 +6,7 @@ import { SITUATIONS } from '../../jeu-rapport-de-force/js/situations.js';
 import { PERSONNES, FREINS, RELANCES, VOISINS, PROBLEMES, ZONES, EFFECTIF, REFRAIN, SLOGANS, MOTS } from '../../jeu-rapport-de-force/js/donnees.js';
 import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
 import { jouer, jouerSur } from './bot.mjs';
+import { simuler, PROFILS } from '../../jeu-rapport-de-force/js/auto.js';
 import { Scrutin, majorite, Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee, assembleeAttendue } from '../../jeu-rapport-de-force/js/duo.js';
 import { hasard } from '../../jeu-rapport-de-force/js/jeu.js';
 import * as donnees from '../../jeu-rapport-de-force/js/donnees.js';
@@ -814,7 +815,7 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
 
     let longue = new Partie(7).dialogue('karim');
     for (const id of ['question', 'ecouter', 'droit']) longue = longue.suite([id]);
-    verifier(ids(longue).sort().join() === 'partir,proposer' && longue.texte.includes('portière'), 'le temps d’une pause : on ne peut pas tout faire');
+    verifier(ids(longue).sort().join() === 'annoncer,partir,proposer' && longue.texte.includes('portière'), 'le temps d’une pause : on ne peut pas tout faire');
 
     const k = new Partie(7);
     Object.assign(k.personne('karim'), { frein: 'greve', ecoute: true });
@@ -1149,6 +1150,107 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
         const f = p.action(id);
         verifier(/Salaires, Embauches, Conditions de travail/.test(f.texte) && /préavis/.test(f.texte), `${id} : les revendications du cahier sont sur la note remise à la direction`);
     }
+}
+
+// ---------- Les erreurs et les oublis se paient ----------
+{
+    // Une réponse qui ferme se raconte dans le service
+    const p = new Partie(7);
+    const temoin = () => p.chance(p.personne('samira'));
+    const avant = temoin();
+    let f = p.dialogue('bruno').suite(['calme']);
+    verifier(p.echosEnTout() >= 1 && Object.keys(p.erreurs).length === 1 && temoin() < avant, `une réponse qui ferme laisse une trace : les voisin·es se méfient (${avant.toFixed(2)} → ${temoin().toFixed(2)})`);
+    f.suite(['partir']);
+    const r = Partie.restaurer(p.exporter());
+    verifier(r.echosEnTout() === p.echosEnTout() && JSON.stringify(r.erreurs) === JSON.stringify(p.erreurs), 'la sauvegarde garde la trace');
+}
+{
+    // Les tracts : aux syndiqué·es d’abord, aux salarié·es ensuite
+    const p = partieAvecSection(5, 6);
+    const avant = p.interne;
+    p.distribuer('general');
+    verifier(p.interne === avant && !!p.tractEnCours && !!p.listeActions().find((a) => a.id === 'tract').bloque, 'le tract est d’abord remis aux syndiqué·es');
+    laisser(p, 25);
+    verifier(p.interne > avant && !p.tractEnCours, 'un peu plus tard, il arrive aux salarié·es');
+    const seul = partieAvecSection(5, 1);
+    seul.distribuer('general');
+    verifier(!seul.tractEnCours, 'tant que Rémi est seul, il le donne lui-même');
+}
+{
+    // « La prochaine fois, je te parle de l’adhésion » : un point différent, puis la carte
+    const p = new Partie(7);
+    let f = p.dialogue('karim');
+    for (const id of ['question', 'ecouter', 'droit']) f = f.suite([id]);
+    verifier(f.choix.some((c) => c.id === 'annoncer'), 'quand la pause finit, on peut annoncer qu’on reparlera de l’adhésion');
+    f.suite(['annoncer']);
+    const karim = () => p.personne('karim');
+    verifier(karim().annonce && !karim().mur, 'on lui laisse le temps');
+    laisser(p, 35);
+    verifier(karim().mur && p.alertes().some((t) => t.startsWith('✨') && t.includes('Karim')), 'puis la personne est signalée prête à en reparler');
+    const retour = p.dialogue('karim');
+    verifier(/adhésion/.test(retour.texte) && retour.choix[0].id === 'carte', 'en revenant, on propose directement l’adhésion');
+    const carte = retour.suite(['carte']);
+    verifier(karim().rejoint && !!carte.scene && !karim().mur, 'la conversation sur la carte s’ouvre');
+}
+{
+    // Ce qu’on laisse tomber coûte des cartes, avec la raison
+    const oublieux = partieAvecSection(4, 16);
+    Object.assign(oublieux, { interne: 80, prochainEvenement: 1e9, prochaineDemande: 1e9, prochaineSituation: 1e9, prochainIncident: 1e9, prochaineReunion: 1e9 });
+    laisser(oublieux, 110);
+    verifier(oublieux.alertes().some((t) => t.includes('formé')), 'l’oubli se voit à l’écran avant de coûter');
+    const annonces = [];
+    for (let t = 0; t < 500; t++) { oublieux.avancer(1); annonces.push(...oublieux.annonces.splice(0).map((a) => a.texte)); }
+    verifier(oublieux.adherents < 16 && annonces.some((t) => t.startsWith('📉') && t.includes('formation')) && annonces.some((t) => t.startsWith('📉') && t.includes('on ne voit plus la CGT')),
+        `sans formation ni tract ni consultation, des cartes ne reviennent pas (16 → ${oublieux.adherents})`);
+    const suivi = partieAvecSection(4, 16);
+    Object.assign(suivi, { interne: 80, prochainEvenement: 1e9, prochaineDemande: 1e9, prochaineSituation: 1e9, prochainIncident: 1e9, prochaineReunion: 1e9 });
+    for (let t = 0; t < 480; t++) {
+        suivi.formes.impliquer = suivi.adherents;
+        suivi.infos = 100;
+        if (t % 60 === 0) { suivi.tractLe = suivi.horloge; suivi.aConsulte(); }
+        suivi.avancer(1);
+    }
+    verifier(suivi.adherents >= 16, `qui forme, tracte et consulte ne perd personne (${suivi.adherents})`);
+}
+{
+    // Les sympathisant·es : repéré·es par leur nom, accueilli·es chaleureusement
+    const p = partieAvecSection(6, 6);
+    verifier(p.reperer('debrayage') && p.reperes.length === 1, 'un·e sympathisant·e est repéré·e');
+    const action = () => p.listeActions().find((a) => a.id.startsWith('y:'));
+    verifier(!!action() && action().nom.includes(p.reperes[0].nom), 'le menu dit qui aller voir');
+    let f = p.action(action().id);
+    const avant = p.adherents;
+    for (let i = 0; i < 3; i++) f = f.suite(['chaud']);
+    verifier(p.adherents === avant + 1 && !p.reperes.length && /adhère/.test(f.titre), 'accueilli·e, écouté·e, invité·e : la carte est prise');
+    verifier(f.suite(['accueil']).titre === 'Bienvenue', 'et l’adhésion s’accueille');
+    p.reperer('tract');
+    let froid = p.action(action().id);
+    const interne = p.interne;
+    for (let i = 0; i < 3; i++) froid = froid.suite(['froid']);
+    verifier(p.adherents === avant + 1 && p.interne === interne - 1 && !p.reperes.length && Object.keys(p.erreurs).some((t) => t.includes('bulletin')), 'reçu froidement, on s’éloigne, et le bilan le retient');
+    p.reperer('tract');
+    laisser(p, 250);
+    verifier(Object.keys(p.erreurs).some((t) => t.includes('repéré')), 'personne n’y va : on le perd');
+}
+{
+    // La campagne va d’abord vers les sympathisant·es
+    const p = partieAvecSection(3, 10);
+    p.interne = 200;
+    const avec = p.cartesDeCampagne('montage', 10);
+    p.interne = 9;
+    const sans = p.cartesDeCampagne('montage', 10);
+    verifier(avec === 10 && sans === 4, `sans sympathisant·es, une tournée rapporte bien moins (${avec} contre ${sans})`);
+}
+{
+    // Le bilan reprend ce qui a coûté ; et les mauvaises réponses font perdre des parties
+    const p = new Partie(2);
+    p.noterErreur('Deviner à sa place ferme la porte.');
+    p.noterErreur('Deviner à sa place ferme la porte.');
+    p.finir('compromis');
+    verifier(p.fin.lecons[0].nom.includes('2 fois') && p.fin.lecons[0].texte.startsWith('Deviner'), 'le bilan dit quoi revoir');
+    let gagnees = 0;
+    for (let g = 1; g <= 100; g++) gagnees += simuler(g, { ...PROFILS.patient, maladroit: true }).p.fin?.type === 'victoire' ? 1 : 0;
+    verifier(gagnees < 50, `qui répond à côté gagne bien moins souvent (${gagnees} victoires sur 100)`);
 }
 
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');

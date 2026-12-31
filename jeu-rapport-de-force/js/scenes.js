@@ -4,6 +4,7 @@
 
 import { FREINS, RELANCES, AUSSI, tropProches } from './donnees.js';
 import { COLLEGUES } from './collegues.js';
+import { MUR_ANNONCE } from './suivi.js';
 import { SCENES } from './scenes-textes.js';
 
 export { SCENES };
@@ -71,6 +72,8 @@ export const SCENE = {
 
     noter(etat, c) {
         if (c.note) (c.o < 0 || (!c.o && !c.marque) ? etat.ferme : etat.ouvert).push(c.note);
+        // Une réponse qui ferme laisse une trace au-delà de la conversation
+        if (c.o < 0) this.maladresse(etat.p, c.note || 'Une réponse qui ferme la porte.');
         etat.ouverture = rang(etat.ouverture + (c.o || 0));
     },
 
@@ -117,11 +120,18 @@ export const SCENE = {
     // La pause est finie : proposer maintenant, ou revenir
     finDePause(etat) {
         const { s } = etat;
-        const choix = [{ id: 'proposer', dis: s.sonnerie.proposer }, { id: 'partir', dis: s.sonnerie.partir }];
+        const annonce = etat.p.niveau < 4 ? [{ id: 'annoncer', dis: 'La prochaine fois, je te parle de l’adhésion.' }] : [];
+        const choix = [{ id: 'proposer', dis: s.sonnerie.proposer }, ...annonce, { id: 'partir', dis: s.sonnerie.partir }];
         const derniere = sansMarques(etat.ligne);
         const fiche = this.ficheScene({ ...etat, ligne: s.sonnerie.dit, fil: [...etat.fil, { moi: false, t: derniere }] }, choix);
         fiche.suite = ([id]) => {
-            if (id !== 'proposer') { etat.p.vu ||= etat.ferme.length ? 'mal' : 'bien'; return null; }
+            if (id !== 'proposer') {
+                etat.p.vu ||= etat.ferme.length ? 'mal' : 'bien';
+                if (id !== 'annoncer') return null;
+                etat.p.annonce = true;
+                this.murir(etat.p, MUR_ANNONCE);
+                return this.info(etat.p.nom, '« D’accord. On en reparle. »', 'Laisse-lui le temps d’y penser : un point différent t’indiquera quand repasser.');
+            }
             etat.fil.push({ moi: false, t: derniere });
             etat.ligne = s.sonnerie.dit;
             etat.dit = s.sonnerie.proposer;
@@ -146,6 +156,11 @@ export const SCENE = {
             if (p.autres?.length) {
                 p.autres.pop();
                 moins.push(p.nom);
+            }
+            if (p.aRevoir) {
+                p.aRevoir = false;
+                p.gaffes = 0;
+                this.murir(p, MUR_ANNONCE);
             }
             if (p.rejoint && p.revoir === 'attente') {
                 p.revoir = 'pret';
@@ -182,7 +197,7 @@ export const SCENE = {
     },
 
     // ---------- La carte : entendre ce qui retient ----------
-    sceneCarte(p, avant = null) {
+    sceneCarte(p, avant = null, mur = false) {
         if (p.adherent) return this.dejaFait(p);
         const s = SCENES[p.id];
         // On revient après un tract : ce qui a été levé la dernière fois reste acquis
@@ -190,8 +205,8 @@ export const SCENE = {
         p.revoir = 'attente';
         p.autres ||= [];
         const etat = {
-            p, s, ligne: retour ? `« J’ai lu le tract. Mais… » ${p.hesite}` : p.hesite, fil: [],
-            dit: retour ? 'Tu as eu le temps d’y repenser ?' : 'Et si tu prenais ta carte à la CGT ? Plus on est de syndiqués, plus on pèse.',
+            p, s, ligne: mur ? `« J’y ai repensé. Mais… » ${p.hesite}` : (retour ? `« J’ai lu le tract. Mais… » ${p.hesite}` : p.hesite), fil: [], mur,
+            dit: mur || retour ? 'Tu as eu le temps d’y repenser ?' : 'Et si tu prenais ta carte à la CGT ? Plus on est de syndiqués, plus on pèse.',
             pause: 0, carte: true, ouverture: 2, ouvert: avant ? [...avant.ouvert] : [], ferme: avant ? [...avant.ferme] : [], erreurs: 0, leves: 0, faits: new Set(),
             devine: this.tirer(Object.keys(FREINS))
         };
@@ -326,7 +341,7 @@ export const SCENE = {
 
     // Plus rien à lever : il ne reste qu’à redemander
     tempsDecision(etat) {
-        etat.ligne = '« J’ai lu le tract. Redemande-moi. »';
+        etat.ligne = etat.mur ? '« J’y ai repensé. Redemande-moi. »' : '« J’ai lu le tract. Redemande-moi. »';
         const choix = [
             { id: 'carte', dis: 'Alors, tu prends ta carte à la CGT ?', o: 1, note: 'Revenir, et redemander simplement.' },
             { id: 'partir', dis: 'Prends ton temps.' }

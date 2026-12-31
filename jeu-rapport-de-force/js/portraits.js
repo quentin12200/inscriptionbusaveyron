@@ -6,6 +6,13 @@ const MOTS = /\{(\w+)\|([^}]*)\}/g;
 
 // L'allure de chacun·e. Personnages inventés.
 const ALLURES = {
+    // Les sympathisant·es repéré·es
+    sympa_elle0: { fond: '#2b3f52', peau: '#e8b896', cheveux: '#5c2e1c', haut: '#3f6f8f', coiffe: 'longs' },
+    sympa_elle1: { fond: '#3f2f3f', peau: '#a96f4c', cheveux: '#161010', haut: '#c2703a', coiffe: 'boucles' },
+    sympa_elle2: { fond: '#2f453b', peau: '#f0c4a6', cheveux: '#b9822f', haut: '#7a3f66', coiffe: 'carre', lunettes: true },
+    sympa_il0: { fond: '#3a3550', peau: '#dba784', cheveux: '#2e2119', haut: '#3d7a5a', coiffe: 'courts' },
+    sympa_il1: { fond: '#46342a', peau: '#8f5e40', cheveux: '#100b09', haut: '#9a9fae', coiffe: 'courts', barbe: true },
+    sympa_il2: { fond: '#283a44', peau: '#eec0a0', cheveux: '#a08a70', haut: '#8a3b46', coiffe: 'degarni', lunettes: true },
     samira: { fond: '#2b3a55', peau: '#c78c66', cheveux: '#231712', haut: '#3d6d8a', coiffe: 'longs' },
     bruno: { fond: '#4a2f2a', peau: '#e2ab88', cheveux: '#8a5a32', haut: '#4f5560', coiffe: 'soudeur' },
     karim: { fond: '#2f4438', peau: '#b27b55', cheveux: '#16110f', haut: '#66705a', coiffe: 'courts', barbe: true },
@@ -33,6 +40,8 @@ const ALLURES = {
 
 // L'émotion en un coup d'œil, du plus fermé au plus ouvert : chacun·e la sienne
 const EMOTIONS = {
+    sympa_elle0: ['😕', '🤔', '🙂', '😊'], sympa_elle1: ['😒', '😐', '🙂', '😄'], sympa_elle2: ['😟', '🤨', '🙂', '😊'],
+    sympa_il0: ['😕', '🤔', '🙂', '😄'], sympa_il1: ['😒', '🤨', '🙂', '😊'], sympa_il2: ['😟', '😐', '🙂', '😊'],
     samira: ['😤', '😟', '🙂', '😊'],
     bruno: ['😡', '😠', '😐', '🙂'],
     karim: ['🙄', '🤨', '🤔', '🙂'],

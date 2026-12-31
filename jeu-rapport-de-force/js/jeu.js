@@ -11,6 +11,7 @@ import { VIE, SEUIL_SYNDICAT } from './vie.js';
 import { CAMPAGNE, DELAI_RETARD, ATTENDU, laOS } from './campagne.js';
 import { PARCOURS, PARCOURS_REGLES } from './parcours.js';
 import { DEMARCHE, ETAPES, demarcheVide } from './demarche.js';
+import { RENFORT, COURRIERS_RENFORT, renfortVide } from './renforcer.js';
 
 // Les règles ont été équilibrées pour 180 salarié·es : au-delà, tout ce qui compte
 // en nombre de collègues (renforts, seuils, poids) suit la taille de l'entreprise
@@ -141,6 +142,7 @@ export class Partie {
         this.prochaineSection = 50;
         this.invites = [];           // les camarades qui jouent avec nous : { nom, zone }
         this.courriers = [];         // les messages de l’union locale et de l’union départementale
+        this.renfort = renfortVide(); // le parcours « Renforcer la CGT »
         this.tresorerie = 0;         // les cotisations : à part de la caisse de grève
         this.cotisants = 1;          // cartes déjà encaissées (celle de Rémi était payée)
         this.prochaineCotisation = 1 + MOIS;
@@ -291,6 +293,7 @@ export class Partie {
         r += f.section && this.infos >= 80 ? 1 : 0;
         r += Math.min(2, this.relais.length);
         r += f.rp ? 2 : 0;
+        r += this.renfortFini() ? 2 : 0;
         r -= this.riposte ? 3 : 0; // la version du chef court encore
         if (f.section) { const vie = this.vieSyndicale(); r += vie >= 75 ? 2 : (vie < 40 ? -5 : 0); }
         r -= this.rival ? this.rival.audience / 6 : 0;
@@ -741,6 +744,7 @@ export class Partie {
             this.tresorerie += somme;
             this.prochaineCotisation += MOIS;
             this.annoncer(`🪙 Un mois est passé : ${somme} € de cotisations à la trésorerie.`, 'bien');
+            this.renfortMensuel();
         }
     }
 
@@ -775,7 +779,7 @@ export class Partie {
 
     // ---------- La messagerie ----------
     releverCourrier() {
-        for (const c of COURRIERS) {
+        for (const c of [...COURRIERS, ...COURRIERS_RENFORT]) {
             if (this.courriers.some((x) => x.id === c.id) || !c.quand(this)) continue;
             this.courriers.push({ id: c.id, de: c.de, objet: c.objet, texte: c.texte, jour: this.jour, lu: false });
         }
@@ -785,7 +789,8 @@ export class Partie {
         const c = this.courriers.find((x) => x.id === id);
         if (!c) return null;
         c.lu = true;
-        return { genre: 'courrier', titre: c.objet, texte: c.texte, sousTexte: `De : ${c.de} · J${c.jour}`, choix: [{ id: 'ok', label: 'Fermer' }] };
+        const fiche = { genre: 'courrier', titre: c.objet, texte: c.texte, sousTexte: `De : ${c.de} · J${c.jour}`, choix: [{ id: 'ok', label: 'Fermer' }] };
+        return c.id === 'renforcer' ? this.avecInvitation(fiche) : fiche;
     }
 
     ficheBoite() {
@@ -1510,6 +1515,7 @@ export class Partie {
         this.releverCourrier();
         this.encaisser();
         if (this.fin) return;
+        this.suivreRenfort();
         this.horloge += dt;
         for (const k of Object.keys(this.delais)) this.delais[k] = Math.max(0, this.delais[k] - dt);
         this.repartir();
@@ -1710,6 +1716,6 @@ export class Partie {
     }
 }
 
-Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES, DEMARCHE);
+Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES, DEMARCHE, RENFORT);
 
 export { ENTREPRISE, EFFECTIF };

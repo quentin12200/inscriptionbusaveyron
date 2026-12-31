@@ -660,5 +660,94 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     verifier(Partie.restaurer(ancienne).tresorerie === 40 * 15, 'une ancienne sauvegarde repart avec une cotisation par carte');
 }
 
+// ---------- Le parcours « Renforcer la CGT » ----------
+{
+    const p = new Partie(6);
+    const jouer = (id) => p.ficheRenfort().suite(['jouer']).suite(Array.isArray(id) ? id : [id]);
+    const patienter = () => { p.delais.renfort = 0; };
+    const ouvert = () => p.ficheRenfort().choix.some((c) => c.id === 'jouer' && !c.bloque);
+    p.avancer(0.1);
+    verifier(p.boutonRenfort().etat === 'verrou' && p.ficheRenfort().texte.includes('section') && p.ficheRenfort().choix.length === 1, 'le parcours est verrouillé, et dit comment le débloquer');
+    p.accepterRenfort();
+    verifier(!p.renfort.accepte, 'sans section, rien à accepter');
+    Object.assign(p, { niveau: 2, interne: 40, adherents: 8, confiance: 60, zones: { montage: 6, maintenance: 1 } });
+    p.faits.section = true;
+    p.avancer(0.1);
+    verifier(p.courriers.some((c) => c.id === 'renforcer') && p.boutonRenfort().etat === 'invite', 'avec la section, l’union locale le propose par message');
+    verifier(p.ficheCourrier('renforcer').suite(['non']) === null && !p.renfort.accepte, '« Plus tard » laisse le cadenas');
+    const hub = p.ficheCourrier('renforcer').suite(['accepter']);
+    verifier(p.renfort.accepte && hub.titre.includes('1/5') && p.boutonRenfort().texte.includes('1/5'), 'accepter le débloque');
+    verifier(p.ficheCourrier('renforcer').choix[0].id === 'ok', 'une fois accepté, le message ne redemande rien');
+
+    let confiance = p.confiance;
+    jouer(['montage', 'maintenance']);
+    verifier(p.renfort.etape === 0 && p.confiance < confiance && !ouvert(), 'ne regarder que là où l’on est : l’étape reste, et cela se paie');
+    patienter();
+    jouer(['montage', 'logistique']);
+    verifier(p.renfort.etape === 1 && p.renfort.cibles.join() === 'montage,logistique', 'un service où l’on est, un où l’on n’est pas');
+
+    confiance = p.confiance;
+    jouer('attendre');
+    verifier(p.renfort.etape === 1 && p.confiance < confiance, 'attendre un meilleur moment ne fait venir personne');
+    patienter();
+    jouer('nous').suite(['proposer']);
+    verifier(p.renfort.etape === 2 && !!p.renfort.mission, 'oser demander ouvre la mission');
+
+    p.avancer(0.1);
+    verifier(!p.renfort.pret && p.ficheRenfort().texte.includes('0/3'), 'la mission se lit, avec son avancement');
+    const reprise = Partie.restaurer(p.exporter());
+    verifier(reprise.renfort.etape === 2 && JSON.stringify(reprise.renfort) === JSON.stringify(p.renfort), 'la sauvegarde garde le parcours en cours');
+    p.interne = 60;
+    p.syndiquer(3);
+    p.repartir('bureaux');
+    p.suivreRenfort();
+    verifier(!p.renfort.pret, 'trois cartes ailleurs que dans les services visés ne suffisent pas');
+    p.zones.logistique = 1;
+    p.suivreRenfort();
+    verifier(p.renfort.pret && p.boutonRenfort().etat === 'pret', 'des cartes là où l’on visait : mission remplie');
+    p.ficheRenfort().suite(['valider']);
+    verifier(p.renfort.etape === 3 && !p.renfort.pret, 'on fait le point, étape suivante');
+
+    p.demandesSyndiques = [{ id: 'planning', qui: 'Camarade', age: 100, reprochee: true }];
+    verifier(p.ficheRenfort().choix[0].bloque?.includes('demandes'), 'd’abord répondre aux demandes en retard');
+    p.demandesSyndiques = [];
+    let cartes = p.adherents;
+    jouer('caisse');
+    verifier(p.renfort.etape === 3 && p.adherents === cartes - 1, 'sans accueil, une carte s’en va');
+    patienter();
+    jouer('accueil').suite(['voir']);
+    verifier(p.renfort.etape === 4 && p.retraites === 1, 'accueillir et aller voir : on garde et on regagne');
+
+    cartes = p.adherents;
+    const vote = jouer('plan').vote;
+    verifier(vote.pour + vote.contre + vote.abstention === cartes, 'le plan se vote entre syndiqué·es');
+    for (let i = 0; i < 5 && !p.renfort.objectif; i++) { patienter(); jouer('plan'); }
+    verifier(p.renfort.objectif.but > cartes, `le plan voté fixe un objectif (${p.renfort.objectif.but})`);
+    p.interne = 200;
+    p.syndiquer(p.renfort.objectif.but - p.adherents);
+    p.suivreRenfort();
+    verifier(p.renfort.pret, 'objectif atteint');
+    p.ficheRenfort().suite(['valider']).suite(['bureau']);
+    verifier(!p.renfortFini(), 'un résultat caché ne termine rien');
+    patienter();
+    const avant = { rapport: p.rapport, cartes: p.adherents };
+    const fin = p.ficheRenfort().suite(['valider']).suite(['tous']);
+    verifier(p.renfortFini() && fin.texte.includes('pour gagner') && p.boutonRenfort().etat === 'fini', 'le faire connaître termine le parcours : on fait tout ça pour gagner');
+    verifier(p.rapport > avant.rapport && p.adherents > avant.cartes && p.courriers.some((c) => c.id === 'renforce'), 'à la clé : du rapport de force, des cartes, un message de l’UL');
+    cartes = p.adherents;
+    p.interne = 200;
+    p.jour = p.prochaineCotisation;
+    p.encaisser();
+    verifier(p.adherents === cartes + 2, 'et chaque mois le plan continue de rapporter');
+
+    const ancienne = new Partie(6);
+    ancienne.faits.section = true;
+    const donnees = ancienne.exporter();
+    delete donnees.renfort;
+    const q = Partie.restaurer(donnees);
+    q.avancer(0.1);
+    verifier(!q.renfort.accepte && q.boutonRenfort().etat === 'invite' && q.courriers.some((c) => c.id === 'renforcer' && !c.lu), 'une ancienne sauvegarde reçoit la proposition et continue');
+}
+
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');
 process.exit(echecs ? 1 : 0);

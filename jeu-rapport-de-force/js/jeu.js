@@ -183,23 +183,27 @@ export class Partie {
     varierFreins(rng) {
         const piocher = (liste) => liste[Math.floor(rng() * liste.length)];
         const reste = Object.keys(FREINS).filter((id) => FREINS[id].indice);
+        const donner = (p, id) => {
+            reste.splice(reste.indexOf(id), 1);
+            Object.assign(p, { frein: id, hesite: piocher(FREINS[id].hesite), indice: piocher(FREINS[id].indice) });
+        };
+        // « Pourquoi la CGT ? » se pose à chaque partie, chez un·e collègue de l’atelier
+        const comparer = piocher(this.personnes.filter((p) => p.niveau === 1));
+        donner(comparer, 'concurrence');
         for (const p of this.personnes) {
-            if (p.niveau >= 4 || rng() > 0.65) continue;
+            if (p === comparer || p.niveau >= 4 || rng() > 0.65) continue;
             const possibles = reste.filter((id) => {
                 const f = FREINS[id];
                 return (!f.qui || f.qui.includes(p.id)) && !f.sauf?.includes(p.id);
             });
-            if (!possibles.length) continue;
-            const id = piocher(possibles);
-            reste.splice(reste.indexOf(id), 1);
-            Object.assign(p, { frein: id, hesite: piocher(FREINS[id].hesite), indice: piocher(FREINS[id].indice) });
+            if (possibles.length) donner(p, piocher(possibles));
         }
         // Passé les premiers, un frein en cache parfois un ou deux autres
         for (const p of this.personnes) {
             p.autres = [];
             if (p.niveau < 2 || p.niveau >= 4) continue;
             const r = rng(), combien = r < 0.12 ? 2 : r < 0.37 ? 1 : 0;
-            const possibles = Object.keys(FREINS).filter((id) => id !== p.frein
+            const possibles = Object.keys(FREINS).filter((id) => id !== p.frein && id !== 'concurrence'
                 && (!FREINS[id].qui || FREINS[id].qui.includes(p.id)) && !FREINS[id].sauf?.includes(p.id));
             while (p.autres.length < combien && possibles.length) p.autres.push(...possibles.splice(Math.floor(rng() * possibles.length), 1));
         }
@@ -228,6 +232,8 @@ export class Partie {
         p.evenementsVus = new Set(vus);
         p.competences = new Set(acquis);
         for (const g of gens) Object.assign(p.personne(g.id) || {}, g);
+        // Les freins sont retirés au sort à la reprise : un second frein gardé ne doit pas répéter le premier
+        for (const x of p.personnes) if (x.autres) x.autres = x.autres.filter((id) => id !== x.frein && id !== 'concurrence');
         // Parties enregistrées avant que le syndicat soit une décision à part
         if (p.competences.has('syndicat')) p.faits.syndicat = true;
         // … ou quand l'entreprise était plus petite

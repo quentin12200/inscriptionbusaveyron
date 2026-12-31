@@ -61,12 +61,12 @@ export const FREINS = {
     cout: {
         nom: 'le prix de la cotisation',
         devine: '« C’est le prix de la cotisation ? »',
-        argument: '« C’est 1 % du salaire net. Après crédit d’impôt, pour 1 000 € de salaire, ça revient à environ 3,50 € par mois. Et ça nous rend indépendants. »'
+        argument: '« C’est 1 % du salaire net. Après crédit d’impôt, pour 1 000 € de salaire, ça revient à environ 3,40 € par mois. Et ça nous rend indépendants. »'
     },
     image: {
         nom: 'l’image du syndicat qui conteste tout',
         devine: '« C’est l’image de la CGT qui te gêne ? »',
-        argument: '« À la télé, on ne voit que les conflits. Ici, au quotidien, c’est faire respecter la paie, les horaires, la sécurité. Juge sur ce qu’on fait. »'
+        argument: '« À la télé, on ne voit que les conflits. Ici, au quotidien, c’est faire respecter la paie, les horaires, la sécurité, et aussi proposer, négocier, gagner du neuf. Juge sur ce qu’on fait. »'
     },
     politique: {
         nom: 'la crainte d’un syndicat politique',
@@ -146,12 +146,14 @@ export const FREINS = {
         hesite: ['« Ce n’est pas le bon moment pour moi. »'],
         indice: ['« On m’a parlé d’un poste de chef d’équipe l’an prochain. Alors les étiquettes… »', '« Mon entretien annuel est dans un mois. Je préfère ne pas me faire remarquer. »']
     },
+    // En deux temps, comme dans la formation : ici « pourquoi se syndiquer ? », quel que soit le
+    // syndicat ; « pourquoi à la CGT ? » est la question d’après (RELANCES)
     concurrence: {
         nom: 'l’hésitation entre les syndicats',
         devine: '« Tu hésites avec un autre syndicat ? »',
-        argument: '« Tu es libre, et c’est bien de comparer. Regarde qui fait quoi ici. À la CGT, ce sont les syndiqués qui décident, et qui peuvent demander des comptes. »',
+        argument: '« D’abord, se syndiquer, peu importe où : à plusieurs on pèse, tu n’es plus dans ton coin, on fait respecter les droits et on en gagne. »',
         hesite: ['« Il n’y a pas que vous, hein. »'],
-        indice: ['« Les autres aussi m’ont donné un tract. Ils disent tous qu’ils défendent les salariés. Comment je sais ? »']
+        indice: ['« Les autres aussi m’ont donné un tract. Ils disent tous qu’ils défendent les salariés. Comment je sais ? »', '« Syndicat ou syndicat, c’est pareil, non ? Vous dites tous la même chose. »']
     },
     individuel: {
         nom: 'l’envie de se débrouiller seul',
@@ -160,8 +162,82 @@ export const FREINS = {
         argument: '« Seul devant le chef, il peut te dire non et passer à autre chose. Les augmentations pour tout le monde et les droits durables, ça se gagne à plusieurs. »',
         hesite: ['« Je préfère faire à ma façon. »'],
         indice: ['« Jusqu’ici, quand je veux quelque chose, je vais voir le chef, on s’arrange entre nous. »', '« J’ai toujours su me défendre. Les affaires des autres, c’est les affaires des autres. »']
+    },
+    jamais: {
+        nom: 'le fait qu’on ne lui ait jamais demandé',
+        devine: '« On ne t’a jamais demandé ? »',
+        argument: '« C’est vrai, et c’est à nous de le faire. Alors je te le demande : tu veux en être ? »',
+        hesite: ['« Ah. Je ne m’attendais pas à ça. »'],
+        indice: ['« La carte ? En vrai, personne ne m’a jamais posé la question. »', '« Je pensais que vous choisissiez vos gens. On ne m’a jamais rien proposé. »']
+    },
+    absents: {
+        nom: 'le sentiment qu’on ne voit jamais la CGT',
+        devine: '« Tu ne nous vois pas assez ? »',
+        argument: '« Tu as raison de le dire. Avec toi, la CGT sera aussi dans ton service. »',
+        hesite: ['« Faudrait déjà qu’on se croise. »'],
+        indice: ['« Votre syndicat, dans mon coin, on ne le voit jamais. »', '« La CGT, chez nous, c’est une vieille affiche sur un panneau. Personne ne passe. »']
+    },
+    connaitre: {
+        nom: 'l’envie de connaître avant de s’engager',
+        devine: '« Tu veux d’abord voir qui on est ? »',
+        argument: '« Normal. Viens à une réunion, pose tes questions. Tu décides après. »',
+        hesite: ['« Je ne signe rien comme ça. »'],
+        indice: ['« Je veux savoir où je mets les pieds. Je ne vous connais pas. »', '« La CGT, j’en entends parler. Mais dedans, ça marche comment ? Qui fait quoi, qui décide ? »']
+    },
+    soutien: {
+        nom: 'l’idée qu’aider sans carte suffit',
+        devine: '« Tu aides déjà, ça te suffit ? »',
+        argument: '« Merci, ça compte vraiment. Avec la carte, tu ne fais plus seulement que suivre : tu décides. »',
+        hesite: ['« Je vous donne déjà un coup de main, non ? »'],
+        indice: ['« Quand il y a une manif, je viens. Quand il y a un loto, je prends des tickets. La carte, pour quoi faire de plus ? »', '« La pétition, je l’ai signée. La collecte, j’ai mis ma pièce. Je soutiens, à ma façon. »']
+    },
+    irrealiste: {
+        nom: 'l’impression que les revendications sont impossibles',
+        devine: '« Ça te paraît impossible ? »',
+        argument: '« La Sécu, les congés payés : il a fallu les conquérir, à plusieurs. Et notre cahier part de vos besoins. »',
+        hesite: ['« Faut pas rêver, hein. »'],
+        indice: ['« Tout ce que vous demandez, la boîte ne le donnera jamais. »', '« Des augmentations, des embauches… Avec les chiffres qu’on nous montre, c’est croire au Père Noël. »']
+    },
+    loin: {
+        nom: 'le sentiment que la CGT est loin de ses préoccupations',
+        devine: '« On ne parle pas de ta vie à toi ? »',
+        argument: '« Raconte-moi ta semaine. Nos revendications doivent partir de là. »',
+        hesite: ['« Tout ça, ça me paraît loin. »'],
+        indice: ['« Les grandes annonces à la télé, d’accord. Mais ce qui me prend la tête, à moi, personne n’en parle. »', '« Vos sujets, ce ne sont pas les miens. »']
+    },
+    plustard: {
+        nom: 'l’envie de remettre à plus tard',
+        devine: '« Tu préfères attendre ? »',
+        argument: '« C’est toi qui choisis, on peut attendre. Mais qu’est-ce qui te manque pour décider ? »',
+        hesite: ['« Oui, peut-être… un de ces jours. »'],
+        indice: ['« Je suis d’accord avec vous, hein. Mais plus tard. »', '« Reparle-m’en après l’été. Là, je ne le sens pas encore. »']
+    },
+    titulaire: {
+        nom: 'l’idée qu’en CDI on ne risque rien',
+        sauf: ['lucas', 'kevin', 'ines'],
+        devine: '« Tu te sens à l’abri ? »',
+        argument: '« Le CDI protège, c’est vrai. Mais il ne te garantit ni augmentation ni bonnes conditions de travail. »',
+        hesite: ['« Moi, ça va, je n’ai pas à me plaindre. »'],
+        indice: ['« Je suis en CDI, je fais mon boulot, je ne risque rien. Le syndicat, c’est quand on est en danger. »', '« J’ai un CDI. Les soucis, c’est plutôt pour les contrats courts, non ? »']
     }
 };
+
+// Des freins voisins : la réponse de l’un passerait pour juste face à l’autre, on ne la
+// propose donc jamais à côté
+const PROCHES = [
+    'absents experience', 'absents jamais', 'absents loin', 'absents cadre',
+    'soutien delegation', 'plustard temps', 'loin image', 'loin cadre',
+    'temps engagement', 'engagement competence', 'peur carriere', 'peur entourage',
+    'resignation irrealiste', 'resignation individuel', 'resignation image',
+    'irrealiste individuel', 'irrealiste image',
+    'individuel delegation', 'individuel titulaire',
+    'connaitre plustard', 'connaitre experience', 'connaitre concurrence',
+    'concurrence individuel', 'concurrence resignation', 'concurrence delegation',
+    'concurrence irrealiste', 'concurrence image'
+];
+// « Pourquoi se syndiquer ? » n’est jamais tout à fait à côté : ce n’est jamais une fausse piste
+export const tropProches = (vrai, autre) => autre === 'concurrence'
+    || PROCHES.includes(`${vrai} ${autre}`) || PROCHES.includes(`${autre} ${vrai}`);
 
 // Les compétences gagnées en grandissant : seuil = nombre de syndiqué·es, une fois la section créée
 export const COMPETENCES = [
@@ -468,8 +544,16 @@ export const RELANCES = {
     engagement: ['Et quand le bureau cherchera du monde, on viendra me voir ?', 'Peut-être qu’on te le proposera. Tu dis oui ou non, et un non ne change rien à ta place.', 'Une petite responsabilité, ça ne se refuse pas.', 'Jamais, on a tout le monde qu’il faut.'],
     entourage: ['Et si chez moi ils l’apprennent quand même ?', 'Tu pourras raconter ce que vous avez obtenu à plusieurs : ça parle plus qu’un sigle. Et le choix reste le tien.', 'Tu n’as qu’à mentir.', 'Ils finiront bien par se taire.'],
     carriere: ['Et si la promotion passe quand même à quelqu’un d’autre ?', 'On demandera les critères et on comparera. Une différence liée à la carte, c’est de la discrimination, et ça se prouve à plusieurs.', 'Ça n’arrivera pas, je te le garantis.', 'Une promotion, ce n’est pas si important.'],
-    concurrence: ['Et avec les autres syndicats, vous travaillez ou vous vous tirez dans les pattes ?', 'D’accord sur le fond, on y va ensemble, en intersyndicale. Pas d’accord, on le dit, avec nos raisons.', 'Les autres sont tous avec le patron.', 'On ne leur parle jamais.'],
-    individuel: ['Moi, mon chef m’a déjà accordé des choses.', 'Tant mieux. Et le jour où il change, ou dit non ? Ce qui est écrit dans un accord reste, pour toi aussi.', 'Il t’a bien eu, alors.', 'Continue comme ça, alors.']
+    concurrence: ['Et pourquoi la CGT, alors ?', 'Prends ce qui te coince au boulot : on part de là, tu décides avec nous, on propose, on négocie, et on se mobilise si on le choisit.', 'Les autres signent tout ce qu’on leur met sous le nez.', 'Parce que nous, c’est le syndicalisme de classe et de masse.'],
+    individuel: ['Moi, mon chef m’a déjà accordé des choses.', 'Tant mieux. Et le jour où il change, ou dit non ? Un accord écrit engage l’employeur, pour toi aussi : un chef ne le retire pas d’un mot.', 'Il t’a bien eu, alors.', 'Continue comme ça, alors.'],
+    jamais: ['Et pourquoi maintenant ?', 'Parce qu’il y a du concret en cours, et qu’il nous manque ton avis.', 'Il nous faut des cotisations.', 'Signe d’abord, on verra après.'],
+    absents: ['Et après aujourd’hui, vous reviendrez ?', 'On fixe le jour ensemble. Et si je manque, tu me demandes des comptes.', 'On est débordé·es, tu sais.', 'Tout est sur le panneau, tu n’as qu’à le lire.'],
+    connaitre: ['Et chez vous, qui décide ?', 'Les syndiqué·es : on s’informe, chacun dit librement ce qu’il pense, et c’est nous qui décidons.', 'Le national décide, nous on applique.', 'Les élu·es s’en occupent, ils savent.'],
+    soutien: ['Et avec la carte, ça change quoi ?', 'Tu as ta voix dans les décisions, tu peux te former, et ta cotisation garde le syndicat indépendant.', 'C’est surtout symbolique.', 'Sans la carte, ton coup de main ne vaut rien.'],
+    irrealiste: ['Et s’ils disent que les caisses sont vides ?', 'On fait demander les chiffres au CSE, on les regarde, et on décide ensemble de ce qu’on porte.', 'Ils mentent toujours, de toute façon.', 'Alors on demandera moins dès le départ.'],
+    loin: ['Et si mon souci ne concerne que moi ?', 'On demande autour de toi. Et même si ça ne touche que toi, on t’accompagne.', 'Il y a plus grave, tu sais.', 'Attends le prochain congrès, on en parlera.'],
+    plustard: ['Et après, vous allez me relancer ?', 'Oui, à la date que tu choisis. Et la réponse restera la tienne.', 'C’est maintenant ou jamais.', 'Non, fais signe un de ces jours.'],
+    titulaire: ['Alors ma carte, elle servirait à qui ?', 'À toi et à toute l’équipe, précaires compris.', 'Aux autres. Fais un geste pour eux.', 'Tu verras bien au prochain plan de suppressions de postes.']
 };
 
 // Le plan de l'entreprise. « x, z » : où aller dans le monde ; « plan » : sa case sur la carte dessinée

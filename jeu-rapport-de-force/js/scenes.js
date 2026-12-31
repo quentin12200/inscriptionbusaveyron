@@ -2,7 +2,7 @@
 // On répond à ce qu'elle dit, ou on relève un mot qui compte, le temps d'une pause.
 // Rien n'indique la bonne réponse : la méthode (écouter, renseigner, proposer) se découvre.
 
-import { FREINS, RELANCES, AUSSI } from './donnees.js';
+import { FREINS, RELANCES, AUSSI, tropProches } from './donnees.js';
 import { COLLEGUES } from './collegues.js';
 import { SCENES } from './scenes-textes.js';
 
@@ -205,7 +205,7 @@ export const SCENE = {
     pistes(p) {
         const s = SCENES[p.id];
         if (p.frein === COLLEGUES[p.id].frein) return s.carte;
-        const autres = this.melanger(Object.keys(FREINS).filter((id) => id !== p.frein && !p.autres?.includes(id))).slice(0, 2);
+        const autres = this.melanger(Object.keys(FREINS).filter((id) => id !== p.frein && !p.autres?.includes(id) && !tropProches(p.frein, id))).slice(0, 2);
         return {
             indice: p.indice,
             justes: [{ id: 'juste', dis: nu(FREINS[p.frein].argument) }],
@@ -295,7 +295,7 @@ export const SCENE = {
         if (etat.autre !== id) {
             etat.autre = id;
             etat.aveu = AUSSI[id] || `« Et puis il y a autre chose : ${nu(this.tirer(FREINS[id].indice))} »`;
-            etat.faux = this.melanger(Object.keys(FREINS).filter((x) => x !== p.frein && !p.autres.includes(x)))
+            etat.faux = this.melanger(Object.keys(FREINS).filter((x) => x !== p.frein && !p.autres.includes(x) && !tropProches(id, x)))
                 .slice(0, 2).map((x, i) => ({ id: `autre${i + 1}`, dis: nu(FREINS[x].argument), o: -1, note: 'Une réponse toute faite, à côté de son frein.' }));
         }
         etat.ligne = raté ? `« Non, ce n’est pas ça. » ${etat.aveu}` : etat.aveu;

@@ -3,11 +3,12 @@ import { ficheZone, osParZone, zonesAppel, zoneSous } from '../../jeu-rapport-de
 import { chercherChemin, enLigne } from '../../jeu-rapport-de-force/js/chemin.js';
 import { Partie } from '../../jeu-rapport-de-force/js/jeu.js';
 import { SITUATIONS } from '../../jeu-rapport-de-force/js/situations.js';
-import { PERSONNES, FREINS, VOISINS, PROBLEMES, ZONES, EFFECTIF, REFRAIN, SLOGANS, MOTS } from '../../jeu-rapport-de-force/js/donnees.js';
+import { PERSONNES, FREINS, RELANCES, VOISINS, PROBLEMES, ZONES, EFFECTIF, REFRAIN, SLOGANS, MOTS } from '../../jeu-rapport-de-force/js/donnees.js';
 import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
 import { jouer, jouerSur } from './bot.mjs';
 import { Scrutin, majorite, Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee } from '../../jeu-rapport-de-force/js/duo.js';
 import { hasard } from '../../jeu-rapport-de-force/js/jeu.js';
+import * as donnees from '../../jeu-rapport-de-force/js/donnees.js';
 import { SCENES } from '../../jeu-rapport-de-force/js/scenes.js';
 
 let echecs = 0;
@@ -906,6 +907,62 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     verifier(p.action('cahier').multiple && seDecideADeux(p, 'cahier'), 'les besoins entendus, le cahier s’écrit');
     const { vote } = p.action('cahier').suite(['salaires', 'conditions', 'embauches']);
     verifier(vote.pour + vote.contre + vote.abstention === p.adherents && vote.qui.includes('personne d’autre'), 'le cahier est la position du syndicat : les syndiqué·es le votent');
+}
+
+// ---------- Les freins de la formation « Renforcer la CGT » ----------
+{
+    const nouveaux = ['jamais', 'absents', 'connaitre', 'soutien', 'irrealiste', 'loin', 'plustard', 'titulaire'];
+    const tires = Object.keys(FREINS).filter((id) => FREINS[id].indice);
+    const incomplets = [...new Set([...nouveaux, ...tires])].filter((id) => {
+        const f = FREINS[id];
+        return !f || !f.nom || !f.devine || !f.argument || !f.hesite?.length || !f.indice?.length
+            || RELANCES[id]?.length !== 4 || !RELANCES[id].every(Boolean);
+    });
+    verifier(!incomplets.length, `chaque frein tiré au sort a ses mots, sa réponse et sa question d’après ${incomplets.join(' ')}`);
+    verifier(nouveaux.every((id) => FREINS[id]?.indice?.length === 2) && ['lucas', 'kevin', 'ines'].every((x) => FREINS.titulaire?.sauf?.includes(x)),
+        'les freins de la formation ont deux façons de se dire, et « titulaire » épargne les précaires');
+
+    const parties = Array.from({ length: 200 }, (_, i) => new Partie(i + 1));
+    const porteurs = (p) => p.personnes.filter((x) => COLLEGUES[x.id] && x.frein === 'concurrence');
+    verifier(parties.every((p) => porteurs(p).length === 1 && porteurs(p)[0].niveau === 1 && p.personnes.every((x) => !x.autres.includes('concurrence'))),
+        '« pourquoi la CGT ? » se pose à chaque partie, chez un·e collègue de l’atelier, et toujours en deux temps');
+
+    const t = new Partie(1), qui = porteurs(t)[0] || t.personne('samira');
+    Object.assign(qui, { ecoute: true });
+    t.accueillir(qui, false);
+    let c = t.sceneCarte(qui).suite(['demander']).suite(['juste']);
+    verifier(/pourquoi la CGT/.test(c.texte) && c.choix.length === 3, 'après « pourquoi se syndiquer ? » vient « pourquoi la CGT ? »');
+
+    // Les réponses proposées à côté : on retrouve de quel frein vient chacune
+    const nu = (x) => x.replace(/^«\s*|\s*»$/g, '');
+    const deQui = (dis) => Object.keys(FREINS).find((id) => nu(FREINS[id].argument) === nu(dis));
+    const obligees = [['absents', 'experience'], ['soutien', 'delegation'], ['plustard', 'temps'], ['loin', 'image']];
+    const interdite = (vrai, faux) => faux === 'concurrence' || obligees.some(([a, b]) => (a === vrai && b === faux) || (b === vrai && a === faux)) || !!donnees.tropProches?.(vrai, faux);
+    const fautes = new Set();
+    for (const vrai of Object.keys(FREINS)) {
+        for (let g = 1; g <= 60; g++) {
+            const p = new Partie(g), x = p.personne('nadia');
+            if (vrai !== COLLEGUES.nadia.frein) {
+                Object.assign(x, { frein: vrai, indice: '« … »', autres: [] });
+                for (const f of p.pistes(x).fausses) if (interdite(vrai, deQui(f.dis))) fautes.add(`${vrai}/${deQui(f.dis)}`);
+            }
+            const premier = vrai === 'peur' ? 'cout' : 'peur';
+            Object.assign(x, { frein: premier, hesite: '« Hum. »', autres: [vrai], leve: true, ecoute: true });
+            for (const choix of p.sceneCarte(x).choix.filter((o) => o.id.startsWith('autre'))) {
+                const faux = deQui(choix.label);
+                if (interdite(vrai, faux)) fautes.add(`${vrai}/${faux} (second)`);
+            }
+        }
+    }
+    verifier(!fautes.size, `aucune fausse piste n’est trop proche du vrai frein ${[...fautes].slice(0, 6).join(' ')}`);
+
+    // Une ancienne sauvegarde : les freins sont retirés au sort, « autres » vient de l’ancien tirage
+    const ancienne = JSON.parse(JSON.stringify(new Partie(9).exporter()));
+    const futur = new Partie(9).personnes;
+    for (const g of ancienne.gens) g.autres = [futur.find((x) => x.id === g.id).frein, 'peur'].filter(Boolean);
+    const reprise = Partie.restaurer(ancienne);
+    verifier(reprise.personnes.every((x) => !x.autres.includes(x.frein) && !x.autres.includes('concurrence')),
+        'après reprise, le frein principal n’est jamais compté deux fois');
 }
 
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');

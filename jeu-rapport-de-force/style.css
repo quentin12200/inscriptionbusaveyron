@@ -486,3 +486,11 @@ body.tactile .aide kbd { display: inline-block; }
 #auto-recit h3, #auto-recit > button { grid-column: 1 / -1; }
 #auto-recit > button { justify-self: start; margin-bottom: 12px; }
 #auto-recit ol { padding-left: 1.6em; font-size: 0.82rem; line-height: 1.5; margin-bottom: 10px; }
+
+/* La vue plan */
+#vue-plan { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; cursor: pointer; }
+#vue-plan[hidden], #plan-info[hidden], #plan-zoom[hidden] { display: none; }
+body.vue-plan #scene { visibility: hidden; }
+#plan-info { position: fixed; z-index: 3; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; max-width: 240px; background: rgba(21, 18, 30, 0.94); color: #fff; border: 1px solid var(--bord); border-radius: 12px; font-size: 0.85rem; pointer-events: none; }
+#plan-zoom { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: max(170px, calc(env(safe-area-inset-bottom) + 170px)); display: flex; flex-direction: column; gap: 6px; }
+#plan-zoom button { width: 44px; height: 44px; font-size: 1.3rem; background: var(--verre); color: #fff; border: 1px solid var(--bord); border-radius: 12px; }

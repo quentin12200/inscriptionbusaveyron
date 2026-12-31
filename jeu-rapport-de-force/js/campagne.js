@@ -2,7 +2,7 @@
 // service par service, et la place qu'une autre organisation prend quand la CGT ne l'occupe pas.
 // Ces méthodes complètent la classe Partie.
 
-import { ZONES, EFFECTIF } from './donnees.js';
+import { ZONES, EFFECTIF, REFRAIN } from './donnees.js';
 import { ETAPES } from './demarche.js';
 
 // Au-delà de ce délai, une demande est en retard ; bien plus tard, la personne rend sa carte
@@ -15,6 +15,24 @@ export const NOYAU = 8;
 // Une campagne prend du temps : un service après l'autre
 const PAS_SYNDICALISATION = 8;
 const PAS_CSE = 6;
+// Pendant la campagne des élections, le syndicat mène le reste : rien à choisir, on le voit se faire.
+// [secondes après, message]
+const TRAVAUX_CAMPAGNE = [
+    [1, '🤝 Protocole préélectoral (PAP) : le syndicat le négocie… en cours'],
+    [6, '✔ Protocole préélectoral (PAP) : négocié par le syndicat'],
+    [9, '📣 Communication de campagne : en cours, le syndicat s’en charge'],
+    [14, '✔ Communication de campagne : lancée'],
+    [17, '📝 Profession de foi : le syndicat la rédige… en cours'],
+    [22, '✔ Profession de foi : déposée'],
+    [25, '📄 Tracts : le syndicat les prépare… en cours'],
+    [30, '✔ Tracts : distribués'],
+    [34, '🗳️ Jour du vote : le syndicat est sur le pont… en cours']
+];
+const TRAVAUX_SCRUTIN = [
+    [1, '✔ Jour du vote : les bulletins sont dépouillés'],
+    [4, '📰 Tract du lendemain : le syndicat le rédige… en cours'],
+    [10, `✔ Tract du lendemain distribué : « Merci. ${REFRAIN}. »`]
+];
 
 const borne = (v, min, max) => Math.max(min, Math.min(max, v));
 
@@ -53,6 +71,7 @@ export const CAMPAGNE = {
     perdreCartes(nombre) {
         const n = Math.min(nombre, this.adherents - 1);
         if (n <= 0) return 0;
+        this.refrain(); // dans les coups durs aussi
         this.adherents -= n;
         this.formes.impliquer = Math.min(this.formes.impliquer, this.adherents);
         this.formes.participer = Math.min(this.formes.participer, this.formes.impliquer);
@@ -72,6 +91,7 @@ export const CAMPAGNE = {
 
     // Appelé à chaque instant : campagnes, usure ou élan, et la concurrence qui guette
     animer(dt) {
+        this.avancerTravaux(dt);
         if (this.campagne && (this.campagne.prochain -= dt) <= 0) this.pasDeCampagne();
         if (this.campagneCse && (this.campagneCse.prochain -= dt) <= 0) this.pasDeCampagneCse();
         if (this.demarche.tournee && (this.demarche.tournee.prochain -= dt) <= 0) this.pasDeTournee();
@@ -82,6 +102,15 @@ export const CAMPAGNE = {
             this.prochaineVie = 45;
             this.vivre();
         }
+    },
+
+    prevoir(travaux) { this.travaux.push(...travaux.map(([dans, texte]) => ({ dans, texte }))); },
+
+    avancerTravaux(dt) {
+        if (!this.travaux.length) return;
+        for (const t of this.travaux) t.dans -= dt;
+        for (const t of this.travaux.filter((x) => x.dans <= 0)) this.annoncer(t.texte, 'syndicat');
+        this.travaux = this.travaux.filter((x) => x.dans > 0);
     },
 
     // Une place vide finit par être occupée
@@ -156,6 +185,7 @@ export const CAMPAGNE = {
                 this.rival.audience = o.audience;
                 this.changer(o.effet);
                 if (o.faute) this.faute(o.faute);
+                this.refrain();
                 return this.info(`Face à ${la}`, o.resultat,
                     'Il recule quand la CGT grandit, répond à ses syndiqué·es et va dans tous les services.');
             }
@@ -222,6 +252,7 @@ export const CAMPAGNE = {
                 this.changer(o.effet);
                 this.cartesOS(org, o.cartes);
                 if (o.faute) this.faute(o.faute);
+                this.refrain();
                 return this.info(`Face à ${la}`, o.resultat, 'Elles et ils manœuvrent d’autant moins que la CGT grandit.');
             }
         };
@@ -318,6 +349,7 @@ export const CAMPAGNE = {
         c.prochain = PAS_SYNDICALISATION;
         if (c.rang < ZONES.length) return;
         this.campagne = null;
+        this.refrain();
         this.delais.syndiquer = 20;
         this.jour += 7;
         this.bilans.push({ type: 'syndicalisation', total: c.total, lignes: c.lignes });
@@ -343,6 +375,8 @@ export const CAMPAGNE = {
                 if (c === 'non') return null;
                 if (c === 'affiches') this.faute(8);
                 this.campagneCse = { mode: c, rang: 0, prochain: 3, appui: {}, lignes: [] };
+                this.prevoir(TRAVAUX_CAMPAGNE);
+                this.refrain();
                 return this.info('La campagne est ouverte', 'Elle dure jusqu’au scrutin : un service après l’autre.', 'Le résultat arrivera quand tous les services auront été vus.');
             }
         };
@@ -384,7 +418,9 @@ export const CAMPAGNE = {
         this.jour += 14;
         this.changer({ confiance: this.voix >= 30 ? 5 : -2, interne: this.entier(3, 7) });
         this.effets.push({ type: 'tracts' });
-        this.bilans.push({ type: 'cse', elus, sieges, sautees, listes: this.autresListes(), lignes: c.lignes, vides: this.servicesVides().map((z) => z.court) });
+        this.prevoir(TRAVAUX_SCRUTIN);
+        this.refrain();
+        this.bilans.push({ type: 'cse', elus, sieges, sautees, liste: this.demarche.liste, listes: this.autresListes(), lignes: c.lignes, vides: this.servicesVides().map((z) => z.court) });
     },
 
     // Ce qui reste des voix va aux autres listes, selon leurs cartes et leur audience
@@ -407,7 +443,7 @@ export const CAMPAGNE = {
             return {
                 genre: 'action',
                 titre: `Bilan de la campagne : ${b.total} carte${b.total > 1 ? 's' : ''}`,
-                texte: `Vous êtes maintenant ${this.adherents} syndiqué·es.`,
+                texte: `Vous êtes maintenant ${this.adherents} syndiqué·es.\n\nRémi : « ${REFRAIN}. »`,
                 lignes: b.lignes,
                 sousTexte: vides.length
                     ? `Toujours personne : ${vides.map((z) => z.court).join(', ')}. Aux élections, un service sans syndiqué·e ne donne presque pas de voix.`
@@ -423,7 +459,9 @@ export const CAMPAGNE = {
             titre: `Élections du CSE : ${this.voix} % des voix`,
             texte: `${b.elus} élu·e(s) CGT sur ${b.sieges} au premier tour.${b.vides.length ? ` Là où la CGT n’avait personne (${b.vides.join(', ')}), les voix ont manqué.` : ''}`
                 + (b.listes ? `\n\nLes autres listes : ${b.listes.join(', ')}. Sous 10 %, une liste n’est pas représentative.` : '')
-                + (b.sautees?.length ? `\n\nÉtapes sautées : ${b.sautees.join(' ; ')}. Des voix sont restées en route.` : '\n\nToute la démarche a été menée : cela se voit dans les urnes.'),
+                + (b.sautees?.length ? `\n\nÉtapes sautées : ${b.sautees.join(' ; ')}. Des voix sont restées en route.` : '\n\nToute la démarche a été menée : cela se voit dans les urnes.')
+                + (b.liste === 'bureau' || b.liste === 'habitues' ? ' Mais la liste n’a pas été construite avec les syndiqué·es : elle a coûté des voix.' : '')
+                + `\n\nRémi : « ${REFRAIN}. »`,
             lignes: b.lignes,
             sousTexte: `${poids} Reste à désigner le délégué syndical : qui les syndiqué·es proposent-ils ?`,
             choix: [

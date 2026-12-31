@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { Partie, hasard } from './jeu.js';
-import { NIVEAUX, PROLOGUE, SLOGANS, MOTS, ZONES } from './donnees.js';
+import { NIVEAUX, PROLOGUE, SLOGANS, MOTS, REFRAIN, ZONES } from './donnees.js';
 import { nomOS } from './campagne.js';
 import { construireMonde, fabriquerCollisions, LIEUX, CARREFOURS, DEPART, POSTES } from './monde.js';
 import { Foule, Banderole } from './foule.js';
@@ -164,6 +164,9 @@ function demarrer() {
     const banPiquet = new Banderole('EN GRÈVE', temps, { largeur: 5 });
     banPiquet.placer(-10.5, 18, 0.5);
     piquet.add(banPiquet.groupe);
+    const banGagner = new Banderole(REFRAIN.toUpperCase(), temps, { largeur: 7 });
+    banGagner.placer(10.5, 18, -0.5);
+    piquet.add(banGagner.groupe);
     piquet.visible = false;
     scene.add(piquet);
 
@@ -183,10 +186,16 @@ function demarrer() {
     banSection.placer(-30.2, 26, Math.PI / 2);
     banSection.groupe.visible = false;
     scene.add(banSection.groupe);
+    // Le refrain s’affiche aussi à côté du local, dès que la section existe
+    const banRefrain = new Banderole(REFRAIN.toUpperCase(), temps, { largeur: 7 });
+    banRefrain.placer(-30.2, 34, Math.PI / 2);
+    banRefrain.groupe.visible = false;
+    scene.add(banRefrain.groupe);
 
     const defile = [
         new Banderole('SALAIRES · EMPLOIS · RETRAITES', temps, { largeur: 6.4 }),
-        new Banderole('PUBLIC, PRIVÉ : MÊME COMBAT', temps, { largeur: 6.4 })
+        new Banderole('PUBLIC, PRIVÉ : MÊME COMBAT', temps, { largeur: 6.4 }),
+        new Banderole(REFRAIN.toUpperCase(), temps, { largeur: 6.4 })
     ];
     defile.forEach((b) => { b.groupe.visible = false; scene.add(b.groupe); });
 
@@ -789,7 +798,7 @@ function demarrer() {
                     break;
                 case 'section':
                     foule.drapeauxFixes.push(drapeauLocal);
-                    banSection.groupe.visible = true;
+                    banSection.groupe.visible = banRefrain.groupe.visible = true;
                     foule.slogan(3.5);
                     break;
                 case 'debrayage': foule.slogan(7); etat.lutteJusqua = temps.value + 45; break;
@@ -815,6 +824,7 @@ function demarrer() {
                     etat.confettiJusqua = temps.value + 14;
                     foule.slogan(14);
                     break;
+                case 'refrain': direRefrain(); break;
                 default: break;
             }
         }
@@ -1061,6 +1071,33 @@ function demarrer() {
             element.style.top = `${(-projection.y * 0.5 + 0.5) * hauteur}px`;
         }
     }
+    // « On fait tout ça pour gagner », au-dessus de la tête de Rémi : aux moments qui comptent
+    // (les règles le demandent) et de temps en temps. Sous une fenêtre, la bulle attend qu’on la ferme
+    let refrainRemi = null, prochainRefrain = 8, chant = 0;
+    function direRefrain() {
+        prochainRefrain = 35;
+        if (!refrainRemi) {
+            const e = bulle('slogan refrain');
+            e.textContent = `${REFRAIN} !`;
+            refrainRemi = { e };
+        }
+        refrainRemi.vie = 4.5;
+    }
+    function majRefrain(dt) {
+        if ((prochainRefrain -= dt) <= 0) direRefrain();
+        if (!refrainRemi) return;
+        if ((refrainRemi.vie -= dt) <= 0) { refrainRemi.e.remove(); refrainRemi = null; return; }
+        // Chez l’invité·e, Rémi est un autre personnage que soi
+        const remi = invite ? invite.etiquettes.find((a) => a.nom === 'Rémi')?.ag : foule.joueur;
+        if (!remi) { refrainRemi.e.style.display = 'none'; return; }
+        const e = refrainRemi.e;
+        placer(e, remi.x, invite ? 3.1 : 2.6, remi.z);
+        // Sur téléphone, les messages passent devant : le refrain se tient juste au-dessus d’eux
+        const messages = $('messages').getBoundingClientRect();
+        const bas = parseFloat(e.style.top);
+        if (messages.height && bas > messages.top && bas - e.offsetHeight < messages.bottom) e.style.top = `${messages.top - 4}px`;
+    }
+
     // Se parler entre joueurs, quand on est côte à côte
     const parole = creerParole({
         ui, foule, etat, bulle, placer, placerBouton: aCote,
@@ -1071,6 +1108,7 @@ function demarrer() {
     function majBulles(dt) {
         $('bulles').hidden = !etat.lance || ui.bloque || etat.pause;
         if ($('bulles').hidden) return;
+        majRefrain(dt);
         const ouverts = new Set(partie.accessibles().map((p) => p.id));
         for (const p of partie.personnes) {
             let m = marques.get(p.id);
@@ -1105,7 +1143,8 @@ function demarrer() {
                 const slogan = foule.suiveurs.length >= 12 && Math.random() < 0.55;
                 const l = slogan ? SLOGANS : MOTS;
                 const e = bulle(slogan ? 'slogan' : '');
-                e.textContent = l[Math.floor(Math.random() * l.length)];
+                // Le refrain revient plus souvent que le reste : une bulle sur trois, une sur deux en manif
+                e.textContent = ++chant % (etat.manif ? 2 : 3) === 0 ? `${REFRAIN} !` : l[Math.floor(Math.random() * l.length)];
                 bulles.push({ e, a, vie: 3 });
                 if (slogan) foule.slogan(3);
             }
@@ -1328,7 +1367,7 @@ function demarrer() {
 
         // Banderoles portées dans le cortège
         accBanc += dt;
-        const paliers = [[40, 8], [150, 26]];
+        const paliers = [[40, 8], [150, 26], [20, 17]];
         defile.forEach((b, i) => {
             const [seuil, dist] = paliers[i];
             b.groupe.visible = nb >= seuil && foule.mode === 'cortege';

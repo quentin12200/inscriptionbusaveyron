@@ -2,7 +2,7 @@
 import { chercherChemin, enLigne } from '../../jeu-rapport-de-force/js/chemin.js';
 import { Partie } from '../../jeu-rapport-de-force/js/jeu.js';
 import { SITUATIONS } from '../../jeu-rapport-de-force/js/situations.js';
-import { PERSONNES, FREINS, VOISINS, PROBLEMES, ZONES, EFFECTIF } from '../../jeu-rapport-de-force/js/donnees.js';
+import { PERSONNES, FREINS, VOISINS, PROBLEMES, ZONES, EFFECTIF, REFRAIN, SLOGANS, MOTS } from '../../jeu-rapport-de-force/js/donnees.js';
 import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
 import { jouer, jouerSur } from './bot.mjs';
 import { Scrutin, majorite, Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee } from '../../jeu-rapport-de-force/js/duo.js';
@@ -191,7 +191,7 @@ const voter = (zones) => {
     p.faits.cahier = ['salaires', 'conditions', 'embauches'];
     p.zones = zones;
     p.prochaineDemande = 1e9;
-    p.action('elections').suite(['scrutin']).suite(['equipes']);
+    p.action('elections').suite(['scrutin']).suite(['ensemble']).suite(['ok']).suite(['equipes']);
     laisser(p, 60);
     return p;
 };
@@ -214,7 +214,7 @@ const etape = (p, id, ...reponses) => {
 };
 const vite = preparee();
 vite.faits.cahier = ['salaires', 'conditions', 'embauches'];
-etape(vite, 'scrutin', ['equipes']);
+etape(vite, 'scrutin', ['bureau'], ['ok'], ['equipes']);
 laisser(vite, 60);
 const methode = preparee();
 etape(methode, 'forces', ['montage', 'logistique']);
@@ -227,7 +227,7 @@ laisser(reprisee, 40);
 verifier(!reprisee.demarche.tournee && reprisee.etapeFaite('besoins') && Object.keys(reprisee.entendus).length > 0, 'les tournées se poursuivent après reprise et font remonter les besoins');
 laisser(methode, 40);
 verifier(methode.action('elections').choix.find((x) => x.id === 'salaries').bloque, 'pas d’AG des salarié·es sans cahier revendicatif');
-etape(methode, 'cahier', ['salaires', 'conditions', 'embauches']);
+etape(methode, 'cahier', ['salaires', 'conditions', 'embauches'], ['ok'], ['ensemble']);
 etape(methode, 'salaries', ['amener']);
 etape(methode, 'pointage', ['pointer']);
 verifier(methode.etapesFaites() === 7, `les sept étapes sont faites (${methode.etapesFaites()})`);
@@ -266,6 +266,81 @@ verifier(route.length >= 2 && sansTraverser && Math.hypot(ici.x - 10, ici.z) < 0
 verifier(chercherChemin({ x: 0, z: 0 }, { x: 3, z: 1 }, mur).length === 1, 'sans obstacle, on va tout droit');
 const devant = chercherChemin({ x: 0, z: 0 }, { x: 5, z: 0 }, mur);
 verifier(devant.length >= 1 && mur(devant[devant.length - 1].x, devant[devant.length - 1].z), 'cliquer dans un mur mène au plus près, pas dedans');
+
+// ---------- La liste des candidat·es, après le cahier ----------
+{
+    const cahier = ['salaires', 'conditions', 'embauches'];
+    const p = preparee();
+    p.entendus = { salaires: 3, conditions: 2, embauches: 1 };
+    const vote = p.action('cahier').suite(cahier);
+    verifier(!!p.faits.cahier && !p.etapeFaite('cahier'), 'le cahier voté depuis le menu ne suffit pas : la 2e AG attend la liste');
+    const liste = vote.suite(['ok']);
+    verifier(liste.titre === 'La liste des candidat·es' && liste.choix.map((x) => x.id).join() === 'ensemble,habitues,bureau', 'et il enchaîne aussitôt sur la liste, sans « plus tard »');
+    // Fermée sans y répondre (page rechargée) : la démarche la redemande
+    const demarcheFiche = p.action('elections');
+    verifier(demarcheFiche.choix.find((x) => x.id === 'salaries').bloque.includes('liste') && demarcheFiche.choix.find((x) => x.id === 'cahier').detail.includes('qui le portera'), 'pas d’AG des salarié·es sans liste');
+    const avantCampagne = demarcheFiche.suite(['scrutin']);
+    verifier(avantCampagne.titre === 'La liste des candidat·es' && !p.campagneCse, 'ouvrir la campagne sans liste : on la compose d’abord');
+    const suite = avantCampagne.suite(['ensemble']).suite(['ok']);
+    verifier(p.etapeFaite('cahier') && suite.titre.includes('faire campagne'), 'la liste faite, la campagne s’ouvre');
+    const garde = Partie.restaurer(JSON.parse(JSON.stringify(p.exporter())));
+    verifier(garde.demarche.liste === 'ensemble', 'la liste est enregistrée');
+
+    const poids = (choix) => { const q = preparee(); q.faits.cahier = cahier.slice(); q.action('elections').suite(['cahier']).suite([choix]); return [q.poidsDemarche(), q.confiance, q.malaise]; };
+    const [e, h, b] = ['ensemble', 'habitues', 'bureau'].map(poids);
+    verifier(e[0] > h[0] && h[0] > b[0] && e[1] > b[1] && b[2] > e[2], 'une liste construite ensemble rapporte, celle du bureau coûte');
+    const voix = (choix) => { const q = preparee(); q.faits.cahier = cahier.slice(); const f = q.action('elections').suite(['scrutin']).suite([choix]).suite(['ok']); f.suite(['equipes']); laisser(q, 60); return q.voix; };
+    verifier(voix('ensemble') > voix('bureau'), `et cela se voit dans les urnes (${voix('ensemble')} % contre ${voix('bureau')} %)`);
+
+    const ancienne = (modifier) => { const q = preparee(); q.faits.cahier = cahier.slice(); modifier(q); const d = JSON.parse(JSON.stringify(q.exporter())); delete d.demarche.liste; delete d.travaux; return Partie.restaurer(d); };
+    const avant = ancienne(() => {});
+    verifier(avant.demarche.liste === null && !avant.etapeFaite('cahier') && avant.travaux.length === 0, 'ancienne sauvegarde avant les élections : la liste reste à faire');
+    const enCours = ancienne((q) => { q.campagneCse = { mode: 'equipes', rang: 2, prochain: 3, appui: {}, lignes: [] }; });
+    const elue = ancienne((q) => { q.faits.elus = 4; });
+    verifier(enCours.etapeFaite('cahier') && elue.etapeFaite('cahier'), 'ancienne sauvegarde en campagne ou élue : rien n’est redemandé');
+    const an2 = preparee();
+    an2.faits.elus = 4;
+    verifier(!an2.action('cahier').suite(cahier).suite, 'élections passées : le cahier ne redemande pas de liste');
+}
+
+// ---------- Ce que le syndicat mène pendant la campagne, sans rien à choisir ----------
+{
+    const p = preparee();
+    p.faits.cahier = ['salaires', 'conditions', 'embauches'];
+    p.demarche.liste = 'ensemble';
+    p.action('elections').suite(['scrutin']).suite(['equipes']);
+    const dits = [];
+    let repris = null;
+    for (let s = 0; s < 70; s++) {
+        p.avancer(1);
+        if (s === 12) repris = Partie.restaurer(JSON.parse(JSON.stringify(p.exporter())));
+        dits.push(...p.annonces.splice(0).filter((a) => a.ton === 'syndicat').map((a) => a.texte));
+    }
+    const ordre = ['PAP', 'Communication', 'Profession de foi', 'Tracts', 'Jour du vote', 'Tract du lendemain'];
+    const rangs = ordre.map((mot) => dits.findIndex((t) => t.includes(mot)));
+    verifier(rangs.every((r, i) => r >= 0 && (!i || r > rangs[i - 1])), `PAP, communication, profession de foi, tracts, vote, lendemain : dans l’ordre (${dits.length} messages)`);
+    verifier(ordre.every((mot) => dits.some((t) => t.includes(mot) && t.includes('en cours')) && dits.some((t) => t.includes(mot) && t.startsWith('✔'))), 'chacun est « en cours », puis fait');
+    verifier(!p.travaux.length && repris.travaux.length > 0, 'ces travaux s’achèvent, et sont enregistrés en route');
+}
+
+// ---------- « On fait tout ça pour gagner » ----------
+{
+    const dit = (p) => p.effets.splice(0).filter((e) => e.type === 'refrain').length;
+    const p = preparee();
+    p.voterSyndiques(0.9);
+    verifier(REFRAIN === 'On fait tout ça pour gagner' && dit(p) === 1, 'après une assemblée, Rémi le redit');
+    p.voterSyndiques(0.9); p.voterSyndiques(0.1);
+    verifier(dit(p) === 1, 'une seule bulle à la fois');
+    etape(p, 'plan', ['reunion']);
+    const apresEtape = dit(p);
+    p.perdreCartes(1);
+    verifier(apresEtape === 1 && dit(p) === 1, 'après une étape de la démarche, et dans les coups durs');
+    verifier(SLOGANS.includes(`${REFRAIN} !`) && MOTS.includes(`${REFRAIN}.`), 'les syndiqué·es et le cortège le reprennent');
+    p.voix = 30;
+    verifier(p.ficheApres().texte.includes(REFRAIN) && p.ficheApres().sousTexte.includes('recommence') && p.action('elections').sousTexte.includes('recommence'), 'après le vote et dans la démarche : la boucle se voit');
+    p.finir('essoufflement');
+    verifier(p.fin.texte.includes(REFRAIN), 'même quand le mouvement s’essouffle');
+}
 
 // ---------- Jouer à deux ----------
 const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', zone: 'maintenance' }); c.arriver(p); return { p, c }; };

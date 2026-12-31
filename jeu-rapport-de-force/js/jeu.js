@@ -4,7 +4,7 @@
 
 import {
     PROBLEMES, VOISINS, FREINS, COMPETENCES, FORMATIONS, REPONSES_OUI, REPONSES_NON, PERSONNES,
-    RELANCES, REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF, ZONES, COURRIERS } from './donnees.js';
+    RELANCES, REVENDICATIONS, CONCERNE, NIVEAUX, ENTREPRISE, EFFECTIF, ZONES, COURRIERS, REFRAIN } from './donnees.js';
 import { situation, ENTRE_SITUATIONS } from './situations.js';
 import { COLLEGUES } from './collegues.js';
 import { VIE, SEUIL_SYNDICAT } from './vie.js';
@@ -151,6 +151,7 @@ export class Partie {
         this.campagne = null;        // syndicalisation décidée en AG, en cours
         this.campagneCse = null;     // campagne des élections, en cours
         this.demarche = demarcheVide(); // avant, pendant, après : les étapes faites
+        this.travaux = [];           // ce que le syndicat mène pendant la campagne, et qui s’annonce
         this.bilans = [];            // comptes rendus à présenter
         this.malaise = 0;            // ce que les mauvais choix laissent derrière eux
         this.prochaineVie = 45;
@@ -224,6 +225,8 @@ export class Partie {
         delete p.camarade;
         // … ou d’avant la messagerie : ce qui est passé est déjà lu
         if (!donnees.courriers) { p.releverCourrier(); for (const c of p.courriers) c.lu = true; }
+        // … ou d’avant la liste des candidat·es : une campagne lancée ou gagnée l’avait déjà
+        if (donnees.demarche?.liste === undefined) p.demarche.liste = p.campagneCse || p.faits.elus ? 'ancienne' : null;
         // … ou d’avant les cotisations : les cartes déjà là ont payé une fois
         if (donnees.tresorerie === undefined) {
             p.tresorerie = p.adherents * COTISATION;
@@ -304,6 +307,9 @@ export class Partie {
     perdre(part) { this.interne = Math.max(0, this.interne - Math.round(this.interne * part)); }
 
     annoncer(texte, ton = 'info') { this.annonces.push({ texte, ton }); }
+
+    // « On fait tout ça pour gagner » : Rémi le redit aux moments qui comptent. L’écran en fait une bulle
+    refrain() { if (!this.effets.some((e) => e.type === 'refrain')) this.effets.push({ type: 'refrain' }); }
 
     // Fait varier les jauges en respectant les bornes
     changer({ interne = 0, externe = 0, habitants = 0, confiance = 0, opinion = 0, caisse = 0, pression = 0 }) {
@@ -822,6 +828,7 @@ export class Partie {
         vote.adopte = vote.pour > vote.contre;
         this.stats.votes++;
         if (!vote.adopte) this.stats.rejets++;
+        this.refrain(); // après chaque assemblée, gagnée ou non
         return vote;
     }
 
@@ -852,6 +859,7 @@ export class Partie {
         this.faits.section = true;
         this.changer({ confiance: 6 });
         this.effets.push({ type: 'section' });
+        this.refrain();
         this.annoncer('🔓 Débloqué : la caisse de grève.', 'bien');
         const aussi = this.debloquer().map((c) => `\n🔓 ${c.nom} : ${c.effet}`).join('');
         return this.info('La section syndicale CGT est créée',
@@ -943,6 +951,7 @@ export class Partie {
     }
 
     a_cahier() {
+        const f = this.faits;
         return {
             titre: 'Cahier revendicatif',
             texte: 'Choisis de 3 à 5 revendications à proposer à l’AG. Ce qui vient de tes collègues sera mieux soutenu.',
@@ -965,7 +974,13 @@ export class Partie {
                 this.faits.cahier = ids.slice();
                 this.nouvelle(45);
                 this.changer({ confiance: 5, opinion: ids.some((i) => i === 'services' || i === 'retraite') ? 5 : 2, interne: this.entier(3, 6) });
-                return { ...this.info('Cahier revendicatif adopté', 'Les revendications sont celles de l’assemblée, et elle les portera.'), vote };
+                const fiche = { ...this.info('Cahier revendicatif adopté', 'Les revendications sont celles de l’assemblée, et elle les portera.'), vote };
+                // Tant que les élections sont à venir, la même AG enchaîne sur la liste
+                if (!f.elus && !this.demarche.liste) {
+                    fiche.choix = [{ id: 'ok', label: 'Passer à la liste des candidat·es' }];
+                    fiche.suite = () => this.ficheListe();
+                }
+                return fiche;
             }
         };
     }
@@ -989,6 +1004,7 @@ export class Partie {
                 if (c === 'virer') return this.ficheVirement();
                 this.delais.ag = 40;
                 this.jour += 1;
+                this.refrain();
                 if (c === 'bilan') {
                     this.reparer(8);
                     this.changer({ confiance: 7 });
@@ -1155,6 +1171,7 @@ export class Partie {
             const n = this.syndiquer(enNombre(4));
             if (n) this.annoncer(`Après la manif, ${n} collègues prennent leur carte.`, 'bien');
             this.annoncer('La place est pleine. La direction demande à discuter.', 'victoire');
+            this.refrain();
         }
         return this.externe - avant;
     }
@@ -1342,6 +1359,7 @@ export class Partie {
         // La fatigue de la grève
         // Plus la section est nombreuse, mieux on tient
         this.changer({ confiance: -Math.max(2, 5 - Math.floor(this.adherents / 12)) - (this.tours > 2 ? 4 : 0) - (this.tours > 4 ? 4 : 0) });
+        if (aSec || this.confiance < 35) this.refrain();
         if (aSec) {
             this.changer({ confiance: -14 });
             this.perdre(0.18 - Math.min(0.08, this.adherents * 0.002));
@@ -1395,7 +1413,7 @@ export class Partie {
         this.fin = {
             type, lignes, score,
             titre: titres[type],
-            texte: textes[type],
+            texte: `${textes[type]}\n\nRémi : « ${REFRAIN}. »`,
             bilan: [
                 `Jours de lutte : ${this.jour}`,
                 `Mobilisé·es à la fin : ${this.mobilises}`,
@@ -1408,6 +1426,7 @@ export class Partie {
             ]
         };
         this.effets.push({ type: type === 'essoufflement' ? 'defaite' : 'victoire' });
+        this.refrain();
     }
 
     verifierEssoufflement() {

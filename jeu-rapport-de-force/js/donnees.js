@@ -269,7 +269,11 @@ export const CONCERNE = {
     precarite: 'embauches', harcelement: 'conditions', represailles: null
 };
 
+// Le refrain de Rémi : lui d’abord, puis les syndiqué·es et le cortège
+export const REFRAIN = 'On fait tout ça pour gagner';
+
 export const SLOGANS = [
+    `${REFRAIN} !`,
     'On lâche rien !',
     'Tous ensemble, tous ensemble, oui !',
     'Public, privé, même combat !',
@@ -281,6 +285,7 @@ export const SLOGANS = [
 ];
 
 export const MOTS = [
+    `${REFRAIN}.`,
     'T’as vu le monde ?',
     'Jamais j’aurais cru venir.',
     'On tient, on tient !',

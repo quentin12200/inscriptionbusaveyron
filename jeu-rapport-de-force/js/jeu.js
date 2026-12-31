@@ -171,6 +171,7 @@ export class Partie {
         this.autres = { lc: 1, lpc: 1, fola: 1 }; // les cartes des autres organisations
         this.echos = {};             // ce qui se raconte, service par service, après une mauvaise réponse
         this.erreurs = {};           // les leçons à reprendre, pour le bilan
+        this.approches = {};         // … et l’approche que chacune appelle
         this.depuis = {};            // depuis quand durent les oublis
         this.tractLe = 0;
         this.consulteLe = 0;
@@ -1464,9 +1465,10 @@ export class Partie {
         const style = s.ecoutes + s.aides >= s.directes + 2 ? 'patiente' : s.directes > s.ecoutes + s.aides ? 'frontale' : 'équilibrée';
         this.fin = {
             type, lignes, score,
-            lecons: this.lecons(),
+            lecons: [...this.lecons(), ...this.conseils(type === 'victoire')],
             titre: titres[type],
-            texte: `${textes[type]}\n\nRémi : « ${REFRAIN}. »`,
+            // Une partie perdue ou à moitié gagnée n’est pas un échec : on rejoue en changeant ses choix
+            texte: `${textes[type]}${type === 'victoire' ? '' : '\n\nRecommence et essaie d’autres choix : « À revoir » montre par où commencer.'}\n\nRémi : « ${REFRAIN}. »`,
             bilan: [
                 `Jours de lutte : ${this.jour}`,
                 `Mobilisé·es à la fin : ${this.mobilises}`,

@@ -4,7 +4,7 @@
 
 import { FREINS, RELANCES, AUSSI, tropProches } from './donnees.js';
 import { COLLEGUES } from './collegues.js';
-import { MUR_ANNONCE } from './suivi.js';
+import { MUR_ANNONCE, APPROCHES } from './suivi.js';
 import { SCENES } from './scenes-textes.js';
 
 export { SCENES };
@@ -144,7 +144,10 @@ export const SCENE = {
     bilanScene(etat) {
         const lignes = [];
         if (etat.ouvert.length) lignes.push({ nom: 'Ce qui a ouvert', texte: [...new Set(etat.ouvert)].join(' ') });
-        if (etat.ferme.length) lignes.push({ nom: 'Ce qui a fermé', texte: [...new Set(etat.ferme)].join(' ') });
+        if (etat.ferme.length) {
+            lignes.push({ nom: 'Ce qui a fermé', texte: [...new Set(etat.ferme)].join(' ') });
+            lignes.push({ nom: 'La démarche', texte: APPROCHES.ecouter.conseil });
+        }
         return lignes;
     },
 

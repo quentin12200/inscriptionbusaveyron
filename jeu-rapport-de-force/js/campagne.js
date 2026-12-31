@@ -220,7 +220,7 @@ export const CAMPAGNE = {
                 if (c === 'terrain') { recul = 3 + Math.round(8 * couverts / ZONES.length); this.changer({ confiance: 2, interne: 2 }); }
                 else if (c === 'preuves') { recul = this.faits.elus ? 10 : 6; this.changer({ pression: -2 }); }
                 else if (c === 'unite') { recul = 7; this.changer({ opinion: 2, confiance: 1 }); }
-                else { recul = -5; this.changer({ confiance: -4 }); this.faute(8); this.noterErreur('Attaquer les autres organisations au lieu de proposer leur fait de la publicité.'); }
+                else { recul = -5; this.changer({ confiance: -4 }); this.faute(8); this.noterErreur('Attaquer les autres organisations au lieu de proposer leur fait de la publicité.', 'unir'); }
                 r.audience = Math.min(40, r.audience - recul);
                 if (r.audience <= 0) {
                     this.rival = null;
@@ -300,7 +300,7 @@ export const CAMPAGNE = {
                     this.delais.syndiquer = 25;
                     this.jour += 2;
                     this.faute(8);
-                    this.noterErreur('Une campagne se décide et se mène avec les syndiqué·es, pas seul.');
+                    this.noterErreur('Une campagne se décide et se mène avec les syndiqué·es, pas seul.', 'decider');
                     this.changer({ confiance: -3 });
                     const n = this.syndiquer(1);
                     return this.info('Seul, on ne va pas loin', `Après des jours de tour, ${n} carte. « On ne nous a rien demandé. »`, 'La force vient du collectif : la campagne doit être celle des syndiqué·es.');
@@ -382,7 +382,7 @@ export const CAMPAGNE = {
             ],
             suite: ([c]) => {
                 if (c === 'non') return null;
-                if (c === 'affiches') { this.faute(8); this.noterErreur('Des affiches ne remplacent pas des syndiqué·es qui vont voir leurs collègues.'); }
+                if (c === 'affiches') { this.faute(8); this.noterErreur('Des affiches ne remplacent pas des syndiqué·es qui vont voir leurs collègues.', 'informer'); }
                 this.campagneCse = { mode: c, rang: 0, prochain: 3, appui: {}, lignes: [] };
                 this.prevoir(TRAVAUX_CAMPAGNE);
                 this.refrain();
@@ -480,7 +480,7 @@ export const CAMPAGNE = {
             suite: ([c]) => {
                 this.faits.ds = true;
                 this.changer({ confiance: c === 'collectif' ? 6 : -5 });
-                if (c === 'collectif') { this.aConsulte(); this.reparer(5); } else { this.faute(10); this.noterErreur('Le mandat de délégué·e syndical·e se décide avec les syndiqué·es.'); }
+                if (c === 'collectif') { this.aConsulte(); this.reparer(5); } else { this.faute(10); this.noterErreur('Le mandat de délégué·e syndical·e se décide avec les syndiqué·es.', 'decider'); }
                 return { ...this.info('Délégué·e syndical·e désigné·e',
                     c === 'collectif' ? 'La réunion des syndiqué·es a choisi. Le mandat est clair et collectif.'
                         : 'Le mandat existe, mais des collègues disent qu’on a décidé sans eux.'), suite: () => this.ficheApres() };

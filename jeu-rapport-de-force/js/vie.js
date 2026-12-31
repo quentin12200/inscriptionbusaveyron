@@ -100,7 +100,7 @@ export const VIE = {
                 this.demandesSyndiques = this.demandesSyndiques.filter((y) => y !== x);
                 this.changer({ confiance: -5 });
                 this.faute(12);
-                this.noterErreur('Une demande de syndiqué·e est restée sans réponse : elle passe avant le reste.');
+                this.noterErreur('Une demande de syndiqué·e est restée sans réponse : elle passe avant le reste.', 'demandes');
                 if (this.perdreCarteDe(x.qui)) this.annoncer(`${x.qui} rend sa carte : personne n’a répondu à sa demande.`, 'patron');
             }
         }
@@ -153,7 +153,7 @@ export const VIE = {
                 }
                 this.changer({ confiance: -5 });
                 this.faute(10);
-                this.noterErreur(`« ${s.titre} » : écouter, renseigner sur le droit, puis agir à plusieurs.`);
+                this.noterErreur(`« ${s.titre} » : écouter, renseigner sur le droit, puis agir à plusieurs.`, 'demandes');
                 return bilanSituation(s, 'Une occasion manquée', `${s.qui} repart avec son problème. Ça se raconte aussi.`, manques);
             }
         });
@@ -195,7 +195,7 @@ export const VIE = {
         if (c === 'esquive') {
             this.changer({ confiance: -6 });
             this.faute(12);
-            this.noterErreur('À une demande de syndiqué·e, une réponse à côté : on traite le fond.');
+            this.noterErreur('À une demande de syndiqué·e, une réponse à côté : on traite le fond.', 'demandes');
             const parti = this.rng() < 0.5 && this.adherents > 2 && this.perdreCarteDe(x.qui);
             return this.info('Déception', `${x.qui} repart sans réponse. Un syndicat, c’est d’abord répondre à ses syndiqué·es.${parti ? `\n\n${x.qui} ne reprendra pas sa carte.` : ''}`);
         }
@@ -271,7 +271,7 @@ export const VIE = {
                 if (c !== 'seul') return null;
                 this.changer({ confiance: -3 });
                 this.faute(6);
-                this.noterErreur('Des statuts écrits sans les syndiqué·es : le syndicat se construit ensemble.');
+                this.noterErreur('Des statuts écrits sans les syndiqué·es : le syndicat se construit ensemble.', 'decider');
                 return {
                     genre: 'action', titre: 'Les syndiqué·es ne s’y retrouvent pas',
                     texte: '« Des statuts écrits sans nous ? Ce serait le syndicat d’une seule personne, pas le nôtre. »',
@@ -317,7 +317,7 @@ export const VIE = {
                 { id: 'designer', label: 'Désigner toi-même deux personnes de confiance' }
             ],
             suite: ([c]) => {
-                if (c === 'designer') { this.changer({ confiance: -5 }); this.faute(10); this.noterErreur('Un bureau se vote : on ne désigne pas seul.'); }
+                if (c === 'designer') { this.changer({ confiance: -5 }); this.faute(10); this.noterErreur('Un bureau se vote : on ne désigne pas seul.', 'decider'); }
                 const designes = c === 'designer';
                 if (this.aDeux) return this.bureauADeux(designes);
                 const [sg, tresorier] = this.melanger(['Rémi', ...this.camarades(5)]);
@@ -410,7 +410,7 @@ export const VIE = {
                 if (c !== 'nommer') return null;
                 this.changer({ confiance: -3 });
                 this.faute(8);
-                this.noterErreur('Nommer au lieu de laisser le service décider.');
+                this.noterErreur('Nommer au lieu de laisser le service décider.', 'decider');
                 return {
                     genre: 'action', titre: 'La proposition tombe à plat',
                     texte: '« Personne ne nous a demandé notre avis. »',
@@ -441,7 +441,7 @@ export const VIE = {
                 if (c !== 'debat') {
                     this.changer({ confiance: -6 });
                     this.faute(12);
-                    this.noterErreur('Annoncer une décision au lieu de la faire débattre : les syndiqué·es sont les décideurs.');
+                    this.noterErreur('Annoncer une décision au lieu de la faire débattre : les syndiqué·es sont les décideurs.', 'decider');
                     return this.info('La salle se vide', '« Pourquoi venir, si tout est déjà décidé ? »', 'Les syndiqué·es sont les décideurs. Le bureau prépare et met en œuvre.');
                 }
                 // Ce n'est pas Rémi qui choisit : l'assemblée tranche
@@ -476,7 +476,7 @@ export const VIE = {
                 if (c === 'volontaires') { this.reparer(8); return faire(); }
                 this.changer({ confiance: -3 });
                 this.faute(8);
-                this.noterErreur('Tout porter à la place des camarades : leur passer la main.');
+                this.noterErreur('Tout porter à la place des camarades : leur passer la main.', 'decider');
                 return {
                     genre: 'action', titre: 'Tu ne peux pas tout porter',
                     texte: `Une semaine passe, rien n’a avancé. ${p.auteur} : « C’était notre idée. Laisse-nous faire. »`,
@@ -592,7 +592,7 @@ export const VIE = {
         const terminer = (garder, orienter) => {
             this.departsEnAttente = null;
             this.refrain();
-            if (garder) this.retraites += retraites; else { this.faute(4); this.noterErreur('La continuité syndicale : garder les retraité·es à la section.'); }
+            if (garder) this.retraites += retraites; else { this.faute(4); this.noterErreur('La continuité syndicale : garder les retraité·es à la section.', 'accueillir'); }
             if (orienter) { this.orientes += partants; this.liens += 1; }
             this.changer({ confiance: (garder ? 2 : -2) + (orienter ? 2 : -2) });
             return this.info('La continuité syndicale', [
@@ -1191,7 +1191,7 @@ export const VIE = {
             opinion: 45,
             caisse: Math.round(this.caisse * 0.5),
             pression: Math.min(12, 2 + 2 * this.annee),
-            echos: {}, erreurs: {}, depuis: {}, tractLe: 0, consulteLe: 0, tractEnCours: null, reperes: [], prochainRepere: 50, cartesPerdues: 0, nMaladresses: 0,
+            echos: {}, erreurs: {}, approches: {}, depuis: {}, tractLe: 0, consulteLe: 0, tractEnCours: null, reperes: [], prochainRepere: 50, cartesPerdues: 0, nMaladresses: 0,
             infos: 40, delais: {}, promesses: [], tournee: [], tourneeActive: false, riposte: false, prochaineReunion: 80, incident: null, prochainIncident: 50, justifie: false,
             demandesSyndiques: [], demandesVues: [], dernierTract: null,
             prochainEvenement: 80, prochainSpontane: 14, prioriteNego: null,

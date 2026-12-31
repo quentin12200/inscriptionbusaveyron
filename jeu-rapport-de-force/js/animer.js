@@ -206,7 +206,7 @@ export const ANIMER = {
     rateAnimation(titre, texte, { confiance = 0, opinion = 0, faute = 0, cartes = 0 } = {}) {
         this.delais.animation = ATTENTE;
         this.changer({ confiance, opinion });
-        if (faute) { this.faute(faute); this.noterErreur(`Animer le syndicat — ${titre.toLowerCase()}.`); }
+        if (faute) { this.faute(faute); this.noterErreur(`Animer le syndicat — ${titre.toLowerCase()}.`, 'decider'); }
         const parties = cartes ? this.perdreCartes(cartes) : 0;
         return this.info(titre, `${texte}${parties ? `\n\n${parties} carte${parties > 1 ? 's' : ''} rendue${parties > 1 ? 's' : ''}.` : ''}`,
             'L’étape reste ouverte : reprends-la dans un instant.');

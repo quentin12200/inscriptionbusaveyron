@@ -346,7 +346,8 @@ verifier(devant.length >= 1 && mur(devant[devant.length - 1].x, devant[devant.le
 // La vue plan : ce que dit la fiche d’un service, et ce qui clignote
 const vuePlan = partieAvecSection(5, 4);
 vuePlan.zones = { montage: 3 };
-const carte = ficheZone(vuePlan, 'montage', [{ x: -20, z: 80 }]);
+const carte = ficheZone(vuePlan, 'montage', [{ x: -20, z: 80 }], ['Samira']);
+verifier(carte.lignes.includes('❗ À voir : Samira'), 'la fiche dit qui est à voir');
 verifier(carte.titre === 'Atelier de montage' && carte.lignes[0] === '150 salarié·es' && /CGT : \d+ syndiqué/.test(carte.lignes[1]) && carte.lignes.includes('👔 Un chef est là'), `la fiche d’un service dit qui est là (${carte.lignes.join(' / ')})`);
 const totalOS = Object.values(osParZone(vuePlan.graine, { lc: 4, lpc: 2, fola: 1 })).reduce((s, z) => s + z.lc + z.lpc + z.fola, 0);
 verifier(totalOS === 7, 'chaque carte des autres organisations est dans un seul service');

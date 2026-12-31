@@ -35,7 +35,7 @@ export function osParZone(graine, autres) {
 }
 
 // Ce que dit la fiche d’un service
-export function ficheZone(partie, id, chefs = []) {
+export function ficheZone(partie, id, chefs = [], attendent = []) {
     const z = ZONES.find((x) => x.id === id);
     const n = partie.nombreZone(id);
     const os = osParZone(partie.graine, partie.autres)[id];
@@ -45,6 +45,7 @@ export function ficheZone(partie, id, chefs = []) {
         Object.entries(AUTRES_OS).map(([o, nom]) => `${nom} ${os[o]}`).join(' · '),
         chefs.some((c) => dansZone(id, c)) ? '👔 Un chef est là' : 'Aucun chef en vue'
     ];
+    if (attendent.length) lignes.push(`❗ À voir : ${attendent.slice(0, 3).join(', ')}${attendent.length > 3 ? '…' : ''}`);
     if (partie.gardes[id]) lignes.push(`⛔ Un chef barre la route : revenir à ${partie.gardes[id]}`);
     if (partie.sections[id]) lignes.push('🚩 Section créée');
     else if (partie.sectionPossible(z)) lignes.push('🚩 Une section est possible');
@@ -113,7 +114,8 @@ export function creerPlan({ canvas, fiche, monde, foule, rondes, portee, lieux, 
     }
     function remplir() {
         if (!montree) return;
-        const f = ficheZone(partie(), montree.id, rondes.map((r) => r.ag));
+        const attendent = partie().accessibles().filter((q) => dansZone(montree.id, foule.nommes.get(q.id))).map((q) => q.nom);
+        const f = ficheZone(partie(), montree.id, rondes.map((r) => r.ag), attendent);
         const texte = [f.titre, ...f.lignes].join('\n');
         if (fiche.dataset.t !== texte) {
             fiche.dataset.t = texte;

@@ -81,7 +81,7 @@ export class Interface {
     majRepli(niveau = this.niveauVu || 1) {
         this.niveauVu = niveau;
         const petit = window.matchMedia('(max-width: 640px), (max-height: 500px)').matches;
-        const ouvert = reglages.objectifs ?? !(petit && niveau >= 2);
+        const ouvert = reglages.objectifs ?? !(petit && (niveau >= 2 || reglages.plan));
         $('liste-objectifs').hidden = !ouvert;
         $('effectif').hidden = !ouvert;
         $('replier').setAttribute('aria-expanded', ouvert);

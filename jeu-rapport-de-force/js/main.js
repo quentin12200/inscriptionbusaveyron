@@ -16,7 +16,7 @@ import { Son } from './son.js';
 import { reglages, memoriser, tactile, modeste } from './reglages.js';
 import { creerManche } from './manche.js';
 import { chercherChemin } from './chemin.js';
-import { creerPlan } from './plan.js';
+import { creerPlan, zoneSous, dansZone } from './plan.js';
 import { creerHote } from './hote.js';
 import { creerInvite } from './invite.js';
 import { creerParole } from './parole.js';
@@ -1200,11 +1200,25 @@ function demarrer() {
         }
         return meilleure;
     }
+    // Sur le plan, on touche un service : s’il s’y passe quelque chose, on y va tout droit.
+    // Une fois dans le service, on va à l’endroit touché
+    function attenduSous(x, y) {
+        const point = plan.inverse(x, y), zone = zoneSous(point);
+        if (!zone || dansZone(zone.id, foule.joueur)) return null;
+        const ici = (l) => !!l && dansZone(zone.id, l);
+        if (partie.incident && ici(lieuIncident())) return lieuIncident();
+        if (ici(lieuVise())) return lieuVise();
+        const danger = partie.dangersRestants().find(ici);
+        if (danger) return danger;
+        const ecart = (g) => Math.hypot(g.x - point.x, g.z - point.z);
+        return partie.accessibles().map((p) => ({ id: p.id, x: foule.nommes.get(p.id).x, z: foule.nommes.get(p.id).z }))
+            .filter(ici).sort((a, b) => ecart(a) - ecart(b))[0] || null;
+    }
     function allerVers(x, y) {
         if (!etat.lance || etat.pause || ui.bloque) return;
         const j = foule.joueur;
-        let but = personneSous(x, y);
-        // Sur le plan, cliquer sur quelqu’un ouvre la conversation à l’arrivée
+        let but = personneSous(x, y) || (reglages.plan ? attenduSous(x, y) : null);
+        // Sur le plan, aller voir quelqu’un ouvre la conversation à l’arrivée
         aVoir = reglages.plan && but ? but.id : null;
         if (but) {
             // On s’arrête à côté de la personne, pas dessus
@@ -1257,6 +1271,7 @@ function demarrer() {
             b.textContent = b.id === 'b-vue' ? (plat ? '3D' : '2D') : (plat ? '🏙️ Jouer en vue 3D' : '🗺 Jouer en vue plan');
         }
         trajet = null;
+        ui.majRepli();
         // Sur le plan, « haut » est toujours le haut de l’écran
         if (plat) { yaw3d = etat.yaw; etat.yaw = 0; plan.cadrer(); } else { etat.yaw = yaw3d; plan.cacher(); premiereImage = true; }
     }

@@ -494,5 +494,10 @@ body.tactile .aide kbd { display: inline-block; }
 #vue-plan[hidden], #plan-info[hidden], #plan-zoom[hidden] { display: none; }
 body.vue-plan #scene { visibility: hidden; }
 #plan-info { position: fixed; z-index: 3; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; max-width: 240px; background: rgba(21, 18, 30, 0.94); color: #fff; border: 1px solid var(--bord); border-radius: 12px; font-size: 0.85rem; pointer-events: none; }
-#plan-zoom { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: max(170px, calc(env(safe-area-inset-bottom) + 170px)); display: flex; flex-direction: column; gap: 6px; }
+/* Sur le plan on touche là où l’on va : le rond ne sert pas */
+body.vue-plan #manche { display: none; }
+#plan-zoom { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px)); display: flex; flex-direction: column; gap: 6px; }
 #plan-zoom button { width: 44px; height: 44px; font-size: 1.3rem; background: var(--verre); color: #fff; border: 1px solid var(--bord); border-radius: 12px; }
+/* Les noms cacheraient la carte : ils sont dans la fiche de chaque service. Le « ! » reste */
+body.vue-plan .bulle.nom:not(.chef, .camarade, .marque) { display: none; }
+body.vue-plan .bulle.nom.chef { font-size: 0.68rem; padding: 1px 6px; }

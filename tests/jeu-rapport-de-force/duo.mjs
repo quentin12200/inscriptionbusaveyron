@@ -79,6 +79,19 @@ async function fermerTout(page) {
         await page.waitForTimeout(700);
     }
 }
+// Toucher un bouton. Sur une machine lente, une fenêtre peut s'ouvrir juste avant : on dit laquelle,
+// et on la ferme comme le ferait un joueur
+async function toucher(page, bouton) {
+    for (let i = 0; i < 5; i++) {
+        try { return await page.tap(bouton, { timeout: 8000 }); } catch (e) {
+            const titre = await page.evaluate(() => window.__jeu.ui.fiche?.titre || null);
+            if (!titre) throw e;
+            console.log(`  (une fenêtre s'était ouverte avant de toucher ${bouton} : « ${titre} »)`);
+            await fermerTout(page);
+        }
+    }
+    throw new Error(`impossible de toucher ${bouton} : des fenêtres se rouvrent sans cesse`);
+}
 // Se placer près de quelqu'un et appuyer sur le bouton d'action
 async function parler(page, id) {
     await page.evaluate((qui) => { const j = window.__jeu, a = j.foule.nommes.get(qui); Object.assign(j.foule.joueur, { x: a.x + 1.2, z: a.z + 0.6, vx: 0, vz: 0 }); }, id);
@@ -349,7 +362,7 @@ try {
     await hote.evaluate(() => Object.assign(window.__jeu.partie, { niveau: 2, prochainEvenement: 1e9, prochaineReunion: 1e9, prochainIncident: 1e9, prochaineSection: 1e9, prochaineAssemblee: 1e9, syndicatPropose: true }));
     await attendre(invite, () => window.__jeu.partie.niveau === 2);
     const fiche = (page, t) => attendre(page, (x) => window.__jeu.ui.fiche?.titre === x, t);
-    const menu = async (page, id) => { await page.tap('#b-actions'); await choisirDans(page, id); };
+    const menu = async (page, id) => { await toucher(page, '#b-actions'); await choisirDans(page, id); };
 
     await menu(hote, 'section');
     await fiche(hote, 'En attente d’Alice');
@@ -416,7 +429,7 @@ try {
 
     // Qui prend la tête d'une section : les deux doivent être d'accord
     await hote.evaluate(() => { const p = window.__jeu.partie; Object.assign(p, { interne: 120, adherents: 60, prochaineSection: 1e9, prochaineAssemblee: 1e9 }); Object.assign(p.zones, { montage: 20, maintenance: 20 }); });
-    await hote.tap('#b-plan');
+    await toucher(hote, '#b-plan');
     await choisirDans(hote, 's-montage');
     await choisirDans(invite, 'oui');
     await choisirDans(hote, 'ag');

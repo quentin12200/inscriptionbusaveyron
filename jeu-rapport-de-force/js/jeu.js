@@ -13,6 +13,7 @@ import { CAMPAGNE, DELAI_RETARD, ATTENDU, laOS } from './campagne.js';
 import { PARCOURS, PARCOURS_REGLES } from './parcours.js';
 import { DEMARCHE, ETAPES, demarcheVide } from './demarche.js';
 import { RENFORT, COURRIERS_RENFORT, renfortVide } from './renforcer.js';
+import { ANIMER, COURRIERS_ANIMER, animationVide, SEUIL_AVS } from './animer.js';
 
 // Les règles ont été équilibrées pour 180 salarié·es : au-delà, tout ce qui compte
 // en nombre de collègues (renforts, seuils, poids) suit la taille de l'entreprise
@@ -54,7 +55,7 @@ const AFFINITES = {
 // Dans quel volet du menu des actions se range chaque action
 const GROUPE = {
     promesses: 'convaincre', tract: 'convaincre', syndiquer: 'convaincre', informer: 'convaincre', relais: 'convaincre', collecte: 'convaincre',
-    parcours: 'vie', section: 'vie', syndicat: 'vie', assemblee: 'vie', formation: 'vie', ag: 'vie', rival: 'vie', bloc: 'vie',
+    parcours: 'vie', section: 'vie', syndicat: 'vie', avs: 'vie', assemblee: 'vie', formation: 'vie', ag: 'vie', rival: 'vie', bloc: 'vie',
     cahier: 'droits', elections: 'droits', tournee: 'droits', heures: 'droits', rp: 'droits', suivi: 'droits',
     debrayage: 'lutte', piquet: 'lutte', reconductible: 'lutte', blocage: 'lutte', nego: 'lutte',
     ul: 'ville', ud: 'ville', inter: 'ville', manif: 'ville', ulreunion: 'ville', compte: 'ville'
@@ -144,6 +145,10 @@ export class Partie {
         this.invites = [];           // les camarades qui jouent avec nous : { nom, zone }
         this.courriers = [];         // les messages de l’union locale et de l’union départementale
         this.renfort = renfortVide(); // le parcours « Renforcer la CGT »
+        this.animation = animationVide(); // le parcours « Animer le syndicat »
+        this.avs = null;             // qui anime la vie syndicale (à partir de trente)
+        this.avsPropose = false;
+        this.moisSansAvs = 0;
         this.tresorerie = 0;         // les cotisations : à part de la caisse de grève
         this.cotisants = 1;          // cartes déjà encaissées (celle de Rémi était payée)
         this.prochaineCotisation = 1 + MOIS;
@@ -311,6 +316,7 @@ export class Partie {
         r += Math.min(2, this.relais.length);
         r += f.rp ? 2 : 0;
         r += this.renfortFini() ? 2 : 0;
+        r += this.animationFinie() ? 2 : 0;
         r -= this.riposte ? 3 : 0; // la version du chef court encore
         if (f.section) { const vie = this.vieSyndicale(); r += vie >= 75 ? 2 : (vie < 40 ? -5 : 0); }
         r -= this.rival ? this.rival.audience / 6 : 0;
@@ -633,6 +639,8 @@ export class Partie {
                 null, this.personnes.every((p) => !p.relais || this.relais.includes(p.id))),
             a('syndicat', 'Créer le syndicat CGT Korvane', 2, 'Statuts, bureau, fédération de la métallurgie.',
                 !f.section ? 'Crée d’abord la section' : (this.adherents < SEUIL_SYNDICAT ? `Il faut ${SEUIL_SYNDICAT} syndiqué·es (${this.adherents}/${SEUIL_SYNDICAT})` : null), null, !!f.syndicat),
+            a('avs', 'Désigner l’AVS (vie syndicale)', 2, 'Un·e camarade qui accueille, et tient les syndiqué·es à jour dans CoGiTiel.',
+                !f.syndicat ? 'Crée d’abord le syndicat' : (this.adherents < SEUIL_AVS ? `À partir de ${SEUIL_AVS} syndiqué·es (${this.adherents}/${SEUIL_AVS})` : null), null, !!this.avs),
             a('tournee', 'Tournée sécurité (CSSCT)', 2, 'Inspecter les postes et faire valoir les 9 principes de prévention.',
                 !f.elus ? 'Après les élections du CSE' : (this.tourneeActive ? 'En cours : suis la flèche' : null), null, !!f.cssct),
             a('heures', 'Heures au-delà de la loi', 2, 'Des heures en plus pour nos élu·es, ou pour un·e camarade sans mandat.',
@@ -689,6 +697,8 @@ export class Partie {
             this.prochaineCotisation += MOIS;
             this.annoncer(`🪙 Un mois est passé : ${somme} € de cotisations à la trésorerie.`, 'bien');
             this.renfortMensuel();
+            this.avsMensuel();
+            this.animationMensuel();
         }
     }
 
@@ -723,7 +733,7 @@ export class Partie {
 
     // ---------- La messagerie ----------
     releverCourrier() {
-        for (const c of [...COURRIERS, ...COURRIERS_RENFORT]) {
+        for (const c of [...COURRIERS, ...COURRIERS_RENFORT, ...COURRIERS_ANIMER]) {
             if (this.courriers.some((x) => x.id === c.id) || !c.quand(this)) continue;
             this.courriers.push({ id: c.id, de: c.de, objet: c.objet, texte: c.texte, jour: this.jour, lu: false });
         }
@@ -734,6 +744,7 @@ export class Partie {
         if (!c) return null;
         c.lu = true;
         const fiche = { genre: 'courrier', titre: c.objet, texte: c.texte, sousTexte: `De : ${c.de} · J${c.jour}`, choix: [{ id: 'ok', label: 'Fermer' }] };
+        if (c.id === 'animer') return this.avecInvitationAnimation(fiche);
         return c.id === 'renforcer' ? this.avecInvitation(fiche) : fiche;
     }
 
@@ -1474,6 +1485,7 @@ export class Partie {
         this.encaisser();
         if (this.fin) return;
         this.suivreRenfort();
+        this.suivreAnimation();
         this.horloge += dt;
         for (const k of Object.keys(this.delais)) this.delais[k] = Math.max(0, this.delais[k] - dt);
         this.repartir();
@@ -1528,7 +1540,7 @@ export class Partie {
     }
 
     evenementPret() {
-        return !this.fin && this.niveau >= 2 && (!!this.departsEnAttente || this.bilans.length > 0 || this.rivalPret || this.syndicatDemande() || this.assembleePrete() || (this.prochaineSection <= 0 && !!this.sectionAProposer()) || this.prochainEvenement <= 0 || this.prochaineReunion <= 0 || (!this.incident && this.prochainIncident <= 0));
+        return !this.fin && this.niveau >= 2 && (!!this.departsEnAttente || this.bilans.length > 0 || this.rivalPret || this.syndicatDemande() || this.avsDemandee() || this.assembleePrete() || (this.prochaineSection <= 0 && !!this.sectionAProposer()) || this.prochainEvenement <= 0 || this.prochaineReunion <= 0 || (!this.incident && this.prochainIncident <= 0));
     }
 
     // Les syndiqué·es demandent d’eux-mêmes le syndicat, puis tiennent leurs assemblées
@@ -1542,6 +1554,7 @@ export class Partie {
         if (!forcer && this.prochaineReunion <= 0) return this.reunionChef();
         if (!forcer && !this.incident && this.prochainIncident <= 0) return this.alerteChef();
         if (!forcer && this.syndicatDemande()) return this.a_syndicat();
+        if (!forcer && this.avsDemandee()) return this.a_avs();
         if (!forcer && this.assembleePrete()) return this.a_assemblee();
         if (!forcer && this.prochaineSection <= 0 && this.sectionAProposer()) return this.a_section_service(this.sectionAProposer().id);
         this.prochainEvenement = 65 + this.rng() * 35;
@@ -1674,6 +1687,6 @@ export class Partie {
     }
 }
 
-Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES, DEMARCHE, RENFORT, SCENE);
+Object.assign(Partie.prototype, VIE, CAMPAGNE, PARCOURS_REGLES, DEMARCHE, RENFORT, ANIMER, SCENE);
 
 export { ENTREPRISE, EFFECTIF };

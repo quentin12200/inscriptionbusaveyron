@@ -184,12 +184,12 @@ kbd {
 #b-actions { font-size: 1rem; padding: 14px 20px; background: var(--rouge); border-color: var(--rouge); }
 #b-agir { background: #fff; color: #17131a; padding: 12px 18px; max-width: 70vw; }
 .commandes button.a-cote { position: fixed; right: auto; bottom: auto; max-width: min(260px, 60vw); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); }
-/* Le parcours « Renforcer la CGT » : toujours là, cadenas compris */
-#b-renforcer { background: var(--jaune); border: 2px solid #fff; color: #17131a; font-weight: 800; padding: 11px 16px; max-width: 70vw; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
-#b-renforcer[data-etat="verrou"] { background: rgba(13, 14, 24, 0.92); border: 2px dashed var(--jaune); color: var(--jaune); }
-#b-renforcer[data-etat="invite"], #b-renforcer[data-etat="pret"] { animation: appelle 1.6s ease-in-out infinite; }
+/* Les parcours « Renforcer la CGT » et « Animer le syndicat » : toujours là, cadenas compris */
+#b-renforcer, #b-animer { background: var(--jaune); border: 2px solid #fff; color: #17131a; font-weight: 800; padding: 11px 16px; max-width: 70vw; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
+#b-renforcer[data-etat="verrou"], #b-animer[data-etat="verrou"] { background: rgba(13, 14, 24, 0.92); border: 2px dashed var(--jaune); color: var(--jaune); }
+#b-renforcer:is([data-etat="invite"], [data-etat="pret"]), #b-animer:is([data-etat="invite"], [data-etat="pret"]) { animation: appelle 1.6s ease-in-out infinite; }
 @keyframes appelle { 50% { box-shadow: 0 0 0 7px rgba(255, 204, 51, 0.35); } }
-@media (prefers-reduced-motion: reduce) { #b-renforcer[data-etat] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #b-renforcer[data-etat], #b-animer[data-etat] { animation: none; } }
 #manche {
     position: fixed;
     left: max(18px, env(safe-area-inset-left));
@@ -343,9 +343,13 @@ body.tactile .aide kbd { display: inline-block; }
     #b-actions { padding: 12px 14px; font-size: 0.9rem; }
     #b-agir { font-size: 0.85rem; max-width: 46vw; }
     /* Jamais sur le rond qui sert à se déplacer, même sur un écran étroit */
-    #b-renforcer { font-size: 0.82rem; padding: 9px 12px; max-width: min(58vw, calc(100vw - 166px)); }
+    #b-renforcer, #b-animer { font-size: 0.82rem; padding: 9px 12px; max-width: min(58vw, calc(100vw - 166px)); }
     .voile { padding: 8px; }
     .carte { padding: 15px 16px; }
+}
+@media (max-width: 360px) {
+    /* Deux parcours l’un sur l’autre : plus serrés sur les tout petits écrans */
+    #b-renforcer, #b-animer { font-size: 0.74rem; padding: 7px 8px; }
 }
 @media (max-height: 500px) {
     .barre { top: max(4px, env(safe-area-inset-top)); }

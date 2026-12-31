@@ -638,6 +638,7 @@ export const VIE = {
         const elusBureau = f.syndicat && this.bureau ? [this.bureau.sg, this.bureau.tresorier] : [];
         for (const [i, role] of roles.entries()) lignes.push({ nom: role, texte: tenir(elusBureau[i] || equipe[rang++ % equipe.length]) });
         for (const z of ZONES) if (this.sections[z.id]) lignes.push({ nom: `Section ${z.court}`, texte: `${tenir(this.sections[z.id])} · ${this.nombreZone(z.id)} syndiqué·es` });
+        lignes.push(...this.lignesAnimation());
         if (this.decisions.length) lignes.push({ nom: 'Décidé en assemblée', texte: this.decisions.map((d) => `${d.titre} (${d.qui})`).join(' ; ') });
         if (f.elus) {
             // Des personnes pas encore chargées d’autre chose dès qu’il y en a assez
@@ -1133,8 +1134,8 @@ export const VIE = {
         const type = this.fin?.type;
         const obtenu = (this.fin?.lignes || []).filter((l) => !/^(refus|hors|ne dépend|un « groupe|un diagnostic)/.test(l.texte));
         this.acquisNego.push(...obtenu.map((l) => `Année ${this.annee} — ${l.nom} : ${l.texte}`));
-        // Des syndiqué·es mal informé·es s'éloignent
-        if (this.infos < 50) this.adherents = Math.max(1, Math.round(this.adherents * 0.9));
+        // Des syndiqué·es mal informé·es s'éloignent ; deux fois moins quand un·e AVS les suit
+        if (this.infos < 50) this.adherents = Math.max(1, Math.round(this.adherents * (this.avs ? 0.95 : 0.9)));
         // Le temps passe : des départs en retraite, des camarades qui changent d’entreprise
         if (this.adherents > 3) {
             const retraites = Math.max(1, Math.round(this.adherents * 0.04));

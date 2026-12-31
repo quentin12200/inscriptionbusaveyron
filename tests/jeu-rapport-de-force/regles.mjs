@@ -6,7 +6,7 @@ import { SITUATIONS } from '../../jeu-rapport-de-force/js/situations.js';
 import { PERSONNES, FREINS, RELANCES, VOISINS, PROBLEMES, ZONES, EFFECTIF, REFRAIN, SLOGANS, MOTS } from '../../jeu-rapport-de-force/js/donnees.js';
 import { COLLEGUES } from '../../jeu-rapport-de-force/js/collegues.js';
 import { jouer, jouerSur } from './bot.mjs';
-import { Scrutin, majorite, Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee } from '../../jeu-rapport-de-force/js/duo.js';
+import { Scrutin, majorite, Camarade, ficheAEnvoyer, nettoyerNom, seDecideADeux, assembleesPossibles, tenirAssemblee, suivreAssemblee, assembleeAttendue } from '../../jeu-rapport-de-force/js/duo.js';
 import { hasard } from '../../jeu-rapport-de-force/js/jeu.js';
 import * as donnees from '../../jeu-rapport-de-force/js/donnees.js';
 import { SCENES } from '../../jeu-rapport-de-force/js/scenes.js';
@@ -605,9 +605,9 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     p.adherents = 50;
     p.avancer(0.1);
     p.avancer(0.1);
-    verifier(p.courriers.length === 6 && p.courriers.slice(4).every((c) => c.de === 'Union départementale CGT'), 'le syndicat grandit : l’union départementale écrit, une seule fois');
+    verifier(p.courriers.slice(4).map((c) => c.id).join() === 'syndicat,cinquante,animer', 'le syndicat grandit : l’union départementale écrit, une seule fois, et l’union locale propose d’animer');
     const boite = p.ficheBoite();
-    verifier(boite.choix.length === 7 && boite.suite(['premier']).sousTexte.includes('Union locale') && p.courriers[0].lu && p.ficheBoite().suite(['ok']) === null, 'la messagerie s’ouvre et retient ce qui est lu');
+    verifier(boite.choix.length === 8 && boite.suite(['premier']).sousTexte.includes('Union locale') && p.courriers[0].lu && p.ficheBoite().suite(['ok']) === null, 'la messagerie s’ouvre et retient ce qui est lu');
     verifier(Partie.restaurer(p.exporter()).courriers[0].lu, 'les messages lus le restent après reprise');
     const ancienne = p.exporter();
     delete ancienne.courriers;
@@ -963,6 +963,164 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     const reprise = Partie.restaurer(ancienne);
     verifier(reprise.personnes.every((x) => !x.autres.includes(x.frein) && !x.autres.includes('concurrence')),
         'après reprise, le frein principal n’est jamais compté deux fois');
+}
+
+// ---------- Le parcours « Animer le syndicat », et l’AVS ----------
+{
+    const creer = (graine) => {
+        const p = new Partie(graine);
+        Object.assign(p, { niveau: 2, interne: 250, adherents: 40, confiance: 60, zones: { montage: 25, maintenance: 14 } });
+        p.faits.section = true;
+        return p;
+    };
+    const syndicat = (p) => { p.faits.syndicat = true; p.bureau = { sg: 'Nadia', tresorier: 'Ali' }; };
+    const choisir = (f, ...etapes) => etapes.reduce((x, id) => x.suite([].concat(id)), f);
+    const jouer = (p, ...etapes) => { p.delais.animation = 0; return choisir(p.ficheAnimation(), 'jouer', ...etapes); };
+
+    const p = creer(11);
+    p.avancer(0.1);
+    verifier(p.boutonAnimation().etat === 'verrou' && p.ficheAnimation().texte.includes('syndicat') && p.ficheAnimation().choix.length === 1, 'animer : verrouillé, et dit comment le débloquer');
+    p.accepterAnimation();
+    verifier(!p.animation.accepte, 'sans syndicat, rien à accepter');
+    syndicat(p);
+    p.avancer(0.1);
+    verifier(p.courriers.some((c) => c.id === 'animer') && p.boutonAnimation().etat === 'invite', 'le syndicat créé, l’union locale propose le parcours');
+    verifier(p.ficheCourrier('animer').suite(['non']) === null && !p.animation.accepte, '« Plus tard » laisse le cadenas');
+    const hub = p.ficheCourrier('animer').suite(['accepter']);
+    verifier(p.animation.accepte && hub.titre.includes('1/4') && p.boutonAnimation().texte.includes('1/4'), 'accepter le débloque');
+
+    // 1. Tout sur la même table
+    let confiance = p.confiance;
+    const rate1 = jouer(p, 'moi', 'moi', 'moi', 'moi');
+    verifier(p.animation.etape === 0 && p.confiance < confiance && rate1.lignes.length === 4, 'tout prendre sur soi : l’étape reste, et cela se paie');
+    verifier(p.ficheAnimation().choix[0].bloque?.includes('dans'), 'après une erreur, on rejoue un peu plus tard');
+    let cartes = p.adherents;
+    jouer(p, 'tres', 'bureau', 'bureau', 'vol');
+    verifier(p.animation.etape === 0 && p.adherents === cartes - 1, 'le bureau qui décide de tout : un·e camarade s’en va');
+    const election = jouer(p, 'tres', 'ce', 'bureau', 'vol');
+    verifier(!!election.multiple && election.choix.some((c) => c.id === 'tres') && election.choix.some((c) => c.id === 'sg'), 'dossiers répartis : reste à élire la commission de contrôle');
+    confiance = p.confiance;
+    choisir(election, ['tres', 'c0', 'c1']);
+    verifier(p.animation.etape === 0 && p.confiance < confiance && !p.animation.controle.length, 'qui tient les comptes ne les contrôle pas');
+    const vote1 = jouer(p, 'tres', 'ce', 'bureau', 'tres', ['c0', 'c1', 'c2']).vote;
+    verifier(vote1.pour + vote1.contre + vote1.abstention === p.adherents && p.animation.etape === 1, 'la commission de contrôle s’élit entre syndiqué·es');
+    verifier(p.animation.controle.length === 3 && !p.animation.controle.includes('Ali') && !p.animation.controle.includes('Nadia')
+        && p.ficheSyndicat().lignes.some((l) => l.nom === 'Commission financière de contrôle'), 'elle se lit dans la fiche du syndicat');
+
+    // 2. La direction a déjà son texte
+    verifier(p.ficheAnimation().choix[0].bloque?.includes('CSE'), 'négocier attend un·e délégué·e syndical·e');
+    p.faits.ds = true;
+    cartes = p.adherents;
+    jouer(p, 'seul');
+    verifier(p.animation.etape === 1 && p.adherents < cartes, 'le DS prépare seul : personne derrière, des cartes partent');
+    jouer(p, 'reunir', ['copie', 'grand']);
+    verifier(p.animation.etape === 1 && !p.animation.mission, 'sans partir du travail, le dossier ne tient pas');
+    jouer(p, 'reunir', ['vecu', 'sante', 'emploi'], 'ds');
+    verifier(p.animation.etape === 1 && !p.animation.mission, 'le DS ne dit pas oui à la place des syndiqué·es');
+    jouer(p, 'reunir', ['vecu', 'sante', 'emploi'], 'eux');
+    verifier(p.animation.mission?.type === 'compte' && p.infos <= 40 && !p.animation.pret, 'après la table, une mission : rendre compte');
+    p.avancer(0.1);
+    verifier(!p.animation.pret && p.ficheAnimation().texte.includes('80 %'), 'la mission se lit, avec son avancement');
+    const reprise = Partie.restaurer(JSON.parse(JSON.stringify(p.exporter())));
+    verifier(JSON.stringify(reprise.animation) === JSON.stringify(p.animation), 'la sauvegarde garde le parcours en cours');
+    p.action('informer').suite(['mail', 'direct', 'telephone']);
+    p.avancer(0.1);
+    verifier(p.animation.pret && p.boutonAnimation().etat === 'pret', 'tout le monde est à jour : mission remplie');
+    choisir(p.ficheAnimation(), 'valider', 'classer');
+    verifier(p.animation.etape === 1, 'un accord classé n’est pas un accord appliqué');
+    p.delais.animation = 0;
+    choisir(p.ficheAnimation(), 'valider', 'suivre');
+    verifier(p.animation.etape === 2 && !p.animation.pret && !p.animation.mission, 'vérifier avec les collègues : étape suivante');
+
+    // 3. « Je ne me représente pas »
+    cartes = p.adherents;
+    jouer(p, 'habituel');
+    verifier(p.animation.etape === 2 && p.adherents < cartes, 'un congrès à 17 h : la nuit n’y est pas');
+    jouer(p, 'equipes', 'successeur');
+    verifier(p.animation.etape === 2 && p.bureau.sg === 'Nadia', 'un successeur désigné d’avance ne tient pas');
+    jouer(p, 'equipes', 'criteres', ['presents', 'orateur', 'mandats']);
+    verifier(p.animation.etape === 2, 'de mauvais critères');
+    jouer(p, 'equipes', 'criteres', ['services', 'mixte', 'formation'], 'apres');
+    verifier(p.animation.etape === 2, 'un désaccord repoussé revient');
+    const vote3 = jouer(p, 'equipes', 'criteres', ['services', 'mixte', 'formation'], 'debat').vote;
+    verifier(!!vote3 && p.animation.etape === 3 && p.bureau.sg !== 'Nadia' && p.bureau.tresorier === 'Ali', 'le congrès renouvelle la direction');
+    verifier(p.ficheSyndicat().lignes.some((l) => l.nom === 'Commission exécutive' && l.texte.includes(p.bureau.sg)), 'la commission exécutive se lit dans la fiche');
+    const melange = [];
+    for (let g = 1; g <= 40; g++) {
+        const c = creer(g);
+        syndicat(c);
+        Object.assign(c.animation, { accepte: true, etape: 2, controle: c.horsBureau(3) });
+        jouer(c, 'equipes', 'criteres', ['services', 'mixte', 'formation'], 'debat');
+        if (c.animation.commission.some((n) => c.animation.controle.includes(n))) melange.push(g);
+    }
+    verifier(!melange.length, 'qui contrôle les comptes n’entre pas dans la direction');
+
+    // 4. Voté, et après ?
+    p.tresorerie = 500;
+    jouer(p, 'flou');
+    verifier(p.animation.etape === 3 && !p.animation.mission, '« développer la CGT » n’est pas un objectif');
+    jouer(p, 'mesure', 'tract');
+    jouer(p, 'mesure', 'etat', ['moi', 'c0']);
+    jouer(p, 'mesure', 'etat', ['c0', 'c1'], 'tout');
+    jouer(p, 'mesure', 'etat', ['c0', 'c1'], 'prevu', 'fin');
+    verifier(p.animation.etape === 3 && !p.animation.mission && p.tresorerie === 500, 'sans état des lieux, sans nom, sans argent ou sans point : le plan ne part pas');
+    jouer(p, 'mesure', 'etat', ['c0', 'c1'], 'prevu', 'mi');
+    const m = p.animation.mission;
+    verifier(m?.type === 'plan' && p.tresorerie < 500 && m.but === m.depart + 2 && m.depart === 0, 'le plan voté : un service sans CGT, un budget, une mission');
+    p.avancer(0.1);
+    verifier(!p.animation.pret && p.ficheAnimation().texte.includes('mi-route'), 'la mission demande aussi un point à mi-route');
+    p.zones[m.zone] = m.but; p.adherents += 2;
+    p.suivreAnimation();
+    verifier(!p.animation.pret, 'des cartes sans le point : pas fini');
+    choisir(p.ficheAnimation(), 'point', 'attendre');
+    verifier(!p.animation.mission.point, 'laisser filer l’imprévu ne l’efface pas');
+    p.delais.animation = 0;
+    choisir(p.ficheAnimation(), 'point', 'ajuster');
+    p.suivreAnimation();
+    verifier(p.animation.mission.point && p.animation.pret, 'on ajuste au point prévu : mission remplie');
+    const avant = p.rapport;
+    const fin = choisir(p.ficheAnimation(), 'valider');
+    verifier(p.animationFinie() && fin.texte.includes('On fait tout ça pour gagner') && p.boutonAnimation().etat === 'fini', 'parcours réussi : on fait tout ça pour gagner');
+    verifier(p.rapport > avant && p.courriers.some((c) => c.id === 'anime'), 'à la clé : du rapport de force et un message de l’UL');
+
+    // L’AVS, à partir de trente
+    const q = creer(12);
+    syndicat(q);
+    q.adherents = 29;
+    q.zones = { montage: 20, maintenance: 8 };
+    verifier(q.listeActions().find((a) => a.id === 'avs').bloque.includes('30') && !q.avsDemandee(), 'à 29, pas encore d’AVS');
+    q.adherents = 30; q.repartir();
+    q.releverCourrier();
+    verifier(q.avsDemandee() && q.evenementPret(), 'à 30, la question se pose');
+    verifier(assembleeAttendue(q) === 'avs' && assembleesPossibles(q).includes('avs') && seDecideADeux(q, 'avs'), 'à plusieurs, elle se décide ensemble');
+    const mois = (x) => { x.jour = x.prochaineCotisation; x.encaisser(); };
+    mois(q);
+    verifier(q.adherents === 30 && q.annonces.some((a) => a.texte.includes('CoGiTiel')), 'le premier mois sans AVS : une alerte');
+    mois(q);
+    verifier(q.adherents < 30, 'ensuite, sans suivi, des cartes se perdent');
+    q.adherents = 40; q.repartir();
+    const f = q.a_avs();
+    f.suite(['bureau']);
+    verifier(!q.avs, 'désigné·e par le bureau : pas sans les syndiqué·es');
+    const elu = q.a_avs().suite(['ag']);
+    verifier(!!q.avs && elu.vote.adopte && elu.vote.pour + elu.vote.contre + elu.vote.abstention === 40 && !['Nadia', 'Ali'].includes(q.avs), 'l’AVS est choisi·e en assemblée');
+    verifier(q.ficheSyndicat().lignes.some((l) => l.texte.includes(q.avs) && l.texte.includes('CoGiTiel')), 'affiché·e dans la fiche, avec CoGiTiel à jour');
+    cartes = q.adherents;
+    mois(q);
+    verifier(q.adherents === cartes && !q.avsDemandee() && q.listeActions().find((a) => a.id === 'avs').fini, 'avec un·e AVS, les cartes restent');
+    const perte = (avs) => { const x = creer(13); syndicat(x); x.avs = avs; x.malaise = 50; x.adherents = 100; x.infos = 0; x.repartir(); x.vivre(); return 100 - x.adherents; };
+    verifier(perte('Lina') > 0 && perte('Lina') < perte(null), 'des syndiqué·es suivi·es partent moins');
+    const garde = Partie.restaurer(JSON.parse(JSON.stringify(q.exporter())));
+    verifier(garde.avs === q.avs, 'la sauvegarde garde l’AVS');
+
+    // Une partie enregistrée avant tout cela
+    const vieille = creer(14);
+    syndicat(vieille);
+    const donnees = vieille.exporter();
+    for (const k of ['animation', 'avs', 'avsPropose', 'moisSansAvs']) delete donnees[k];
+    const r = Partie.restaurer(donnees);
+    r.avancer(0.1);
+    verifier(r.avs === null && !r.animation.accepte && r.boutonAnimation().etat === 'invite' && r.courriers.some((c) => c.id === 'animer' && !c.lu), 'une ancienne sauvegarde reçoit la proposition et continue');
 }
 
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');

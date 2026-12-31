@@ -430,17 +430,25 @@ function demarrer() {
     const enLecture = (f) => (invite && f?.suite ? { ...f, sousTexte: 'C’est Rémi qui mène le parcours. Ce que tu fais compte pour les missions.', choix: [{ id: 'ok', label: 'Fermer' }], suite: null } : f);
     function lireCourrier(id) {
         const f = partie.ficheCourrier(id);
-        return id === 'renforcer' ? enLecture(f) : f;
+        return id === 'renforcer' || id === 'animer' ? enLecture(f) : f;
     }
     $('b-renforcer').hidden = false;
     $('b-renforcer').addEventListener('click', (e) => {
         e.currentTarget.blur();
         if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(enLecture(partie.ficheRenfort()));
     });
+    // « Animer le syndicat », à côté, sur la même règle
+    $('b-animer').hidden = false;
+    $('b-animer').addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (etat.lance && !etat.pause && !ui.bloque) ui.ouvrir(enLecture(partie.ficheAnimation()));
+    });
     function majRenfort() {
-        const b = $('b-renforcer'), { texte, etat: ou } = partie.boutonRenfort();
-        if (b.textContent !== texte) b.textContent = texte;
-        if (b.dataset.etat !== ou) b.dataset.etat = ou;
+        for (const [id, { texte, etat: ou }] of [['b-renforcer', partie.boutonRenfort()], ['b-animer', partie.boutonAnimation()]]) {
+            const b = $(id);
+            if (b.textContent !== texte) b.textContent = texte;
+            if (b.dataset.etat !== ou) b.dataset.etat = ou;
+        }
     }
     $('b-syndicat').addEventListener('click', (e) => {
         e.currentTarget.blur();
@@ -758,7 +766,7 @@ function demarrer() {
             return;
         }
         etat.repere = null;
-        const enReunion = ['syndicat', 'assemblee', 'ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
+        const enReunion = ['syndicat', 'avs', 'assemblee', 'ag', 'syndiquer', 'cahier', 'debrayage', 'piquet', 'reconductible', 'blocage', 'section'].includes(id);
         const tenir = () => {
             if (enReunion) reunir();
             return partie.action(id);
@@ -801,7 +809,7 @@ function demarrer() {
         if (!id) return partie.evenement();
         if (hote.occupe) return null;
         const p = partie;
-        const tenir = () => (id === 'syndicat' ? p.a_syndicat() : id === 'assemblee' ? p.a_assemblee() : p.a_section_service(id.slice(2)));
+        const tenir = () => (id === 'syndicat' ? p.a_syndicat() : id === 'avs' ? p.a_avs() : id === 'assemblee' ? p.a_assemblee() : p.a_section_service(id.slice(2)));
         return hote.convoquer(id, tenir, () => reporterAssemblee(p, id));
     }
 

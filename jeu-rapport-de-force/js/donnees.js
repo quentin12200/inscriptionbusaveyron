@@ -16,11 +16,11 @@ export const PROBLEMES = {
 
 // Celles et ceux des autres entreprises ont leur propre histoire
 export const VOISINS = {
-    hugo: { probleme: 'horaires', accroche: '« Chez Ribelle aussi, les tournées débordent. On vous a vus sortir. »', recit: '« Le patron dit que si Korvane plie, il faudra bien qu’il discute aussi. »' },
-    sandrine: { probleme: 'fatigue', accroche: '« À la clinique, on court toute la journée avec des effectifs en moins. »', recit: '« Nous, on ne peut pas laisser les patients. Mais on peut venir après le service. »' },
-    mehdi: { probleme: 'precarite', accroche: '« À l’hyper, c’est temps partiel imposé et planning au dernier moment. »', recit: '« La “compétitivité”, je connais : moins d’heures payées, plus de travail. »' },
-    paul: { probleme: 'fatigue', accroche: '« Au lycée, les classes débordent et les postes manquent. »', recit: '« Les services publics, c’est aussi l’affaire de vos enfants. On marche ensemble ? »' },
-    yvette: { probleme: 'salaire', accroche: '« J’ai fait trente ans de métallurgie. Ma pension, je la compte au centime. »', recit: '« Ce qu’on a gagné, on l’a gagné à plusieurs. Vos luttes, ce sont les miennes. »' }
+    hugo: { probleme: 'horaires', accroche: '« Chez Ribelle aussi, les tournées débordent. On vous a vus sortir. »', recit: '« Le patron dit que si Korvane plie, il faudra bien qu’il discute aussi. »', oui: '« D’accord. J’en parle au dépôt, et on vient à plusieurs. »' },
+    sandrine: { probleme: 'fatigue', accroche: '« À la clinique, on court toute la journée avec des effectifs en moins. »', recit: '« Nous, on ne peut pas laisser les patients. Mais on peut venir après le service. »', oui: '« Je viendrai après mon repos. Et pas toute seule. »' },
+    mehdi: { probleme: 'precarite', accroche: '« À l’hyper, c’est temps partiel imposé et planning au dernier moment. »', recit: '« La “compétitivité”, je connais : moins d’heures payées, plus de travail. »', oui: '« Je viens. Je préviens ceux de la mise en rayon. »' },
+    paul: { probleme: 'fatigue', accroche: '« Au lycée, les classes débordent et les postes manquent. »', recit: '« Les services publics, c’est aussi l’affaire de vos enfants. On marche ensemble ? »', oui: '« Soit. Je mets un mot en salle des profs. »' },
+    yvette: { probleme: 'salaire', accroche: '« J’ai fait trente ans de métallurgie. Ma pension, je la compte au centime. »', recit: '« Ce qu’on a gagné, on l’a gagné à plusieurs. Vos luttes, ce sont les miennes. »', oui: '« Évidemment. Et j’amène mon carnet d’adresses. »' }
 };
 
 export const REPONSES_OUI = [
@@ -32,6 +32,18 @@ export const REPONSES_OUI = [
 export const REPONSES_NON = {
     direct: ['« Doucement ! Tu ne sais même pas ce que je vis. »', '« Tu veux me faire virer ? Pas comme ça. »'],
     prepare: ['« Je t’entends, et tu n’as pas tort. Laisse-moi réfléchir. »', '« Pas encore. Je veux voir qu’on est assez nombreux. »']
+};
+
+// Quand un frein en cache un autre : ce qui s’ajoute, pour ceux de la première liste
+// (les suivants ont déjà leurs « indice »)
+export const AUSSI = {
+    temps: '« Et puis je n’ai déjà pas une soirée à moi. »',
+    peur: '« Et puis, si ça se sait là-haut… »',
+    cout: '« Et puis une cotisation, en ce moment, ça compte. »',
+    image: '« Et puis la CGT, on la voit surtout quand ça chauffe. »',
+    politique: '« Et puis je n’ai pas envie qu’on me dise pour qui voter. »',
+    greve: '« Et puis, avec une carte, on doit faire toutes les grèves, non ? »',
+    resignation: '« Et puis, franchement, qu’est-ce que ça changera ? »'
 };
 
 // Les freins à l’adhésion. « devine » : la question fermée ; « argument » : la réponse qui le lève

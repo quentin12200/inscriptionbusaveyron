@@ -43,6 +43,7 @@ export const VIE = {
         const avant = this.interne;
         this.changer({ interne: venus, opinion: this.niveau >= 3 ? 3 : 1, confiance: sujet === 'general' ? 0 : 2 });
         this.dernierTract = sujet;
+        this.apresTract();
         this.effets.push({ type: 'tracts' });
         this.pression = Math.max(0, this.pression - 1);
         const r = REVENDICATIONS.find((x) => x.id === sujet);

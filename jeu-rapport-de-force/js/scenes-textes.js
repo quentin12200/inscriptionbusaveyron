@@ -7,6 +7,7 @@
 // autrement à cette partie, la scène prend les arguments généraux.
 
 import { AUTRES_SCENES } from './scenes-autres.js';
+import { VOISINS_SCENES } from './scenes-voisins.js';
 
 export const PROPOSER = (dis) => ({ id: 'proposer', dis });
 export const PARTIR = { id: 'partir', dis: 'Je te laisse, on en reparle.' };
@@ -205,4 +206,4 @@ const PREMIERES = {
     }
 };
 
-export const SCENES = { ...PREMIERES, ...AUTRES_SCENES };
+export const SCENES = { ...PREMIERES, ...AUTRES_SCENES, ...VOISINS_SCENES };

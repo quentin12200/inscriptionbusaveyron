@@ -768,7 +768,7 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
             if (!liste.some((c) => c.id === 'proposer') || !liste.some((c) => c.id === 'partir')) failles.push(`${qui}/${nom} : on ne peut ni proposer ni partir`);
             if (nom !== 'fin' && nom !== 'repart' && liste.filter((c) => !c.mot && c.id !== 'partir').length < 2) failles.push(`${qui}/${nom} : trop peu de réponses sans toucher un mot`);
         }
-        for (const c of s.carte.justes.concat(s.carte.fausses)) if (c.mot && !s.carte.indice.includes(`{${c.mot}|`)) failles.push(`${qui} : le mot « ${c.mot} » n’est pas dans ce qui retient`);
+        for (const c of s.carte ? s.carte.justes.concat(s.carte.fausses) : []) if (c.mot && !s.carte.indice.includes(`{${c.mot}|`)) failles.push(`${qui} : le mot « ${c.mot} » n’est pas dans ce qui retient`);
     }
     verifier(!failles.length, `les scènes se tiennent${failles.length ? ` : ${failles.join(' ; ')}` : ''}`);
 
@@ -838,8 +838,8 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     verifier(hesitation === FREINS.engagement.hesite[0] && entendu === FREINS.engagement.indice[0] && bonne.label.includes('aucun mandat') && autre.texte.includes('bureau'), 'un frein tiré au sort amène ses mots, sa réponse et sa question d’après');
 
     // Toute la troupe : chacun·e a sa scène, et toute conversation mène quelque part
-    const troupe = PERSONNES.filter((x) => COLLEGUES[x.id]);
-    verifier(troupe.every((x) => SCENES[x.id]) && Object.keys(SCENES).length === troupe.length, `les ${troupe.length} collègues ont chacun leur scène`);
+    const troupe = PERSONNES;
+    verifier(troupe.every((x) => SCENES[x.id]) && Object.keys(SCENES).length === troupe.length && troupe.every((x) => !!SCENES[x.id].carte === !!COLLEGUES[x.id]), `les ${troupe.length} personnes à qui parler ont chacune leur scène`);
     const h = hasard(11), perdus = [];
     for (const x of troupe) {
         for (let essai = 0; essai < 60; essai++) {
@@ -858,6 +858,32 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
         }
     }
     verifier(!perdus.length, `aucune conversation ne se perd${perdus.length ? ` : ${[...new Set(perdus)].slice(0, 6).join(' ; ')}` : ''}`);
+
+    {
+        // Plusieurs freins : on les lève l’un après l’autre, ou on repasse après un tract
+        const partout = Array.from({ length: 40 }, (_, i) => new Partie(i + 1).personnes).flat().filter((x) => COLLEGUES[x.id]);
+        const tous = (x) => [x.frein, ...x.autres];
+        verifier(partout.every((x) => x.niveau > 1 || !x.autres.length) && partout.every((x) => new Set(tous(x)).size === tous(x).length)
+            && partout.some((x) => x.autres.length === 1) && partout.some((x) => x.autres.length === 2), 'certains, passé les premiers, ont deux ou trois freins');
+        const fr = new Partie(5);
+        fr.niveau = 2;
+        const el = fr.personne('elodie');
+        Object.assign(el, { frein: COLLEGUES.elodie.frein, hesite: '« Hum. »', autres: ['peur', 'temps'], ecoute: true });
+        fr.accueillir(el, false);
+        let c = fr.sceneCarte(el).suite(['demander']).suite(['juste']).suite(['juste']);
+        verifier(el.leve && /ça se sait/.test(c.texte) && c.choix.at(-1).id === 'partir' && c.choix.length === 4, 'après le premier frein, un autre apparaît, et on peut repasser plus tard');
+        c = c.suite(['juste']);
+        c = c.suite(['partir']);
+        verifier(!el.adherent && el.autres.join() === 'temps' && fr.dialogue('elodie') === null && !fr.joignables().includes(el), 'on repasse : pas avant qu’un tract ait tourné');
+        const garde = Partie.restaurer(fr.exporter()).personne('elodie');
+        verifier(garde.leve && garde.autres.join() === 'temps' && garde.revoir === 'attente', 'la sauvegarde garde ce qui est levé');
+        fr.distribuer('general');
+        verifier(!el.autres.length && fr.joignables().includes(el), 'le tract fait tomber une hésitation et rouvre la porte');
+        c = fr.dialogue('elodie');
+        verifier(/lu le tract/.test(c.texte) && c.choix.some((x) => x.id === 'carte'), 'au retour, on ne recommence pas à zéro');
+        c.suite(['carte']);
+        verifier(el.adherent || el.revoir === 'attente', 'et la carte se propose à nouveau');
+    }
 
     const envoi = ficheAEnvoyer(new Partie(7).dialogue('samira'), 'Alice');
     const apres = new Partie(7).dialogue('samira').suite(['expliquer']);

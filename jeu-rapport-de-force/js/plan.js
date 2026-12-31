@@ -114,7 +114,7 @@ export function creerPlan({ canvas, fiche, monde, foule, rondes, portee, lieux, 
     }
     function remplir() {
         if (!montree) return;
-        const attendent = partie().accessibles().filter((q) => dansZone(montree.id, foule.nommes.get(q.id))).map((q) => q.nom);
+        const attendent = partie().joignables().filter((q) => dansZone(montree.id, foule.nommes.get(q.id))).map((q) => q.nom);
         const f = ficheZone(partie(), montree.id, rondes.map((r) => r.ag), attendent);
         const texte = [f.titre, ...f.lignes].join('\n');
         if (fiche.dataset.t !== texte) {

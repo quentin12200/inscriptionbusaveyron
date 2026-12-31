@@ -1137,5 +1137,19 @@ const deux = () => { const p = new Partie(5), c = new Camarade({ nom: 'Alice', z
     verifier(r.avs === null && !r.animation.accepte && r.boutonAnimation().etat === 'invite' && r.courriers.some((c) => c.id === 'animer' && !c.lu), 'une ancienne sauvegarde reçoit la proposition et continue');
 }
 
+// ---------- Le cahier arme la lutte : ses revendications vont à la direction ----------
+{
+    const p = preparee();
+    Object.assign(p, { niveau: 5, interne: 400, caisse: 9000, confiance: 90 });
+    const bloque = (id) => p.listeActions().find((a) => a.id === id).bloque;
+    verifier(!!bloque('debrayage') && !!bloque('reconductible'), 'sans cahier, ni débrayage ni grève reconductible');
+    p.faits.cahier = ['salaires', 'conditions', 'embauches'];
+    for (const id of ['debrayage', 'piquet', 'reconductible']) {
+        p.faits.debrayage = id === 'piquet';
+        const f = p.action(id);
+        verifier(/Salaires, Embauches, Conditions de travail/.test(f.texte) && /préavis/.test(f.texte), `${id} : les revendications du cahier sont sur la note remise à la direction`);
+    }
+}
+
 console.log(echecs ? `\n${echecs} vérification(s) en échec` : '\nTout passe.');
 process.exit(echecs ? 1 : 0);

@@ -665,7 +665,7 @@ export class Partie {
             a('manif', 'Manifestation en ville', 4, 'Partir de l’usine et remonter l’avenue jusqu’à la Mairie.', f.manif ? 'La manif a eu lieu' : (!f.ul ? 'Passe d’abord par l’UL' : null)),
             a('ulreunion', 'Réunion à l’union locale', 4, 'Rencontrer les autres syndicats : se soutenir, demander du renfort.', !f.ul ? 'Appelle d’abord l’UL' : null, 'ul'),
             a('compte', 'Rendre compte à l’UL et à l’UD', 5, 'Raconter la lutte aux autres syndicats : l’UL peut amener du renfort.', !f.ul ? 'Appelle d’abord l’UL' : null, 'ul', !!f.compte),
-            a('reconductible', 'Grève reconductible', 5, 'Proposée au vote de l’AG, reconduite chaque jour.', f.reconductible ? 'En cours' : null),
+            a('reconductible', 'Grève reconductible', 5, 'Proposée au vote de l’AG, reconduite chaque jour.', !f.cahier ? 'Il faut des revendications' : (f.reconductible ? 'En cours' : null)),
             a('blocage', 'Blocage des livraisons', 5, 'Très fort, mais juridiquement risqué.', f.blocage ? 'En cours' : null),
             a('nego', 'NAO : la négociation', 5, 'Retrouver la direction au siège (bâtiment des bureaux).', null, 'direction')
         ];
@@ -1042,8 +1042,15 @@ export class Partie {
         };
     }
 
+    // Une grève porte des revendications, et l’employeur doit les connaître : celles du cahier.
+    // Dans le public, elles sont écrites sur le préavis ; le privé n’en demande pas
+    noteALaDirection() {
+        const noms = REVENDICATIONS.filter((r) => this.faits.cahier?.includes(r.id)).map((r) => r.nom);
+        return `\n\nRemis à la direction, tiré du cahier : ${noms.join(', ')}. Dans le privé, pas de préavis à déposer, mais l’employeur doit connaître les revendications. Dans le public, elles vont sur le préavis.`;
+    }
+
     a_debrayage() {
-        return this.proposer('débrayage d’une heure', 'Une heure d’arrêt de travail, tous services, avec les revendications remises à la direction.',
+        return this.proposer('débrayage d’une heure', 'Une heure d’arrêt de travail, tous services.' + this.noteALaDirection(),
             0.36 + (this.confiance - 40) * 0.008 + this.interne / ECHELLE * 0.0022,
             () => {
                 this.faits.debrayage = true;
@@ -1080,7 +1087,7 @@ export class Partie {
     }
 
     a_piquet() {
-        return this.proposer('piquet de grève', 'Tenir un piquet devant l’entrée, avec braséro et café.',
+        return this.proposer('piquet de grève', 'Tenir un piquet devant l’entrée, avec braséro et café.' + this.noteALaDirection(),
             0.34 + (this.confiance - 45) * 0.008 + Math.min(0.2, this.caisse / 9000) + this.interne / ECHELLE * 0.0012,
             () => ({
                 titre: 'Comment tenir le piquet ?',
@@ -1177,7 +1184,7 @@ export class Partie {
     }
 
     a_reconductible() {
-        return this.proposer('grève reconductible', 'La grève, reconduite (ou non) chaque matin par l’assemblée générale.',
+        return this.proposer('grève reconductible', 'La grève, reconduite (ou non) chaque matin par l’assemblée générale.' + this.noteALaDirection(),
             0.3 + (this.confiance - 50) * 0.008 + Math.min(0.2, this.caisse / 14000) + (this.rapport - 50) * 0.005,
             () => {
                 this.faits.reconductible = true;
